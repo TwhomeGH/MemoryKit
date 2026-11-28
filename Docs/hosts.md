@@ -7,14 +7,13 @@ Codex 以 stdio 啟動 MCP server：
 ```powershell
 codex mcp add memorykit `
   --env MEMORYKIT_DB=H:\MemoryKit\data\memory.db `
-  --env MEMORYKIT_PROJECT=project:MemoryKit `
   -- "C:\Program Files\nodejs\node.exe" "H:\MemoryKit\packages\mcp\src\index.mjs"
 ```
 
 - 入口檔案是 `packages/mcp/src/index.mjs`，不是 `index.js`。
 - `MEMORYKIT_DB` 必須是所有 host 共用的同一個 SQLite 檔案。
-- `MEMORYKIT_PROJECT` 決定預設 scope；目前 MemoryKit 測試使用 `project:MemoryKit`。
-- 其他 repo 可在工具參數傳入 `scope`，或建立各自的 Codex profile／環境設定。
+- scope 由 MCP server 的 cwd（session 的 repo root）自動推導；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時才設定。
+- 其他 repo 不需個別設定，會自動使用各自的 `project:<repo name>`。
 - 用 `codex mcp get memorykit` 檢查設定；用 `codex mcp remove memorykit` 移除。
 
 ### 已驗證
@@ -85,8 +84,7 @@ OpenCode 已在 `~/.config/opencode/opencode.jsonc` 的 `mcp` 加入同一個 st
     "H:\\MemoryKit\\packages\\mcp\\src\\index.mjs"
   ],
   "environment": {
-    "MEMORYKIT_DB": "H:\\MemoryKit\\data\\memory.db",
-    "MEMORYKIT_PROJECT": "project:MemoryKit"
+    "MEMORYKIT_DB": "H:\\MemoryKit\\data\\memory.db"
   },
   "enabled": true
 }
@@ -130,3 +128,12 @@ H:\MemoryKit\data\memory.db
 ```
 
 `data/` 與 `*.db` 已在 `.gitignore`；不要提交資料庫。
+
+## 跨專案
+
+同一個 DB，各專案以 repo root 自動分 scope。MCP server 由 host 以 session cwd 啟動，
+`resolveScope()` 會往上找 `.git`；不需要為每個專案改 MCP 設定。
+
+- **不要**在 MCP env 固定 `MEMORYKIT_PROJECT`，否則所有專案會共用同一個 scope。
+- 只有需要讓多個 repo 共用同一段記憶時，才在單一 host 明確覆寫。
+- 已驗證 OpenCode 在獨立 repo 回報 `project:<repo>`；DB 中已出現 `project:OpenBuildNet`，顯示 Codex hook 也在其他專案運作。

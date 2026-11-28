@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 07:55 跨專案 scope：移除硬編碼 MEMORYKIT_PROJECT
+
+**類型**: 修正 · **檔案**: `~/.codex/config.toml`、`~/.config/opencode/opencode.jsonc`、`packages/mcp/test/mcp.test.mjs`
+
+### 問題 - 全域 MCP env 固定 `project:MemoryKit`，其他 repo 的 MCP 讀寫會落到 MemoryKit scope
+
+### 修改
+
+- 兩個 host 的 memorykit MCP env 移除 `MEMORYKIT_PROJECT`，只留 `MEMORYKIT_DB`。
+- scope 由 MCP server cwd 往上找 `.git` 推導；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時使用。
+- 新增 MCP 測試：以臨時 repo 作為 server cwd，`memory_status` 必須回報 `project:<repo>`。
+- 文件更新為「scope 自動推導」。
+
+### 驗證
+
+- OpenCode 在獨立 repo 啟動，`memory_status` 回報 `project:mk-scope-e2e`（修正前為 `project:MemoryKit`）。
+- DB 已有 `project:OpenBuildNet` scope，顯示 Codex hook 已在其他專案運作。
+- `npm test`：core 16、cli 10、mcp 2、plugin 2。
+- Codex 端因額度上限尚未重跑；MCP server 以 cwd 推導已由測試覆蓋。
+
+---
+
 ## 2026.11.28 13:40 匯出／匯入與備份還原
 
 **類型**: 功能 · **檔案**: `packages/core/src/import.mjs`、`packages/cli`

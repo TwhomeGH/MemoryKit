@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -28,6 +28,44 @@ async function connect(db) {
   await client.connect(transport);
   return client;
 }
+
+async function connectAt(db, cwd) {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverPath],
+    cwd,
+    env: {
+      ...process.env,
+      MEMORYKIT_DB: db,
+      MEMORYKIT_PROJECT: "",
+    },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "memorykit-test", version: "0.1.0" });
+  await client.connect(transport);
+  return client;
+}
+
+test("MCP scope 由 server cwd 的 repo root 推導", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-scope-"));
+  const repo = join(root, "scope-demo");
+  const db = join(root, "memory.db");
+  let client;
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    client = await connectAt(db, repo);
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.projectScope, "project:scope-demo");
+  } finally {
+    if (client) {
+      await client.close();
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("MCP tools write, recall and resume across process restarts", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-"));

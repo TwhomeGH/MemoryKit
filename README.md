@@ -69,7 +69,10 @@ node packages\mcp\src\index.mjs
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
 | `MEMORYKIT_DB` | `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
-| `MEMORYKIT_PROJECT` | `project:<目前目錄名>` | 專案 scope |
+| `MEMORYKIT_PROJECT` | `project:<repo root>` | 選填；覆寫自動推導的 scope |
+
+scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
+scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
