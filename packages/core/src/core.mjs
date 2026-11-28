@@ -38,6 +38,13 @@ function parseJson(value, fallback) {
   }
 }
 
+/** 把事實值或摘要壓成單行，避免 resume 輸出失控。 */
+function summarizeValue(value, limit = 200) {
+  const text = typeof value === "string" ? value : asJson(value);
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  return oneLine.length > limit ? `${oneLine.slice(0, limit - 1)}…` : oneLine;
+}
+
 function eventFromRow(row) {
   return {
     id: row.id,
@@ -641,6 +648,78 @@ export class MemoryStore {
         lines.push(`來源事件：${episode.eventIds.length} 筆`, "");
       }
     }
+    return `${lines.join("\n").trimEnd()}\n`;
+  }
+
+  /**
+   * 產生 session 開始時可注入的精簡 context：目前事實與當日／最近工作。
+   *
+   * 這是 derived view，不寫入任何資料；host 可把它當成 `additionalContext`
+   * 或 session 指令的一部分。
+   *
+   * @param {{
+   *   scope: string,
+   *   now?: Date | string,
+   *   timeZone?: string,
+   *   factLimit?: number,
+   *   episodeLimit?: number,
+   * }} input
+   * @returns {string}
+   */
+  renderResume({
+    scope,
+    now = new Date(),
+    timeZone,
+    factLimit = 10,
+    episodeLimit = 3,
+  }) {
+    requireText(scope, "scope");
+    const zone = requireTimeZone(timeZone);
+    const facts = this.recall({ scope, limit: factLimit });
+    const today = this.journalToday({
+      scope,
+      now,
+      timeZone: zone,
+      limit: episodeLimit,
+    });
+
+    const lines = ["# MemoryKit resume", "", `scope: ${scope}`, "", "## 目前事實", ""];
+    if (facts.length === 0) {
+      lines.push("（沒有事實）", "");
+    } else {
+      for (const fact of facts) {
+        lines.push(
+          `- ${fact.subject}/${fact.predicate}: ${summarizeValue(fact.value)}` +
+            `（confidence ${fact.confidence}，自 ${fact.validFrom.slice(0, 10)}）`,
+        );
+      }
+      lines.push("");
+    }
+
+    if (today.episodes.length > 0) {
+      lines.push(`## 今天 ${today.day}（${zone}）`, "");
+      for (const episode of today.episodes) {
+        const summary = summarizeValue(episode.summary, 160);
+        lines.push(`- ${episode.title}${summary ? `：${summary}` : ""}`);
+      }
+      lines.push("");
+    } else {
+      const recent = this.listEpisodes({ scope, limit: episodeLimit });
+      lines.push(`## 最近工作（今天 ${today.day} 尚無紀錄）`, "");
+      if (recent.length === 0) {
+        lines.push("（沒有工作紀錄）", "");
+      } else {
+        for (const episode of recent) {
+          const summary = summarizeValue(episode.summary, 160);
+          lines.push(
+            `- ${episode.startedAt.slice(0, 10)} · ${episode.title}` +
+              (summary ? `：${summary}` : ""),
+          );
+        }
+        lines.push("");
+      }
+    }
+
     return `${lines.join("\n").trimEnd()}\n`;
   }
 

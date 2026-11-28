@@ -10,8 +10,8 @@ MemoryKit 是**基座層**，不是 agent 的人格、心情或平台插件。DS
 
 ```text
 packages/core   # SQLite schema、事件、事實、關聯、recall
-packages/mcp    # MCP adapter（下一階段）
-packages/cli    # 本機檢查／匯出（下一階段）
+packages/mcp    # MCP adapter
+packages/cli    # 本機 CLI：resume 與狀態檢查
 ```
 
 ## 快速開始
@@ -105,6 +105,16 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 - 關閉後 Session B 用 `memory_recall`／`memory_journal` 找回兩者
 
 工具呼叫需要核准；非互動測試可用 `codex exec --approve-for-me`。
+
+## CLI
+
+```powershell
+node packages\cli\src\index.mjs resume --scope project:MemoryKit
+node packages\cli\src\index.mjs status
+```
+
+`resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
+episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀 `MEMORYKIT_DB`。
 
 ## 變更歷史
 

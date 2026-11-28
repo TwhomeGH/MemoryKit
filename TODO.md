@@ -39,12 +39,16 @@
 - [x] Codex MCP 設定註冊
 - [x] Codex 實際接入與跨 session 驗收（0.172.0＋gpt-6-astra）
 - [x] OpenCode 實際接入與跨 session 驗收（deepseek/deepseek-flash）
-- [ ] session 開始自動 recall／結束自動 session_end 的 host 指令
+- [x] `memorykit resume` 共用 context 輸出（CLI + core）
+- [ ] Codex `SessionStart` hook 自動注入
+- [ ] OpenCode plugin 自動注入
+- [ ] session 結束自動 session_end（依 host 能力）
 
 ## 後續
 
 - [ ] consolidation：批次歸納、去重、衝突處理
 - [ ] FTS5 或 embedding（先確定資料模型再開）
-- [ ] `@memorykit/cli`
+- [x] 最小 `@memorykit/cli`：`resume`／`status`
+- [ ] CLI 其他子命令（匯出／匯入）
 - [ ] 匯出／匯入與備份流程
 - [ ] 敏感資料 redaction 與 visibility 規則

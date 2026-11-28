@@ -1,0 +1,19 @@
+{
+  "name": "@memorykit/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MemoryKit 的本機 CLI：session 開始的 resume context 與狀態檢查。",
+  "bin": {
+    "memorykit": "src/index.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/cli.test.mjs"
+  },
+  "dependencies": {
+    "@memorykit/core": "0.1.0"
+  }
+}

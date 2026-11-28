@@ -1,5 +1,24 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:14 最小 CLI 與 resume context
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/`
+
+### 問題 - host 要自動注入 context，卻只有 MCP 工具，沒有可直接執行的輸出
+
+### 修改
+
+- 新增 `MemoryStore.renderResume()`：目前事實 + 今天（或最近）工作，輸出長度受限。
+- 新增 `@memorykit/cli`：`memorykit resume`／`memorykit status`，支援 scope、DB、時區與筆數。
+- `resume` 可直接作為 Codex `SessionStart` 的 additionalContext 或 OpenCode plugin 的注入內容。
+
+### 驗證
+
+- `npm test`：core 12、cli 3、mcp 1，全數通過。
+- 對 `H:\MemoryKit\data\memory.db` 實跑 `resume`，輸出目前 fact 與今天 episode。
+
+---
+
 ## 2026.11.28 13:11 journal today/range 查詢與時區日界線
 
 **類型**: 功能 · **檔案**: `packages/core/src/time.mjs`、`core.mjs`、`packages/mcp/src/index.mjs`
