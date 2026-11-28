@@ -119,3 +119,36 @@ test("在子目錄啟動仍解析到 repo root 的 scope", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("--best-effort 在錯誤時仍以 0 結束，並把診斷寫到 stderr", () => {
+  withDatabase((path) => {
+    const result = run([
+      "resume",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--time-zone",
+      "Mars/Olympus",
+      "--best-effort",
+    ]);
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /unknown timeZone: Mars\/Olympus/);
+  });
+});
+
+test("--omit-if-empty 在空 scope 時輸出空字串", () => {
+  withDatabase((path) => {
+    const result = run([
+      "resume",
+      "--db",
+      path,
+      "--scope",
+      "project:empty",
+      "--omit-if-empty",
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+  });
+});

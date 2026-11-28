@@ -54,7 +54,15 @@ export default {
           env: process.env,
           directory: ctx.location.project?.canonical || ctx.location.directory,
         });
-        const context = store.renderResume({ scope, timeZone });
+        const context = store.renderResume({
+          scope,
+          timeZone,
+          omitIfEmpty: true,
+        });
+        if (context.trim() === "") {
+          log(`no data for scope=${scope}; skip injection`);
+          return;
+        }
         await ctx.session.instructions.entry.put({
           sessionID: event.sessionID,
           key: CONTEXT_KEY,

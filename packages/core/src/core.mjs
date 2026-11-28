@@ -664,6 +664,7 @@ export class MemoryStore {
    *   timeZone?: string,
    *   factLimit?: number,
    *   episodeLimit?: number,
+   *   omitIfEmpty?: boolean,
    * }} input
    * @returns {string}
    */
@@ -673,6 +674,7 @@ export class MemoryStore {
     timeZone,
     factLimit = 10,
     episodeLimit = 3,
+    omitIfEmpty = false,
   }) {
     requireText(scope, "scope");
     const zone = requireTimeZone(timeZone);
@@ -683,6 +685,19 @@ export class MemoryStore {
       timeZone: zone,
       limit: episodeLimit,
     });
+    const recent =
+      today.episodes.length === 0
+        ? this.listEpisodes({ scope, limit: episodeLimit })
+        : [];
+
+    if (
+      omitIfEmpty &&
+      facts.length === 0 &&
+      today.episodes.length === 0 &&
+      recent.length === 0
+    ) {
+      return "";
+    }
 
     const lines = ["# MemoryKit resume", "", `scope: ${scope}`, "", "## 目前事實", ""];
     if (facts.length === 0) {
@@ -697,7 +712,6 @@ export class MemoryStore {
       lines.push("");
     }
 
-    let recent = [];
     if (today.episodes.length > 0) {
       lines.push(`## 今天 ${today.day}（${zone}）`, "");
       for (const episode of today.episodes) {
@@ -706,7 +720,6 @@ export class MemoryStore {
       }
       lines.push("");
     } else {
-      recent = this.listEpisodes({ scope, limit: episodeLimit });
       lines.push(`## 最近工作（今天 ${today.day} 尚無紀錄）`, "");
       if (recent.length === 0) {
         lines.push("（沒有工作紀錄）", "");

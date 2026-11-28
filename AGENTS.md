@@ -14,6 +14,9 @@ memory_journal  { scope: "project:MemoryKit", limit: 10 }
 
 確認目前事實、最近 episode 與未完成事項，再開始修改。
 
+Codex 與 OpenCode 已有 hook／plugin 自動注入 resume；若這次沒有看到，仍照上述流程
+手動呼叫。
+
 ## 工作期間
 
 重要事件與決策使用：

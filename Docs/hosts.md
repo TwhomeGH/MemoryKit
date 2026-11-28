@@ -25,11 +25,36 @@ Codex CLI `0.172.0`＋`gpt-6-astra` 已實測：
 - 關閉 Codex 後，Session B 用 `memory_recall`／`memory_journal` 找回同一筆資料。
 - 非互動測試需要 `codex exec --approve-for-me`，否則 MCP 工具會因 approval policy 被阻擋。
 
+### SessionStart hook
+
+`~/.codex/hooks.json` 新增一個 `SessionStart` handler：
+
+```json
+{
+  "matcher": "startup|resume|compact|fork",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "cmd /d /s /c \"H:\\MemoryKit\\scripts\\codex-session-start.cmd\"",
+      "commandWindows": "cmd /d /s /c \"H:\\MemoryKit\\scripts\\codex-session-start.cmd\"",
+      "timeout": 10,
+      "statusMessage": "MemoryKit: 載入 resume context"
+    }
+  ]
+}
+```
+
+- wrapper 執行 `memorykit resume --omit-if-empty --best-effort`，stdout 成為 developer context。
+- 空 scope 不輸出，避免每個新專案都收到診斷訊息。
+- 新 hook 必須在 Codex 用 `/hooks` 審查並信任；未信任前會被跳過。
+- 非互動驗證可用 `codex exec --dangerously-bypass-hook-trust`（僅限已人工檢查的 hook）。
+- 已驗證：`codex exec` 在沒有 tool call 的情況下，正確回答 DB 裡的 `opencode/bridge=connected`。
+
 ### Session 約定
 
-Host 不會自動讓下一個 session 接續。每個 session 應：
+Session 開始會由 hook 自動注入 resume；以下流程仍適用於追問細節與寫入：
 
-1. 開始：呼叫 `memory_recall`。
+1. 開始：若自動注入沒有出現，呼叫 `memory_recall` 或執行 `memorykit resume`。
 2. 工作期間：用 `memory_observe`／`memory_fact_write` 記錄重要事件與決策。
 3. 結束：呼叫 `memory_session_end`，寫入標題、摘要、未完成事項與來源 event ID。
 
@@ -57,6 +82,22 @@ OpenCode 已在 `~/.config/opencode/opencode.jsonc` 的 `mcp` 加入同一個 st
 - 目前 OpenCode session 可直接呼叫 `memorykit` 工具。
 - Session A 寫入 fact `opencode/bridge=connected` 與 episode `OpenCode session A`。
 - 另一個 `opencode run` session 用 `memory_recall`／`memory_journal` 找回兩者。
+
+### Plugin（自動注入）
+
+`~/.config/opencode/opencode.jsonc` 的 `plugins` 加入：
+
+```jsonc
+{
+  "package": "H:/MemoryKit/packages/opencode-plugin",
+  "options": { "dbPath": "H:\\MemoryKit\\data\\memory.db" }
+}
+```
+
+- 第一個 prompt 會把 `memorykit resume` 寫入 session instructions（key: `memorykit-context`）。
+- 同一 session 只注入一次；scope 由 `ctx.location` 的 repo root 解析。
+- 空 scope 不注入；plugin 失敗只寫 log，不阻斷 prompt。
+- 已驗證：在獨立 repo 以只存在 DB 的標記提問，模型正確回答且未使用工具。
 
 `opencode run` 的預設模型 `seaglass-alpha-free` API key 過期時會直接失敗；測試需指定可用模型，例如：
 

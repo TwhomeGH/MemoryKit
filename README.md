@@ -122,6 +122,16 @@ codex mcp add memorykit `
 codex mcp get memorykit
 ```
 
+Session 開始由 `~/.codex/hooks.json` 的 `SessionStart` hook 自動注入：
+
+```text
+scripts\codex-session-start.cmd → memorykit resume --omit-if-empty --best-effort
+```
+
+stdout 會成為 developer context。scope 沒有資料時不輸出；DB 錯誤只寫 stderr、不阻斷
+session。新增或修改 hook 後需在 Codex 執行 `/hooks` 審查並信任；未信任前會被跳過。
+非互動驗證可用 `codex exec --dangerously-bypass-hook-trust`。
+
 Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_session_end`。
 
 已在 Codex CLI 0.172.0＋`gpt-6-astra` 實測：
@@ -140,6 +150,9 @@ node packages\cli\src\index.mjs status
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
 episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀 `MEMORYKIT_DB`。
+
+host hook 建議加上 `--omit-if-empty --best-effort`：前者避免空 scope 注入噪音，後者讓
+DB 損壞時仍以 0 結束。
 
 ## 變更歷史
 

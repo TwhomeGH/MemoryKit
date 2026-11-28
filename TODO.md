@@ -41,7 +41,7 @@
 - [x] Codex 實際接入與跨 session 驗收（0.172.0＋gpt-6-astra）
 - [x] OpenCode 實際接入與跨 session 驗收（deepseek/deepseek-flash）
 - [x] `memorykit resume` 共用 context 輸出（CLI + core）
-- [ ] Codex `SessionStart` hook 自動注入
+- [x] Codex `SessionStart` hook 自動注入
 - [x] OpenCode plugin 自動注入
 - [ ] session 結束自動 session_end（依 host 能力）
 

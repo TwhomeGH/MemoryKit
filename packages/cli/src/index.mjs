@@ -23,6 +23,8 @@ Options:
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
+  --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
+  --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
   -h, --help          Show this help
 `;
 
@@ -44,6 +46,14 @@ function parseOptions(args) {
     const arg = args[index];
     if (arg === "-h" || arg === "--help") {
       options.help = true;
+      continue;
+    }
+    if (arg === "--best-effort") {
+      options["best-effort"] = true;
+      continue;
+    }
+    if (arg === "--omit-if-empty") {
+      options["omit-if-empty"] = true;
       continue;
     }
     if (!arg.startsWith("--")) {
@@ -120,6 +130,7 @@ try {
         timeZone: options["time-zone"],
         factLimit: integerOption(options.facts, "facts", 10),
         episodeLimit: integerOption(options.episodes, "episodes", 3),
+        omitIfEmpty: options["omit-if-empty"] === true,
       }),
     );
   } else if (command === "status") {
@@ -142,7 +153,13 @@ try {
     throw new Error(`unknown command: ${command}`);
   }
 } catch (error) {
-  fail(error);
+  const message = error instanceof Error ? error.message : String(error);
+  if (options["best-effort"] === true) {
+    // host hook 不應因記憶損壞而阻斷 session；錯誤留在 stderr 供診斷。
+    process.stderr.write(`memorykit: ${message}\n`);
+  } else {
+    fail(error);
+  }
 } finally {
   store?.close();
 }

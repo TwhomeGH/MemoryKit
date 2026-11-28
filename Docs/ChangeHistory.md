@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:28 Codex SessionStart hook 自動注入
+
+**類型**: 功能 · **檔案**: `scripts/codex-session-start.cmd`、`~/.codex/hooks.json`、`packages/cli`
+
+### 問題 - Codex 沒有自動接續，模型得先想起來呼叫 memory_recall
+
+### 修改
+
+- `SessionStart` hook 執行 CLI resume，stdout 作為 developer context（startup／resume／compact／fork）。
+- 新增 `--best-effort`：DB 錯誤只寫 stderr、exit 0，不阻斷 session。
+- 新增 `--omit-if-empty`：scope 沒資料時不注入，避免每個新專案都收到診斷噪音。
+- 既有 runlog hook 保留；新 hook 需在 `/hooks` 信任。
+
+### 驗證
+
+- 手動以 stdin 執行 hook，輸出 resume。
+- `codex exec --dangerously-bypass-hook-trust` 問 `opencode/bridge`，回答 `connected`，且無 tool call。
+- `npm test`：core 14、cli 6、mcp 1、plugin 2。
+
+---
+
 ## 2026.11.28 13:23 OpenCode plugin 自動注入 resume
 
 **類型**: 功能 · **檔案**: `packages/opencode-plugin/`、`~/.config/opencode/opencode.jsonc`
