@@ -9,10 +9,10 @@
 - [x] `recall()` scope／關鍵字／`asOf`
 - [x] `link()` 與 `exportJson()`
 - [x] 檔案持久化、scope 隔離、supersede 測試
-- [ ] Core 初始 commit
-- [ ] Schema migration 版本化機制（目前只有版本標記）
-- [ ] 錯誤類型與輸入驗證整理
-- [ ] 補 `valid_from` 未來事實與 supersede 衝突測試
+- [x] Core 初始 commit
+- [x] Schema migration 版本化機制（`schema_migrations` ledger、基線與 downgrade 保護）
+- [x] 錯誤類型與輸入驗證整理
+- [x] 補 `valid_from` 未來事實與 supersede 衝突測試
 
 ## Phase 2：工作日誌
 

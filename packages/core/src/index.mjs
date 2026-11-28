@@ -1,2 +1,12 @@
 export { MemoryStore } from "./core.mjs";
 export { openDatabase } from "./db.mjs";
+export { migrate } from "./migrate.mjs";
+export { MIGRATIONS, SCHEMA_VERSION } from "./schema.mjs";
+export {
+  MemoryKitError,
+  ValidationError,
+  NotFoundError,
+  ConflictError,
+  SchemaVersionError,
+  MigrationError,
+} from "./errors.mjs";

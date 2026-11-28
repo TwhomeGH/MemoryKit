@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { openDatabase } from "./db.mjs";
+import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
+import { SCHEMA_VERSION } from "./schema.mjs";
+import {
+  normalizeLimit,
+  optionalTimestamp,
+  requireConfidence,
+  requireJsonValue,
+  requireText,
+  requireTimestamp,
+} from "./validate.mjs";
 
 const DEFAULT_LIMIT = 20;
 
@@ -96,12 +106,11 @@ export class MemoryStore {
    * @param {string | null} [parentId]
    */
   ensureScope(id, parentId = null) {
-    if (!id) {
-      throw new Error("scope id is required");
-    }
+    requireText(id, "scope id");
+    const parent = parentId === null ? null : requireText(parentId, "parent scope id");
     this.db
       .prepare("INSERT OR IGNORE INTO scopes(id, parent_id, created_at) VALUES (?, ?, ?)")
-      .run(id, parentId, now());
+      .run(id, parent, now());
   }
 
   /**
@@ -126,13 +135,17 @@ export class MemoryStore {
     payload = {},
     metadata = {},
   }) {
-    if (!scope || !kind) {
-      throw new Error("scope and kind are required");
-    }
+    requireText(scope, "scope");
+    requireText(kind, "kind");
+    requireText(source, "source");
+    requireJsonValue(payload, "payload");
+    requireJsonValue(metadata, "metadata");
+    const visible = requireText(visibility, "visibility");
+    const recordedAt = now();
+    const happenedAt = requireTimestamp(occurredAt ?? recordedAt, "occurredAt");
     this.ensureScope(scope);
 
     const id = randomUUID();
-    const recordedAt = now();
     this.db
       .prepare(
         `INSERT INTO events(
@@ -145,9 +158,9 @@ export class MemoryStore {
         scope,
         kind,
         source,
-        occurredAt ?? recordedAt,
+        happenedAt,
         recordedAt,
-        visibility,
+        visible,
         asJson(payload),
         asJson(metadata),
       );
@@ -187,17 +200,46 @@ export class MemoryStore {
     visibility = "private",
     supersedes = null,
   }) {
-    if (!scope || !subject || !predicate) {
-      throw new Error("scope, subject and predicate are required");
-    }
-    if (sourceEventId && !this.getEvent(sourceEventId)) {
-      throw new Error(`source event not found: ${sourceEventId}`);
+    requireText(scope, "scope");
+    requireText(subject, "subject");
+    requireText(predicate, "predicate");
+    requireJsonValue(value, "value");
+    const level = requireConfidence(confidence);
+    const visible = requireText(visibility, "visibility");
+    const recordedAt = now();
+    const startsAt = requireTimestamp(validFrom ?? recordedAt, "validFrom");
+
+    if (sourceEventId) {
+      requireText(sourceEventId, "sourceEventId");
+      if (!this.getEvent(sourceEventId)) {
+        throw new NotFoundError(`source event not found: ${sourceEventId}`);
+      }
     }
     this.ensureScope(scope);
 
+    const supersedesId =
+      supersedes === null || supersedes === undefined
+        ? null
+        : requireText(supersedes, "supersedes");
+    const target = supersedesId ? this.getFact(supersedesId) : null;
+    if (supersedesId && !target) {
+      throw new NotFoundError(`fact to supersede not found: ${supersedesId}`);
+    }
+    if (target) {
+      if (target.scope !== scope) {
+        throw new ConflictError("cannot supersede a fact in another scope");
+      }
+      if (target.supersededBy) {
+        throw new ConflictError(`fact is already superseded: ${supersedesId}`);
+      }
+      if (target.subject !== subject || target.predicate !== predicate) {
+        throw new ConflictError(
+          "supersede must keep the same subject and predicate",
+        );
+      }
+    }
+
     const id = randomUUID();
-    const recordedAt = now();
-    const startsAt = validFrom ?? recordedAt;
 
     this.db.exec("BEGIN");
     try {
@@ -218,27 +260,20 @@ export class MemoryStore {
           asJson(value),
           textValue(value),
           sourceEventId,
-          confidence,
+          level,
           startsAt,
           recordedAt,
-          visibility,
+          visible,
         );
 
-      if (supersedes) {
-        const old = this.getFact(supersedes);
-        if (!old) {
-          throw new Error(`fact to supersede not found: ${supersedes}`);
-        }
-        if (old.scope !== scope) {
-          throw new Error("cannot supersede a fact in another scope");
-        }
+      if (supersedesId) {
         const updated = this.db
           .prepare(
             "UPDATE facts SET superseded_by = ?, superseded_at = ? WHERE id = ? AND superseded_by IS NULL",
           )
-          .run(id, recordedAt, supersedes);
+          .run(id, recordedAt, supersedesId);
         if (updated.changes !== 1) {
-          throw new Error(`fact is already superseded: ${supersedes}`);
+          throw new ConflictError(`fact is already superseded: ${supersedesId}`);
         }
       }
 
@@ -275,9 +310,15 @@ export class MemoryStore {
     includeSuperseded = false,
     limit = DEFAULT_LIMIT,
   }) {
-    if (!scope) {
-      throw new Error("scope is required");
+    requireText(scope, "scope");
+    if (typeof query !== "string") {
+      throw new ValidationError("query must be a string");
     }
+    if (typeof includeSuperseded !== "boolean") {
+      throw new ValidationError("includeSuperseded must be a boolean");
+    }
+    const at = optionalTimestamp(asOf, "asOf") ?? now();
+    const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
 
     const clauses = ["scope_id = ?"];
     const params = [scope];
@@ -285,17 +326,17 @@ export class MemoryStore {
     if (!includeSuperseded) {
       if (asOf) {
         clauses.push("valid_from <= ?");
-        params.push(asOf);
+        params.push(at);
         clauses.push("(superseded_at IS NULL OR superseded_at > ?)");
-        params.push(asOf);
+        params.push(at);
       } else {
         clauses.push("superseded_by IS NULL");
         clauses.push("valid_from <= ?");
-        params.push(now());
+        params.push(at);
       }
-    } else if (asOf) {
+    } else {
       clauses.push("valid_from <= ?");
-      params.push(asOf);
+      params.push(at);
     }
 
     if (query.trim()) {
@@ -304,7 +345,7 @@ export class MemoryStore {
       params.push(like, like, like);
     }
 
-    params.push(Math.max(1, Math.min(100, Number(limit) || DEFAULT_LIMIT)));
+    params.push(maxRows);
     const rows = this.db
       .prepare(
         `SELECT * FROM facts
@@ -329,9 +370,11 @@ export class MemoryStore {
    * }} input
    */
   link({ fromType, fromId, toType, toId, relation = "related" }) {
-    if (!fromType || !fromId || !toType || !toId) {
-      throw new Error("from/to type and id are required");
-    }
+    requireText(fromType, "fromType");
+    requireText(fromId, "fromId");
+    requireText(toType, "toType");
+    requireText(toId, "toId");
+    const linkedBy = requireText(relation, "relation");
 
     const id = randomUUID();
     this.db
@@ -340,14 +383,14 @@ export class MemoryStore {
           id, from_type, from_id, to_type, to_id, relation, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, fromType, fromId, toType, toId, relation, now());
+      .run(id, fromType, fromId, toType, toId, linkedBy, now());
 
     const row = this.db
       .prepare(
         `SELECT * FROM links
          WHERE from_type = ? AND from_id = ? AND to_type = ? AND to_id = ? AND relation = ?`,
       )
-      .get(fromType, fromId, toType, toId, relation);
+      .get(fromType, fromId, toType, toId, linkedBy);
     return row
       ? {
           id: row.id,
@@ -383,22 +426,31 @@ export class MemoryStore {
     eventIds = [],
     visibility = "private",
   }) {
-    if (!scope || !title || !startedAt || !endedAt) {
-      throw new Error("scope, title, startedAt and endedAt are required");
+    requireText(scope, "scope");
+    requireText(title, "title");
+    if (typeof summary !== "string") {
+      throw new ValidationError("summary must be a string");
     }
-    if (endedAt < startedAt) {
-      throw new Error("endedAt must not be earlier than startedAt");
+    const visible = requireText(visibility, "visibility");
+    const startsAt = requireTimestamp(startedAt, "startedAt");
+    const endsAt = requireTimestamp(endedAt, "endedAt");
+    if (Date.parse(endsAt) < Date.parse(startsAt)) {
+      throw new ValidationError("endedAt must not be earlier than startedAt");
+    }
+    if (!Array.isArray(eventIds)) {
+      throw new ValidationError("eventIds must be an array of event ids");
     }
     this.ensureScope(scope);
 
     const ids = [...new Set(eventIds)];
     for (const eventId of ids) {
+      requireText(eventId, "eventId");
       const event = this.getEvent(eventId);
       if (!event) {
-        throw new Error(`event not found: ${eventId}`);
+        throw new NotFoundError(`event not found: ${eventId}`);
       }
       if (event.scope !== scope) {
-        throw new Error(`event belongs to another scope: ${eventId}`);
+        throw new ConflictError(`event belongs to another scope: ${eventId}`);
       }
     }
 
@@ -413,7 +465,7 @@ export class MemoryStore {
             id, scope_id, title, summary, started_at, ended_at, recorded_at, visibility
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, scope, title, summary, startedAt, endedAt, recordedAt, visibility);
+        .run(id, scope, title, summary, startsAt, endsAt, recordedAt, visible);
 
       const insert = this.db.prepare(
         "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
@@ -458,21 +510,22 @@ export class MemoryStore {
    * }} input
    */
   listEpisodes({ scope, from = null, to = null, limit = DEFAULT_LIMIT }) {
-    if (!scope) {
-      throw new Error("scope is required");
-    }
+    requireText(scope, "scope");
+    const fromTime = optionalTimestamp(from, "from");
+    const toTime = optionalTimestamp(to, "to");
+    const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
 
     const clauses = ["scope_id = ?"];
     const params = [scope];
-    if (from) {
+    if (fromTime) {
       clauses.push("ended_at >= ?");
-      params.push(from);
+      params.push(fromTime);
     }
-    if (to) {
+    if (toTime) {
       clauses.push("started_at <= ?");
-      params.push(to);
+      params.push(toTime);
     }
-    params.push(Math.max(1, Math.min(100, Number(limit) || DEFAULT_LIMIT)));
+    params.push(maxRows);
 
     return this.db
       .prepare(
@@ -519,6 +572,12 @@ export class MemoryStore {
     return `${lines.join("\n").trimEnd()}\n`;
   }
 
+  /** 資料庫目前的 schema 版本。 */
+  get schemaVersion() {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get();
+    return Number(row?.value ?? 0);
+  }
+
   /** 回傳資料表筆數，供健康檢查使用。 */
   stats() {
     const count = (table) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
@@ -535,11 +594,13 @@ export class MemoryStore {
   exportJson() {
     const table = (name) => this.db.prepare(`SELECT * FROM ${name}`).all();
     return {
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       scopes: table("scopes"),
       events: table("events"),
       facts: table("facts"),
       links: table("links"),
+      episodes: table("episodes"),
+      episodeEvents: table("episode_events"),
     };
   }
 }

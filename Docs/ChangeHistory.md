@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:07 Schema migration、錯誤分類與輸入驗證
+
+**類型**: 功能 · **檔案**: `packages/core/src/`、`packages/mcp/src/index.mjs`
+
+### 問題 - schema 版本只有標記、錯誤無法分類，supersede 也缺衝突檢查
+
+### 修改 - Phase 1 收尾
+
+- 新增 `schema_migrations` ledger 與 `migrate()`：全新 DB 依序套用、舊 DB 以 meta 版本為基線、版本比程式新時拒絕開啟。
+- 新增 `MemoryKitError` 家族（`VALIDATION_ERROR`／`NOT_FOUND`／`CONFLICT`／`SCHEMA_VERSION`／`MIGRATION_FAILED`），MCP 錯誤訊息帶上 code。
+- 寫入路徑統一驗證 scope、時間、confidence 與 JSON 值；supersede 只允許同 scope、同 subject/predicate，且不可重複。
+- `recall({ includeSuperseded: true })` 仍排除尚未生效的未來事實。
+- `exportJson()` 補上 episodes／episode_events，schemaVersion 改讀實際常數。
+- 修正 migration 失敗時 DB handle 未關閉、Windows 上鎖住檔案的問題。
+
+### 驗證
+
+- `npm test`：core 10 passed、mcp 1 passed。
+- 既有 `data/memory.db` 以版本 2 基線接續，fact／episode 數量不變。
+
+---
+
 ## 2026.11.28 12:52 加入 session 工作約定
 
 **類型**: 文件 · **檔案**: `AGENTS.md`

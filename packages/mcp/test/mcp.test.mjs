@@ -97,8 +97,16 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     );
     assert.equal(status.stats.facts, 1);
     assert.equal(status.stats.episodes, 1);
+    assert.equal(typeof status.schemaVersion, "number");
     assert.equal(status.projectScope, "project:test");
     assert.equal(fact.scope, "project:test");
+
+    const invalid = await client.callTool({
+      name: "memory_recall",
+      arguments: { asOf: "yesterday" },
+    });
+    assert.equal(invalid.isError, true);
+    assert.match(invalid.content[0].text, /\[VALIDATION_ERROR\]/);
   } finally {
     if (client) {
       await client.close();

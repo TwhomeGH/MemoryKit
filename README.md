@@ -29,9 +29,16 @@ npm test
 - `events`：append-only，唯一的事件來源
 - `facts`：用 `supersedes` 版本化，支援 `asOf` 歷史查詢
 - `links`：memory ↔ 檔案／commit／URL／task
-- `exportJson()`：備份與檢查
+- `exportJson()`：備份與檢查（含 episodes 與來源事件關聯）
 
-工作日誌視圖與 MCP 工具在下一階段。
+工作日誌視圖與 MCP 工具已完成；schema 由 `schema_migrations` 版本化管理。
+
+## Schema 與錯誤處理
+
+- 開啟 DB 時自動套用 pending migration；資料庫版本比程式新時拒絕開啟，避免舊程式破壞新資料。
+- 錯誤帶有穩定代碼：`VALIDATION_ERROR`、`NOT_FOUND`、`CONFLICT`、`SCHEMA_VERSION`、`MIGRATION_FAILED`。
+- supersede 只允許同 scope、同 subject/predicate，且一個事實只能被取代一次。
+- 尚未生效的未來事實不會出現在目前 recall；`asOf` 可查到指定時間點的版本。
 
 ## 設計邊界
 
@@ -124,6 +131,10 @@ npm test
 - 事件在關閉 DB 後重新開啟仍存在
 - fact supersede 後目前 recall 不回舊值
 - `asOf` 可查到歷史版本
+- 未來才生效的事實不會出現在目前 recall
+- supersede 的 scope／subject／predicate 衝突會被拒絕，且不留部分寫入
+- 輸入驗證會拒絕空 scope、非法 confidence 與無效時間
+- 全新 DB 會依序套用 migration，舊 DB 以基線接續，較新版本拒絕開啟
 - episode 串成工作日誌並回指來源事件
 - scope 隔離
 - link 重複建立 idempotent

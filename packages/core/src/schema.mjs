@@ -1,8 +1,12 @@
-/** MemoryKit core 的 SQLite schema。 */
+/**
+ * MemoryKit core 的 SQLite schema 與 migration 定義。
+ *
+ * 每個 migration 只會對尚未記錄的版本執行一次（見 `migrate.mjs`）。既有 DDL
+ * 保持 `IF NOT EXISTS`，讓舊資料庫可以安全地基線化，也讓 migration 本身可重跑。
+ */
 
-export const SCHEMA_VERSION = 2;
-
-export const SCHEMA = `
+/** 版本 1：事件、事實與關聯。 */
+export const CORE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -60,7 +64,10 @@ CREATE TABLE IF NOT EXISTS links (
   created_at TEXT NOT NULL,
   UNIQUE(from_type, from_id, to_type, to_id, relation)
 );
+`;
 
+/** 版本 2：工作日誌的 episodes 與來源事件關聯。 */
+export const JOURNAL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS episodes (
   id TEXT PRIMARY KEY,
   scope_id TEXT NOT NULL REFERENCES scopes(id),
@@ -81,3 +88,30 @@ CREATE TABLE IF NOT EXISTS episode_events (
   PRIMARY KEY (episode_id, event_id)
 );
 `;
+
+/**
+ * @typedef {{
+ *   version: number,
+ *   name: string,
+ *   up: (db: import("node:sqlite").DatabaseSync) => void,
+ * }} Migration
+ */
+
+/**
+ * 依版本遞增排列的 migration。
+ *
+ * 新版本只能追加，不可修改已發布的 `up()`；已套用的版本由
+ * `schema_migrations` 記錄。
+ *
+ * @type {Migration[]}
+ */
+export const MIGRATIONS = [
+  { version: 1, name: "core", up: (db) => db.exec(CORE_SCHEMA) },
+  { version: 2, name: "journal", up: (db) => db.exec(JOURNAL_SCHEMA) },
+];
+
+/** 目前程式支援的最新 schema 版本。 */
+export const SCHEMA_VERSION = MIGRATIONS.at(-1).version;
+
+/** 一次建立完整 schema；供外部工具或測試使用。 */
+export const SCHEMA = `${CORE_SCHEMA}\n${JOURNAL_SCHEMA}`;

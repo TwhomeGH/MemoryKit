@@ -9,7 +9,7 @@
 import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
 
-import { MemoryStore } from "@memorykit/core";
+import { MemoryStore, NotFoundError } from "@memorykit/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -45,8 +45,11 @@ function ok(value) {
 }
 
 function fail(error) {
+  const code = error.code ? ` [${error.code}]` : "";
   return {
-    content: [{ type: "text", text: `MemoryKit error: ${error.message || String(error)}` }],
+    content: [
+      { type: "text", text: `MemoryKit error${code}: ${error.message || String(error)}` },
+    ],
     isError: true,
   };
 }
@@ -163,7 +166,7 @@ server.registerTool(
   tool(async (args) => {
     const old = store.getFact(args.id);
     if (!old) {
-      throw new Error(`fact not found: ${args.id}`);
+      throw new NotFoundError(`fact not found: ${args.id}`);
     }
     return store.writeFact({
       scope: old.scope,
@@ -252,6 +255,7 @@ server.registerTool(
   tool(async () => ({
     db: dbPath(),
     projectScope: defaultScope(),
+    schemaVersion: store.schemaVersion,
     stats: store.stats(),
   })),
 );
