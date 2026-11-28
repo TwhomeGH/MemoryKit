@@ -125,12 +125,15 @@ codex mcp get memorykit
 Session 開始由 `~/.codex/hooks.json` 的 `SessionStart` hook 自動注入：
 
 ```text
-scripts\codex-session-start.cmd → memorykit resume --omit-if-empty --best-effort
+scripts\codex-session-start.cmd → memorykit codex-session-start --omit-if-empty --best-effort
 ```
 
 stdout 會成為 developer context。scope 沒有資料時不輸出；DB 錯誤只寫 stderr、不阻斷
 session。新增或修改 hook 後需在 Codex 執行 `/hooks` 審查並信任；未信任前會被跳過。
 非互動驗證可用 `codex exec --dangerously-bypass-hook-trust`。
+
+`Stop`／`SessionEnd` 另外把 session 邊界與 turn 摘要寫成 events（`turn.summary`、
+`session.end`），不會自動建立 episode；journal 仍由 `memory_session_end` 策展。
 
 Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_session_end`。
 

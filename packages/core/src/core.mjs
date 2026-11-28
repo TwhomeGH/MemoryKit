@@ -184,6 +184,33 @@ export class MemoryStore {
   }
 
   /**
+   * 列出事件，供診斷與後續 consolidation 使用。
+   *
+   * @param {{ scope: string, kind?: string | null, limit?: number }} input
+   */
+  listEvents({ scope, kind = null, limit = DEFAULT_LIMIT }) {
+    requireText(scope, "scope");
+    const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
+    const clauses = ["scope_id = ?"];
+    const params = [scope];
+    if (kind !== null) {
+      clauses.push("kind = ?");
+      params.push(requireText(kind, "kind"));
+    }
+    params.push(maxRows);
+
+    return this.db
+      .prepare(
+        `SELECT * FROM events
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY occurred_at DESC
+         LIMIT ?`,
+      )
+      .all(...params)
+      .map(eventFromRow);
+  }
+
+  /**
    * 寫入一筆版本化事實；傳入 `supersedes` 會把舊事實標記為已取代。
    *
    * @param {{

@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:35 Codex Stop／SessionEnd 事件擷取（方案 A）
+
+**類型**: 功能 · **檔案**: `packages/cli/src/hooks.mjs`、`scripts/codex-hook.cmd`、`~/.codex/hooks.json`
+
+### 問題 - SessionEnd 沒有摘要，直接寫 episode 會把不穩定的 transcript 解析結果存進日誌
+
+### 修改
+
+- `Stop` hook 擷取 `last_assistant_message`，寫成 `turn.summary` event（2000 字上限、常見憑證樣式遮蔽）。
+- `SessionEnd` hook 寫 `session.end` event；`SessionStart` wrapper 同時寫 `session.start`。
+- journal 仍由模型呼叫 `memory_session_end` 策展；events 供後續 consolidation。
+- `MEMORYKIT_CAPTURE_TURNS=0` 可關閉訊息內容，只留長度與 turn metadata。
+- CLI 新增內部命令 `codex-hook`／`codex-session-start`；hook 失敗一律 exit 0。
+
+### 驗證
+
+- 同一個 `codex exec` session 產生 `session.start`／`turn.summary`／`session.end` 三個 events，session id 一致。
+- 單元測試涵蓋 secret 遮蔽、SessionEnd、SessionStart 同時輸出 resume。
+- `npm test`：core 14、cli 9、mcp 1、plugin 2。
+
+---
+
 ## 2026.11.28 13:28 Codex SessionStart hook 自動注入
 
 **類型**: 功能 · **檔案**: `scripts/codex-session-start.cmd`、`~/.codex/hooks.json`、`packages/cli`

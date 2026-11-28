@@ -44,11 +44,26 @@ Codex CLI `0.172.0`＋`gpt-6-astra` 已實測：
 }
 ```
 
-- wrapper 執行 `memorykit resume --omit-if-empty --best-effort`，stdout 成為 developer context。
+- wrapper 執行 `memorykit codex-session-start --omit-if-empty --best-effort`，同時寫入 `session.start` event 並把 stdout 當 developer context。
 - 空 scope 不輸出，避免每個新專案都收到診斷訊息。
 - 新 hook 必須在 Codex 用 `/hooks` 審查並信任；未信任前會被跳過。
 - 非互動驗證可用 `codex exec --dangerously-bypass-hook-trust`（僅限已人工檢查的 hook）。
 - 已驗證：`codex exec` 在沒有 tool call 的情況下，正確回答 DB 裡的 `opencode/bridge=connected`。
+
+### Stop／SessionEnd 事件擷取
+
+`~/.codex/hooks.json` 另外註冊：
+
+- `Stop`：把 `last_assistant_message` 寫成 `turn.summary` event（2000 字上限，常見憑證樣式會替換成 `[REDACTED]`）。
+- `SessionEnd`：寫 `session.end` event（session id、reason、transcript path）。
+- `SessionStart` 的 wrapper 同時寫 `session.start` event。
+
+這些都是 append-only events，不會自動建立 episode；journal 仍由模型呼叫
+`memory_session_end` 產生，避免把 transcript 解析失敗的內容寫進日誌。設定
+`MEMORYKIT_CAPTURE_TURNS=0` 可只保留長度與 turn metadata，不存訊息內容。
+
+已驗證同一個 `codex exec` session 產生 `session.start`／`turn.summary`／`session.end`
+三個 events，且 session id 一致。
 
 ### Session 約定
 

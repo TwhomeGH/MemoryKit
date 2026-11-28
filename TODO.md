@@ -44,6 +44,7 @@
 - [x] Codex `SessionStart` hook 自動注入
 - [x] OpenCode plugin 自動注入
 - [ ] session 結束自動 session_end（依 host 能力）
+- [x] Codex Stop／SessionEnd 事件擷取（不自動寫 episode）
 
 ## 後續
 

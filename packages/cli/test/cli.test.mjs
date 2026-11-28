@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 
 import { MemoryStore } from "@memorykit/core";
@@ -11,6 +11,14 @@ const cli = join(import.meta.dirname, "..", "src", "index.mjs");
 
 function run(args) {
   return spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, MEMORYKIT_DB: "", MEMORYKIT_PROJECT: "" },
+  });
+}
+
+function runHook(args, payload) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    input: JSON.stringify(payload),
     encoding: "utf8",
     env: { ...process.env, MEMORYKIT_DB: "", MEMORYKIT_PROJECT: "" },
   });
@@ -151,4 +159,100 @@ test("--omit-if-empty 在空 scope 時輸出空字串", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "");
   });
+});
+
+test("codex-hook 把 Stop 摘要寫成 event，並遮蔽 secret", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-hook-"));
+  const repo = join(root, "hook-demo");
+  const path = join(root, "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const message = "done sk-abcdefghijklmnop\nsecond line";
+    const result = runHook(["codex-hook", "--db", path], {
+      hook_event_name: "Stop",
+      session_id: "ses_1",
+      turn_id: "turn_1",
+      cwd: repo,
+      model: "gpt-6-astra",
+      last_assistant_message: message,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+
+    const store = new MemoryStore({ path });
+    const events = store.listEvents({ scope: `project:${basename(repo)}` });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "turn.summary");
+    assert.match(events[0].payload.message, /\[REDACTED\]/);
+    assert.doesNotMatch(events[0].payload.message, /sk-abcdefghijklmnop/);
+    assert.equal(events[0].payload.messageChars, message.length);
+    store.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("codex-hook 把 SessionEnd 寫成 session.end event", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-end-"));
+  const repo = join(root, "hook-end");
+  const path = join(root, "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const result = runHook(["codex-hook", "--db", path], {
+      hook_event_name: "SessionEnd",
+      session_id: "ses_end",
+      cwd: repo,
+      reason: "other",
+      transcript_path: "C:/tmp/rollout.jsonl",
+    });
+    assert.equal(result.status, 0, result.stderr);
+
+    const store = new MemoryStore({ path });
+    const events = store.listEvents({ scope: `project:${basename(repo)}` });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "session.end");
+    assert.equal(events[0].payload.sessionId, "ses_end");
+    store.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("codex-session-start 同時記錄 session.start 與輸出 resume", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-start-"));
+  const repo = join(root, "hook-start");
+  const path = join(root, "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const scope = `project:${basename(repo)}`;
+    const store = new MemoryStore({ path });
+    store.writeFact({
+      scope,
+      subject: "e2e",
+      predicate: "marker",
+      value: "MK_HOOK_START",
+    });
+    store.close();
+
+    const result = runHook(["codex-session-start", "--db", path], {
+      hook_event_name: "SessionStart",
+      session_id: "ses_start",
+      source: "startup",
+      cwd: repo,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /MK_HOOK_START/);
+
+    const check = new MemoryStore({ path });
+    const events = check.listEvents({ scope, kind: "session.start" });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].payload.sessionId, "ses_start");
+    assert.equal(events[0].payload.source, "startup");
+    check.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

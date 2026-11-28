@@ -6,16 +6,21 @@
  * 也讓使用者可以直接檢查同一個 SQLite。
  */
 
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { MemoryStore, resolveScope } from "@memorykit/core";
+
+import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
 
 const USAGE = `memorykit <command> [options]
 
 Commands:
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
+  codex-session-start  Codex SessionStart hook: record event + print resume
+  codex-hook           Codex Stop/SessionEnd hook: record event only
 
 Options:
   --scope <id>        MemoryKit scope (default: project:<cwd name>)
@@ -101,6 +106,21 @@ function fail(error) {
   process.exitCode = 1;
 }
 
+/** 從 stdin 讀 Codex lifecycle hook 的 JSON payload。 */
+function readHookPayload() {
+  let raw = "";
+  try {
+    raw = readFileSync(0, "utf8");
+  } catch {
+    raw = "";
+  }
+  const parsed = raw.trim() === "" ? {} : JSON.parse(raw);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("hook payload must be a JSON object");
+  }
+  return parsed;
+}
+
 const [command = "resume", ...rest] = process.argv.slice(2);
 
 let options;
@@ -121,9 +141,30 @@ const db = dbPath(options.db);
 const scope = options.scope || defaultScope();
 
 let store;
+const isHook = command === "codex-hook" || command === "codex-session-start";
 try {
   store = new MemoryStore({ path: db });
-  if (command === "resume") {
+  if (isHook) {
+    const payload = readHookPayload();
+    const hookScope = codexHookScope(payload);
+    const event = recordCodexEvent(store, payload, { scope: hookScope });
+    if (event === null) {
+      process.stderr.write(
+        `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
+      );
+    }
+    if (command === "codex-session-start") {
+      process.stdout.write(
+        store.renderResume({
+          scope: hookScope,
+          timeZone: options["time-zone"],
+          factLimit: integerOption(options.facts, "facts", 10),
+          episodeLimit: integerOption(options.episodes, "episodes", 3),
+          omitIfEmpty: true,
+        }),
+      );
+    }
+  } else if (command === "resume") {
     process.stdout.write(
       store.renderResume({
         scope,
@@ -154,7 +195,7 @@ try {
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  if (options["best-effort"] === true) {
+  if (isHook || options["best-effort"] === true) {
     // host hook 不應因記憶損壞而阻斷 session；錯誤留在 stderr 供診斷。
     process.stderr.write(`memorykit: ${message}\n`);
   } else {
