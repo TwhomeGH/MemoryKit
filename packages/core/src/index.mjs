@@ -3,6 +3,13 @@ export { openDatabase } from "./db.mjs";
 export { migrate } from "./migrate.mjs";
 export { MIGRATIONS, SCHEMA_VERSION } from "./schema.mjs";
 export {
+  canonicalDirectory,
+  deriveProjectScope,
+  findProjectRoot,
+  findSimilarScopes,
+  resolveScope,
+} from "./scope.mjs";
+export {
   MemoryKitError,
   ValidationError,
   NotFoundError,

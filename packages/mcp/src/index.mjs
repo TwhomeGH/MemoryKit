@@ -6,10 +6,10 @@
  * 所有資料操作都經由 @memorykit/core，adapter 不直接寫 SQL。
  */
 
-import { basename, join, resolve } from "node:path";
+import { join } from "node:path";
 import { homedir } from "node:os";
 
-import { MemoryStore, NotFoundError } from "@memorykit/core";
+import { MemoryStore, NotFoundError, resolveScope } from "@memorykit/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -22,10 +22,7 @@ function log(message) {
 }
 
 function defaultScope() {
-  if (process.env.MEMORYKIT_PROJECT) {
-    return process.env.MEMORYKIT_PROJECT;
-  }
-  return `project:${basename(resolve(process.cwd()))}`;
+  return resolveScope({ env: process.env, directory: process.cwd() });
 }
 
 function dbPath() {
@@ -293,6 +290,7 @@ server.registerTool(
     projectScope: defaultScope(),
     schemaVersion: store.schemaVersion,
     stats: store.stats(),
+    scopes: store.listScopes(),
   })),
 );
 

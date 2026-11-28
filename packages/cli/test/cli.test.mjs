@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -95,4 +95,27 @@ test("非法時區會回傳失敗與可讀錯誤", () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /unknown timeZone: Mars\/Olympus/);
   });
+});
+
+test("在子目錄啟動仍解析到 repo root 的 scope", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-scope-"));
+  const repo = join(root, "MemoryKit");
+  const db = join(repo, "data", "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    mkdirSync(join(repo, "packages", "core"), { recursive: true });
+
+    const result = spawnSync(process.execPath, [cli, "status", "--db", db], {
+      cwd: join(repo, "packages", "core"),
+      encoding: "utf8",
+      env: { ...process.env, MEMORYKIT_PROJECT: "" },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const status = JSON.parse(result.stdout);
+    assert.equal(status.projectScope, "project:MemoryKit");
+    assert.equal(status.scopeExists, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

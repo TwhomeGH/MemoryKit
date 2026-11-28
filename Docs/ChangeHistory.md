@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:20 Scope 解析：repo root、worktree 與近似提示
+
+**類型**: 功能 · **檔案**: `packages/core/src/scope.mjs`、`core.mjs`、`packages/cli`、`packages/mcp`
+
+### 問題 - 各 host 各自用 cwd 名稱推導 scope，子目錄與 worktree 會長出不同記憶
+
+### 修改
+
+- 新增 `resolveScope()`：`--scope` → `MEMORYKIT_PROJECT` → repo root 名稱。
+- 往上找 `.git`；worktree 由 `.git` 檔回推 main checkout，與主 repo 共用 scope。
+- 不做模糊匹配；`renderResume()` 在空 scope 時列出 DB 內 scopes，並提示相近名稱（僅提示）。
+- `status` 與 `memory_status` 增加 scopes 清單與實際解析的 scope。
+
+### 驗證
+
+- `npm test`：core 14、cli 4、mcp 1。
+- 實跑 `status` 得到 `project:MemoryKit`；故意用 `project:memorykit` 執行 resume，輸出診斷與近似提示，未讀到任何事實。
+
+---
+
 ## 2026.11.28 13:14 最小 CLI 與 resume context
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/`

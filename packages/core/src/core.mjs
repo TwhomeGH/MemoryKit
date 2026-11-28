@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { openDatabase } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
 import { SCHEMA_VERSION } from "./schema.mjs";
+import { findSimilarScopes } from "./scope.mjs";
 import { dayWindow, dateInTimeZone, requireTimeZone } from "./time.mjs";
 import {
   normalizeLimit,
@@ -696,6 +697,7 @@ export class MemoryStore {
       lines.push("");
     }
 
+    let recent = [];
     if (today.episodes.length > 0) {
       lines.push(`## 今天 ${today.day}（${zone}）`, "");
       for (const episode of today.episodes) {
@@ -704,7 +706,7 @@ export class MemoryStore {
       }
       lines.push("");
     } else {
-      const recent = this.listEpisodes({ scope, limit: episodeLimit });
+      recent = this.listEpisodes({ scope, limit: episodeLimit });
       lines.push(`## 最近工作（今天 ${today.day} 尚無紀錄）`, "");
       if (recent.length === 0) {
         lines.push("（沒有工作紀錄）", "");
@@ -720,7 +722,61 @@ export class MemoryStore {
       }
     }
 
+    if (facts.length === 0 && today.episodes.length === 0 && recent.length === 0) {
+      const scopes = this.listScopes();
+      const known = scopes.some((entry) => entry.id === scope);
+      lines.push("## 診斷", "");
+      lines.push(
+        known
+          ? `- scope ${scope} 存在，但沒有事實或工作紀錄。`
+          : `- scope ${scope} 不存在於此 DB。`,
+      );
+      if (scopes.length > 0) {
+        const listed = scopes
+          .slice(0, 10)
+          .map(
+            (entry) =>
+              `\`${entry.id}\`（${entry.facts} facts, ${entry.episodes} episodes）`,
+          )
+          .join("、");
+        lines.push(`- DB 內現有 scopes：${listed}`);
+      }
+      const similar = findSimilarScopes(
+        scope,
+        scopes.map((entry) => entry.id),
+      );
+      if (similar.length > 0) {
+        lines.push(
+          `- 相近的 scope：${similar
+            .map((id) => `\`${id}\``)
+            .join("、")}（僅提示，未自動採用）`,
+        );
+      }
+      lines.push("");
+    }
+
     return `${lines.join("\n").trimEnd()}\n`;
+  }
+
+  /** 列出所有 scope 與目前事實／episode 筆數，供診斷使用。 */
+  listScopes() {
+    return this.db
+      .prepare(
+        `SELECT s.id, s.parent_id, s.created_at,
+           (SELECT COUNT(*) FROM facts f
+             WHERE f.scope_id = s.id AND f.superseded_by IS NULL) AS fact_count,
+           (SELECT COUNT(*) FROM episodes e WHERE e.scope_id = s.id) AS episode_count
+         FROM scopes s
+         ORDER BY s.id`,
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        parentId: row.parent_id,
+        createdAt: row.created_at,
+        facts: row.fact_count,
+        episodes: row.episode_count,
+      }));
   }
 
   /** 資料庫目前的 schema 版本。 */

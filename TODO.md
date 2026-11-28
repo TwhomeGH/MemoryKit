@@ -13,6 +13,7 @@
 - [x] Schema migration 版本化機制（`schema_migrations` ledger、基線與 downgrade 保護）
 - [x] 錯誤類型與輸入驗證整理
 - [x] 補 `valid_from` 未來事實與 supersede 衝突測試
+- [x] 共用 scope resolver：repo root、worktree、精確匹配與近似提示
 
 ## Phase 2：工作日誌
 

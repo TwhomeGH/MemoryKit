@@ -40,6 +40,13 @@ npm test
 - supersede 只允許同 scope、同 subject/predicate，且一個事實只能被取代一次。
 - 尚未生效的未來事實不會出現在目前 recall；`asOf` 可查到指定時間點的版本。
 
+## Scope 解析
+
+- 優先序：`--scope` → `MEMORYKIT_PROJECT` → repo root 名稱（往上找 `.git`）。
+- worktree 會回推 main checkout，與主 repo 共用同一個 scope。
+- scope 是精確字串；大小寫或拼字不同就是不同 scope。
+- 空結果時 `resume` 會列出 DB 內現有 scopes 並提示相近名稱，但**不會自動採用**。
+
 ## 設計邊界
 
 - 事件不原地修改。

@@ -7,9 +7,9 @@
  */
 
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join } from "node:path";
 
-import { MemoryStore } from "@memorykit/core";
+import { MemoryStore, resolveScope } from "@memorykit/core";
 
 const USAGE = `memorykit <command> [options]
 
@@ -27,10 +27,7 @@ Options:
 `;
 
 function defaultScope() {
-  if (process.env.MEMORYKIT_PROJECT) {
-    return process.env.MEMORYKIT_PROJECT;
-  }
-  return `project:${basename(resolve(process.cwd()))}`;
+  return resolveScope({ env: process.env, directory: process.cwd() });
 }
 
 function dbPath(value) {
@@ -126,13 +123,16 @@ try {
       }),
     );
   } else if (command === "status") {
+    const scopes = store.listScopes();
     process.stdout.write(
       `${JSON.stringify(
         {
           db,
           projectScope: scope,
+          scopeExists: scopes.some((entry) => entry.id === scope),
           schemaVersion: store.schemaVersion,
           stats: store.stats(),
+          scopes,
         },
         null,
         2,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,9 +7,11 @@ import test from "node:test";
 
 import {
   ConflictError,
+  deriveProjectScope,
   MemoryStore,
   MIGRATIONS,
   NotFoundError,
+  resolveScope,
   SCHEMA_VERSION,
   SchemaVersionError,
   ValidationError,
@@ -526,6 +528,80 @@ test("journalToday 的日界線可跨越 DST，renderJournal 依時區分組", (
   assert.throws(
     () => store.journalToday({ scope, timeZone: "Mars/Olympus" }),
     ValidationError,
+  );
+  store.close();
+});
+
+test("scope 由 repo root 推導，worktree 與 main checkout 共用", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-scope-"));
+  const repo = join(root, "MemoryKit");
+
+  try {
+    mkdirSync(join(repo, ".git", "worktrees", "feature"), { recursive: true });
+    mkdirSync(join(repo, "packages", "core"), { recursive: true });
+    assert.equal(
+      deriveProjectScope(join(repo, "packages", "core")),
+      "project:MemoryKit",
+    );
+    assert.equal(deriveProjectScope(repo), "project:MemoryKit");
+
+    const worktree = join(root, "MemoryKit-feature");
+    mkdirSync(worktree, { recursive: true });
+    writeFileSync(
+      join(worktree, ".git"),
+      `gitdir: ${join(repo, ".git", "worktrees", "feature")}\n`,
+    );
+    assert.equal(deriveProjectScope(worktree), "project:MemoryKit");
+
+    const submodule = join(repo, "vendor", "lib");
+    mkdirSync(submodule, { recursive: true });
+    writeFileSync(
+      join(submodule, ".git"),
+      `gitdir: ${join(repo, ".git", "modules", "lib")}\n`,
+    );
+    assert.equal(deriveProjectScope(submodule), "project:lib");
+
+    assert.equal(
+      resolveScope({ scope: " custom:scope ", directory: worktree }),
+      "custom:scope",
+    );
+    assert.equal(
+      resolveScope({
+        env: { MEMORYKIT_PROJECT: "project:env" },
+        directory: worktree,
+      }),
+      "project:env",
+    );
+    assert.equal(
+      resolveScope({ env: {}, directory: worktree }),
+      "project:MemoryKit",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("相近 scope 只提示不自動採用", () => {
+  const store = new MemoryStore();
+  store.writeFact({
+    scope: "project:MemoryKit",
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite",
+  });
+
+  assert.deepEqual(store.recall({ scope: "project:memorykit" }), []);
+  const resume = store.renderResume({
+    scope: "project:memorykit",
+    timeZone: "UTC",
+  });
+  assert.match(resume, /scope project:memorykit 不存在於此 DB/);
+  assert.match(resume, /project:MemoryKit/);
+  assert.match(resume, /僅提示，未自動採用/);
+
+  assert.deepEqual(
+    store.listScopes().map((entry) => [entry.id, entry.facts, entry.episodes]),
+    [["project:MemoryKit", 1, 0]],
   );
   store.close();
 });
