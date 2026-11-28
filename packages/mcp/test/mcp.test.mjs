@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const serverPath = join(import.meta.dirname, "..", "src", "index.mjs");
+
+function parse(result) {
+  return JSON.parse(result.content[0].text);
+}
+
+async function connect(db) {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverPath],
+    env: {
+      ...process.env,
+      MEMORYKIT_DB: db,
+      MEMORYKIT_PROJECT: "project:test",
+    },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "memorykit-test", version: "0.1.0" });
+  await client.connect(transport);
+  return client;
+}
+
+test("MCP tools write, recall and resume across process restarts", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-"));
+  const db = join(root, "memory.db");
+  let client;
+
+  try {
+    client = await connect(db);
+    const tools = await client.listTools();
+    const names = tools.tools.map((tool) => tool.name);
+    assert.ok(names.includes("memory_recall"));
+    assert.ok(names.includes("memory_observe"));
+    assert.ok(names.includes("memory_session_end"));
+
+    const event = parse(
+      await client.callTool({
+        name: "memory_observe",
+        arguments: {
+          kind: "decision",
+          source: "test",
+          payload: { note: "use SQLite" },
+        },
+      }),
+    );
+    const fact = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          subject: "storage",
+          predicate: "engine",
+          value: "sqlite",
+          sourceEventId: event.id,
+        },
+      }),
+    );
+    await client.callTool({
+      name: "memory_session_end",
+      arguments: {
+        title: "完成 MCP smoke test",
+        summary: "確認工具可以寫入並跨 process 讀取。",
+        eventIds: [event.id],
+      },
+    });
+
+    const journal = await client.callTool({
+      name: "memory_journal",
+      arguments: {},
+    });
+    assert.match(journal.content[0].text, /完成 MCP smoke test/);
+
+    await client.close();
+    client = await connect(db);
+
+    const recalled = parse(
+      await client.callTool({
+        name: "memory_recall",
+        arguments: { query: "sqlite" },
+      }),
+    );
+    assert.deepEqual(
+      recalled.map((item) => item.value),
+      ["sqlite"],
+    );
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.stats.facts, 1);
+    assert.equal(status.stats.episodes, 1);
+    assert.equal(status.projectScope, "project:test");
+    assert.equal(fact.scope, "project:test");
+  } finally {
+    if (client) {
+      await client.close();
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+});

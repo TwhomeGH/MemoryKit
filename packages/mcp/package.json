@@ -1,0 +1,24 @@
+{
+  "name": "@memorykit/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MemoryKit MCP adapter：把 core 的事件、事實與工作日誌暴露給 MCP host。",
+  "bin": {
+    "memorykit-mcp": "src/index.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/mcp.test.mjs"
+  },
+  "dependencies": {
+    "@memorykit/core": "0.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

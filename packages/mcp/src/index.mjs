@@ -1,0 +1,269 @@
+#!/usr/bin/env node
+/**
+ * memorykit-mcp — MemoryKit 的 MCP adapter。
+ *
+ * stdout 只保留給 MCP protocol；診斷訊息一律走 stderr。
+ * 所有資料操作都經由 @memorykit/core，adapter 不直接寫 SQL。
+ */
+
+import { basename, join, resolve } from "node:path";
+import { homedir } from "node:os";
+
+import { MemoryStore } from "@memorykit/core";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+
+const SERVER_NAME = "memorykit-mcp";
+const SERVER_VERSION = "0.1.0";
+
+function log(message) {
+  process.stderr.write(`[memorykit-mcp] ${message}\n`);
+}
+
+function defaultScope() {
+  if (process.env.MEMORYKIT_PROJECT) {
+    return process.env.MEMORYKIT_PROJECT;
+  }
+  return `project:${basename(resolve(process.cwd()))}`;
+}
+
+function dbPath() {
+  return process.env.MEMORYKIT_DB || join(homedir(), ".memorykit", "memory.db");
+}
+
+function scopeFrom(args) {
+  return args.scope || defaultScope();
+}
+
+function toText(value) {
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+function ok(value) {
+  return { content: [{ type: "text", text: toText(value) }] };
+}
+
+function fail(error) {
+  return {
+    content: [{ type: "text", text: `MemoryKit error: ${error.message || String(error)}` }],
+    isError: true,
+  };
+}
+
+function tool(handler) {
+  return async (args) => {
+    try {
+      return ok(await handler(args));
+    } catch (error) {
+      return fail(error);
+    }
+  };
+}
+
+const store = new MemoryStore({ path: dbPath() });
+const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+
+server.registerTool(
+  "memory_recall",
+  {
+    description:
+      "Recall current MemoryKit facts for a scope. Use this at the start of a session to resume prior work.",
+    inputSchema: {
+      scope: z.string().optional(),
+      query: z.string().optional(),
+      asOf: z.string().optional(),
+      includeSuperseded: z.boolean().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.recall({
+      scope: scopeFrom(args),
+      query: args.query || "",
+      asOf: args.asOf || null,
+      includeSuperseded: args.includeSuperseded || false,
+      limit: args.limit || 20,
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_observe",
+  {
+    description:
+      "Append an observation, action, decision or tool result to the append-only MemoryKit event log.",
+    inputSchema: {
+      scope: z.string().optional(),
+      kind: z.string().min(1),
+      source: z.string().optional(),
+      occurredAt: z.string().optional(),
+      visibility: z.string().optional(),
+      payload: z.unknown().optional(),
+      metadata: z.unknown().optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.appendEvent({
+      scope: scopeFrom(args),
+      kind: args.kind,
+      source: args.source || "mcp",
+      occurredAt: args.occurredAt,
+      visibility: args.visibility || "private",
+      payload: args.payload ?? {},
+      metadata: args.metadata ?? {},
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_fact_write",
+  {
+    description:
+      "Write a versioned fact. Pass supersedes to replace an older fact atomically.",
+    inputSchema: {
+      scope: z.string().optional(),
+      subject: z.string().min(1),
+      predicate: z.string().min(1),
+      value: z.unknown(),
+      sourceEventId: z.string().optional(),
+      confidence: z.number().min(0).max(1).optional(),
+      validFrom: z.string().optional(),
+      visibility: z.string().optional(),
+      supersedes: z.string().optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.writeFact({
+      scope: scopeFrom(args),
+      subject: args.subject,
+      predicate: args.predicate,
+      value: args.value,
+      sourceEventId: args.sourceEventId || null,
+      confidence: args.confidence ?? 1,
+      validFrom: args.validFrom,
+      visibility: args.visibility || "private",
+      supersedes: args.supersedes || null,
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_fact_supersede",
+  {
+    description: "Create a replacement fact that supersedes an existing fact by id.",
+    inputSchema: {
+      id: z.string().min(1),
+      value: z.unknown(),
+      sourceEventId: z.string().optional(),
+      confidence: z.number().min(0).max(1).optional(),
+      visibility: z.string().optional(),
+    },
+  },
+  tool(async (args) => {
+    const old = store.getFact(args.id);
+    if (!old) {
+      throw new Error(`fact not found: ${args.id}`);
+    }
+    return store.writeFact({
+      scope: old.scope,
+      subject: old.subject,
+      predicate: old.predicate,
+      value: args.value,
+      sourceEventId: args.sourceEventId || null,
+      confidence: args.confidence ?? old.confidence,
+      visibility: args.visibility || old.visibility,
+      supersedes: old.id,
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_journal",
+  {
+    description: "Render a work-journal view for a time range. The journal is derived from episodes.",
+    inputSchema: {
+      scope: z.string().optional(),
+      from: z.string().optional(),
+      to: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.renderJournal({
+      scope: scopeFrom(args),
+      from: args.from || null,
+      to: args.to || null,
+      limit: args.limit || 50,
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_session_end",
+  {
+    description:
+      "Save an episode for the current work session, including summary and linked source event ids.",
+    inputSchema: {
+      scope: z.string().optional(),
+      title: z.string().min(1),
+      summary: z.string().optional(),
+      startedAt: z.string().optional(),
+      endedAt: z.string().optional(),
+      eventIds: z.array(z.string()).optional(),
+      visibility: z.string().optional(),
+    },
+  },
+  tool(async (args) => {
+    const endedAt = args.endedAt || new Date().toISOString();
+    return store.createEpisode({
+      scope: scopeFrom(args),
+      title: args.title,
+      summary: args.summary || "",
+      startedAt: args.startedAt || endedAt,
+      endedAt,
+      eventIds: args.eventIds || [],
+      visibility: args.visibility || "private",
+    });
+  }),
+);
+
+server.registerTool(
+  "memory_link",
+  {
+    description: "Link a memory object to a file, commit, URL or task.",
+    inputSchema: {
+      fromType: z.string().min(1),
+      fromId: z.string().min(1),
+      toType: z.string().min(1),
+      toId: z.string().min(1),
+      relation: z.string().optional(),
+    },
+  },
+  tool(async (args) => store.link(args)),
+);
+
+server.registerTool(
+  "memory_status",
+  {
+    description: "Show MemoryKit database path, default scope and table counts.",
+    inputSchema: {},
+  },
+  tool(async () => ({
+    db: dbPath(),
+    projectScope: defaultScope(),
+    stats: store.stats(),
+  })),
+);
+
+process.on("SIGINT", () => {
+  store.close();
+  process.exit(0);
+});
+process.on("SIGTERM", () => {
+  store.close();
+  process.exit(0);
+});
+
+await server.connect(new StdioServerTransport());
+log(`ready (db=${dbPath()}, scope=${defaultScope()})`);

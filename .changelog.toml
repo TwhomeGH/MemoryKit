@@ -1,0 +1,5 @@
+# MemoryKit 本身的變更歷史設定。
+[tool.changelog]
+project = "MemoryKit"
+title = "MemoryKit 變更歷史"
+history = "Docs/ChangeHistory.md"

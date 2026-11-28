@@ -1,0 +1,49 @@
+# MemoryKit TODO
+
+## Phase 1：Core 基座
+
+- [x] 建立 npm workspace 與 `@memorykit/core`
+- [x] SQLite schema：`scopes`／`events`／`facts`／`links`
+- [x] `appendEvent()` append-only 事件
+- [x] `writeFact()` 版本化與 `supersedes`
+- [x] `recall()` scope／關鍵字／`asOf`
+- [x] `link()` 與 `exportJson()`
+- [x] 檔案持久化、scope 隔離、supersede 測試
+- [ ] Core 初始 commit
+- [ ] Schema migration 版本化機制（目前只有版本標記）
+- [ ] 錯誤類型與輸入驗證整理
+- [ ] 補 `valid_from` 未來事實與 supersede 衝突測試
+
+## Phase 2：工作日誌
+
+- [x] `episodes`：一段時間的事件摘要
+- [x] journal 作為 derived view，可由 `renderJournal()` 產生
+- [ ] `journal.today`／`journal.range` 的專用查詢介面
+- [x] journal entry 回指來源 event
+- [x] 接入 `changelogkit`：`.changelog.toml` 與 `Docs/ChangeHistory.md`
+- [ ] 與 changelogkit 的變更歷史建立 semantic link，不重複內容
+
+## API 參考
+
+- [ ] 以 JSDoc 註解為來源，評估 TypeDoc 或 JSDoc CLI 產生 HTML
+- [ ] 將產物接到 changelogkit 的 `[[tool.changelog.api]]` 子站
+- [ ] 加入 API 文件產生與連結測試
+
+## Phase 3：MCP Adapter
+
+- [x] 建立 `@memorykit/mcp`
+- [x] 只呼叫 core API，不直接寫 SQL
+- [x] 最小工具：`memory_observe`／`memory_recall`／`memory_fact_write`／`memory_fact_supersede`／`memory_journal`／`memory_session_end`／`memory_link`／`memory_status`
+- [x] MCP 重啟後仍讀同一個 SQLite
+- [x] 補 MCP process restart 整合測試
+- [ ] Codex 實際接入與跨 session 驗收
+- [ ] OpenCode 實際接入與跨 session 驗收
+- [ ] session 開始自動 recall／結束自動 session_end 的 host 指令
+
+## 後續
+
+- [ ] consolidation：批次歸納、去重、衝突處理
+- [ ] FTS5 或 embedding（先確定資料模型再開）
+- [ ] `@memorykit/cli`
+- [ ] 匯出／匯入與備份流程
+- [ ] 敏感資料 redaction 與 visibility 規則

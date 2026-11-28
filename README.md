@@ -1,1 +1,95 @@
-# MemoryKit 記憶服務基座
+# MemoryKit
+
+給 coding agent 使用的本機記憶基座：append-only 事件、版本化事實、關聯與工作日誌視圖，
+全部存在 SQLite。
+
+MemoryKit 是**基座層**，不是 agent 的人格、心情或平台插件。DSH、Codex、OpenCode
+等 host 透過 adapter 共用同一個本機儲存。
+
+## 專案結構
+
+```text
+packages/core   # SQLite schema、事件、事實、關聯、recall
+packages/mcp    # MCP adapter（下一階段）
+packages/cli    # 本機檢查／匯出（下一階段）
+```
+
+## 快速開始
+
+```powershell
+cd H:\MemoryKit
+npm test
+```
+
+`packages/core` 使用 Node 24 內建的 `node:sqlite`，不需要 native module 或 build step。
+
+## 目前範圍（Phase 1）
+
+- `scopes`：`personal`／`workspace`／`project`／`session`
+- `events`：append-only，唯一的事件來源
+- `facts`：用 `supersedes` 版本化，支援 `asOf` 歷史查詢
+- `links`：memory ↔ 檔案／commit／URL／task
+- `exportJson()`：備份與檢查
+
+工作日誌視圖與 MCP 工具在下一階段。
+
+## 設計邊界
+
+- 事件不原地修改。
+- 事實不刪除，只 supersede。
+- 不可以跨 scope supersede。
+- MCP 不直接寫 SQL，只呼叫 core API。
+- 目前 branch、CI 狀態、檔案內容等 operational state 不進長期記憶，應即時讀取。
+
+## MCP adapter
+
+`packages/mcp` 已提供 stdio MCP server：
+
+```powershell
+node packages\mcp\src\index.mjs
+```
+
+環境變數：
+
+| 變數 | 預設 | 說明 |
+| --- | --- | --- |
+| `MEMORYKIT_DB` | `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
+| `MEMORYKIT_PROJECT` | `project:<目前目錄名>` | 專案 scope |
+
+目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
+`memory_fact_supersede`、`memory_journal`、`memory_session_end`、`memory_link`、
+`memory_status`。
+
+MCP 只負責介面；host 必須在 session 開始呼叫 `memory_recall`，結束時呼叫
+`memory_session_end`，才能形成跨 session 接續。
+
+## 變更歷史
+
+MemoryKit 使用 changelogkit 管理自身變更紀錄：
+
+```text
+.changelog.toml
+Docs/ChangeHistory.md
+```
+
+## API 參考
+
+目前 core API 以 **JSDoc** 標註在 `packages/core/src/*.mjs`，尚未產生 HTML。
+若要產生可瀏覽的 API reference，建議使用 TypeDoc（或 JSDoc CLI）輸出到
+`build/api`，再由 changelogkit 的 `[[tool.changelog.api]]` 掛成子站；不要把
+JSDoc 內容另外手寫成一份會漂移的 Markdown。
+
+## 測試
+
+```text
+npm test
+```
+
+目前涵蓋：
+
+- 事件在關閉 DB 後重新開啟仍存在
+- fact supersede 後目前 recall 不回舊值
+- `asOf` 可查到歷史版本
+- episode 串成工作日誌並回指來源事件
+- scope 隔離
+- link 重複建立 idempotent

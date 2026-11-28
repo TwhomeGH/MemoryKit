@@ -1,0 +1,16 @@
+{
+  "name": "@memorykit/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MemoryKit core：事件流、版本化事實、關聯與本機 SQLite 持久化。",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/core.test.mjs"
+  }
+}
