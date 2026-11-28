@@ -189,6 +189,7 @@ server.registerTool(
       scope: z.string().optional(),
       from: z.string().optional(),
       to: z.string().optional(),
+      timeZone: z.string().optional(),
       limit: z.number().int().min(1).max(100).optional(),
     },
   },
@@ -198,7 +199,42 @@ server.registerTool(
       from: args.from || null,
       to: args.to || null,
       limit: args.limit || 50,
+      timeZone: args.timeZone || null,
     });
+  }),
+);
+
+server.registerTool(
+  "memory_journal_today",
+  {
+    description:
+      "Render today's work journal for a time zone (defaults to the host time zone).",
+    inputSchema: {
+      scope: z.string().optional(),
+      timeZone: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+  },
+  tool(async (args) => {
+    const limit = args.limit || 50;
+    const today = store.journalToday({
+      scope: scopeFrom(args),
+      timeZone: args.timeZone,
+      limit,
+    });
+    return {
+      day: today.day,
+      timeZone: today.timeZone,
+      from: today.from,
+      to: today.to,
+      journal: store.renderJournal({
+        scope: today.scope,
+        from: today.from,
+        to: today.to,
+        limit,
+        timeZone: today.timeZone,
+      }),
+    };
   }),
 );
 

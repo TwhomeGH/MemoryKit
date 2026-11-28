@@ -41,6 +41,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_recall"));
     assert.ok(names.includes("memory_observe"));
     assert.ok(names.includes("memory_session_end"));
+    assert.ok(names.includes("memory_journal_today"));
 
     const event = parse(
       await client.callTool({
@@ -77,6 +78,16 @@ test("MCP tools write, recall and resume across process restarts", async () => {
       arguments: {},
     });
     assert.match(journal.content[0].text, /完成 MCP smoke test/);
+
+    const today = parse(
+      await client.callTool({ name: "memory_journal_today", arguments: {} }),
+    );
+    assert.match(today.journal, /完成 MCP smoke test/);
+    assert.match(today.day, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(
+      today.timeZone,
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    );
 
     await client.close();
     client = await connect(db);

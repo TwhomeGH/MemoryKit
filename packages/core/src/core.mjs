@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { openDatabase } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
 import { SCHEMA_VERSION } from "./schema.mjs";
+import { dayWindow, dateInTimeZone, requireTimeZone } from "./time.mjs";
 import {
   normalizeLimit,
   optionalTimestamp,
@@ -539,12 +540,81 @@ export class MemoryStore {
   }
 
   /**
+   * 查詢指定時間區間內的工作日誌。
+   *
+   * 採閉區間（`from`、`to` 都包含）；episode 與區間有重疊即納入。
+   *
+   * @param {{ scope: string, from: string, to: string, limit?: number }} input
+   */
+  journalRange({ scope, from, to, limit = DEFAULT_LIMIT }) {
+    requireText(scope, "scope");
+    const fromTime = requireTimestamp(from, "from");
+    const toTime = requireTimestamp(to, "to");
+    if (Date.parse(toTime) <= Date.parse(fromTime)) {
+      throw new ValidationError("to must be later than from");
+    }
+
+    return {
+      scope,
+      from: fromTime,
+      to: toTime,
+      episodes: this.listEpisodes({ scope, from: fromTime, to: toTime, limit }),
+    };
+  }
+
+  /**
+   * 查詢某個瞬間所屬當地日期的工作日誌。
+   *
+   * 預設使用 host 時區；日界線與 DST 由 `dayWindow()` 處理。
+   *
+   * @param {{
+   *   scope: string,
+   *   now?: Date | string,
+   *   timeZone?: string,
+   *   limit?: number,
+   * }} input
+   */
+  journalToday({ scope, now = new Date(), timeZone, limit = DEFAULT_LIMIT }) {
+    requireText(scope, "scope");
+    const zone = requireTimeZone(timeZone);
+    const instant =
+      now instanceof Date ? now : new Date(requireTimestamp(now, "now"));
+    if (Number.isNaN(instant.getTime())) {
+      throw new ValidationError("now must be a valid date");
+    }
+    const window = dayWindow(instant, zone);
+
+    return {
+      scope,
+      day: window.day,
+      timeZone: zone,
+      from: window.from,
+      to: window.to,
+      episodes: this.listEpisodes({
+        scope,
+        from: window.from,
+        to: window.to,
+        limit,
+      }),
+    };
+  }
+
+  /**
    * 將 episode 串成工作日誌的 derived Markdown view。
    *
-   * @param {{ scope: string, from?: string, to?: string, limit?: number }} input
+   * 提供 `timeZone` 時，日期標題會依該時區分組，而不是 UTC 日期。
+   *
+   * @param {{
+   *   scope: string,
+   *   from?: string,
+   *   to?: string,
+   *   limit?: number,
+   *   timeZone?: string,
+   * }} input
    * @returns {string}
    */
-  renderJournal({ scope, from = null, to = null, limit = 50 }) {
+  renderJournal({ scope, from = null, to = null, limit = 50, timeZone = null }) {
+    const zone = timeZone === null ? null : requireTimeZone(timeZone);
     const episodes = this.listEpisodes({ scope, from, to, limit });
     if (episodes.length === 0) {
       return "# 工作日誌\n\n（沒有紀錄）\n";
@@ -553,7 +623,9 @@ export class MemoryStore {
     const lines = ["# 工作日誌", ""];
     let currentDate = null;
     for (const episode of episodes) {
-      const date = episode.startedAt.slice(0, 10);
+      const date = zone
+        ? dateInTimeZone(new Date(episode.startedAt), zone)
+        : episode.startedAt.slice(0, 10);
       if (date !== currentDate) {
         if (currentDate !== null) {
           lines.push("");

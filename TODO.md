@@ -18,7 +18,7 @@
 
 - [x] `episodes`：一段時間的事件摘要
 - [x] journal 作為 derived view，可由 `renderJournal()` 產生
-- [ ] `journal.today`／`journal.range` 的專用查詢介面
+- [x] `journal.today`／`journal.range` 的專用查詢介面（含時區日界線）
 - [x] journal entry 回指來源 event
 - [x] 接入 `changelogkit`：`.changelog.toml` 與 `Docs/ChangeHistory.md`
 - [ ] 與 changelogkit 的變更歷史建立 semantic link，不重複內容

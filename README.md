@@ -64,8 +64,10 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_PROJECT` | `project:<目前目錄名>` | 專案 scope |
 
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
-`memory_fact_supersede`、`memory_journal`、`memory_session_end`、`memory_link`、
-`memory_status`。
+`memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
+`memory_session_end`、`memory_link`、`memory_status`。
+
+`memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
 MCP 只負責介面；host 必須在 session 開始呼叫 `memory_recall`，結束時呼叫
 `memory_session_end`，才能形成跨 session 接續。
@@ -135,6 +137,8 @@ npm test
 - supersede 的 scope／subject／predicate 衝突會被拒絕，且不留部分寫入
 - 輸入驗證會拒絕空 scope、非法 confidence 與無效時間
 - 全新 DB 會依序套用 migration，舊 DB 以基線接續，較新版本拒絕開啟
+- journalToday 會依時區切出當日邊界，可跨 DST
+- journalRange 只回傳與區間重疊的 episode
 - episode 串成工作日誌並回指來源事件
 - scope 隔離
 - link 重複建立 idempotent

@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:11 journal today/range 查詢與時區日界線
+
+**類型**: 功能 · **檔案**: `packages/core/src/time.mjs`、`core.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - 日誌查詢只能傳 UTC 邊界，host 得自己算「今天」
+
+### 修改
+
+- 新增 `journalToday()`：以 host 時區或指定 IANA 時區切出當日 UTC 閉區間，支援 DST。
+- 新增 `journalRange()`：明確的 from/to 查詢，回傳 episode 與視窗資訊。
+- `renderJournal()` 支援 `timeZone`，日期標題不再固定用 UTC。
+- MCP 新增 `memory_journal_today`，`memory_journal` 可指定 `timeZone`。
+
+### 驗證
+
+- `npm test`：core 12 passed、mcp 1 passed。
+- 測試涵蓋 Asia/Taipei 跨日界與 America/New_York DST。
+
+---
+
 ## 2026.11.28 13:07 Schema migration、錯誤分類與輸入驗證
 
 **類型**: 功能 · **檔案**: `packages/core/src/`、`packages/mcp/src/index.mjs`

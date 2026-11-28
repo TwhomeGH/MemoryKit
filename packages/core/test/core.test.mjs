@@ -424,3 +424,108 @@ test("資料庫 schema 比程式新時拒絕開啟", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("journalToday 依時區切出當日邊界，journalRange 回傳區間重疊的 episode", () => {
+  const store = new MemoryStore();
+  const scope = "project:journal";
+  store.createEpisode({
+    scope,
+    title: "晚間",
+    startedAt: "2026-11-28T15:00:00.000Z",
+    endedAt: "2026-11-28T15:30:00.000Z",
+  });
+  store.createEpisode({
+    scope,
+    title: "凌晨",
+    startedAt: "2026-11-28T17:00:00.000Z",
+    endedAt: "2026-11-28T17:30:00.000Z",
+  });
+  store.createEpisode({
+    scope,
+    title: "隔日界",
+    startedAt: "2026-11-29T16:00:00.000Z",
+    endedAt: "2026-11-29T16:30:00.000Z",
+  });
+
+  const lateNight = store.journalToday({
+    scope,
+    now: "2026-11-28T20:00:00.000Z",
+    timeZone: "Asia/Taipei",
+  });
+  assert.equal(lateNight.day, "2026-11-29");
+  assert.equal(lateNight.from, "2026-11-28T16:00:00.000Z");
+  assert.equal(lateNight.to, "2026-11-29T15:59:59.999Z");
+  assert.deepEqual(
+    lateNight.episodes.map((episode) => episode.title),
+    ["凌晨"],
+  );
+
+  const sameDay = store.journalToday({
+    scope,
+    now: "2026-11-28T12:00:00.000Z",
+    timeZone: "Asia/Taipei",
+  });
+  assert.equal(sameDay.day, "2026-11-28");
+  assert.equal(sameDay.from, "2026-11-27T16:00:00.000Z");
+  assert.equal(sameDay.to, "2026-11-28T15:59:59.999Z");
+  assert.deepEqual(
+    sameDay.episodes.map((episode) => episode.title),
+    ["晚間"],
+  );
+
+  const range = store.journalRange({
+    scope,
+    from: "2026-11-28T00:00:00.000Z",
+    to: "2026-11-28T23:59:59.999Z",
+  });
+  assert.deepEqual(
+    range.episodes.map((episode) => episode.title).sort(),
+    ["凌晨", "晚間"].sort(),
+  );
+  assert.throws(
+    () =>
+      store.journalRange({
+        scope,
+        from: "2026-11-28T00:00:00.000Z",
+        to: "2026-11-28T00:00:00.000Z",
+      }),
+    ValidationError,
+  );
+
+  store.close();
+});
+
+test("journalToday 的日界線可跨越 DST，renderJournal 依時區分組", () => {
+  const store = new MemoryStore();
+  const scope = "project:journal";
+
+  const dst = store.journalToday({
+    scope,
+    now: "2026-03-08T12:00:00.000Z",
+    timeZone: "America/New_York",
+  });
+  assert.equal(dst.day, "2026-03-08");
+  assert.equal(dst.from, "2026-03-08T05:00:00.000Z");
+  assert.equal(dst.to, "2026-03-09T03:59:59.999Z");
+
+  store.createEpisode({
+    scope,
+    title: "跨日界",
+    startedAt: "2026-11-29T16:00:00.000Z",
+    endedAt: "2026-11-29T16:30:00.000Z",
+  });
+  const journal = store.renderJournal({
+    scope,
+    from: "2026-11-29T16:00:00.000Z",
+    to: "2026-11-29T16:30:00.000Z",
+    timeZone: "Asia/Taipei",
+  });
+  assert.match(journal, /## 2026-11-30/);
+  assert.doesNotMatch(journal, /## 2026-11-29/);
+
+  assert.throws(
+    () => store.journalToday({ scope, timeZone: "Mars/Olympus" }),
+    ValidationError,
+  );
+  store.close();
+});
