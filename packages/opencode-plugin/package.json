@@ -1,0 +1,19 @@
+{
+  "name": "@memorykit/opencode-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenCode V2 plugin：session 開始時注入 MemoryKit resume context。",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs"
+  },
+  "dependencies": {
+    "@memorykit/core": "0.1.0"
+  }
+}

@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:23 OpenCode plugin 自動注入 resume
+
+**類型**: 功能 · **檔案**: `packages/opencode-plugin/`、`~/.config/opencode/opencode.jsonc`
+
+### 問題 - MCP 工具可用，但 session 開始仍要靠模型主動呼叫
+
+### 修改
+
+- 新增 `@memorykit/opencode-plugin`：第一個 prompt 時把 `renderResume()` 寫入 `session.instructions.entry`。
+- 同一 session 只注入一次；scope 由 `ctx.location` 的 repo root 解析。
+- plugin 不依賴 `@opencode/plugin` SDK（2.4.2 的 `Plugin.define()` 是 identity helper），避免多裝 260 個套件。
+- 全域 config 註冊 plugin，dbPath 指到 `H:\MemoryKit\data\memory.db`。
+
+### 驗證
+
+- plugin 單元測試：注入、同 session 去重、第二個 session 重建。
+- 以 `opencode run` 在獨立 repo 測試，context 標記 `MK_PLUGIN_E2E_9F3A` 只存在 DB，模型正確回答。
+- 以全域 config 在 MemoryKit 實測 `opencode/bridge`，模型回答 `connected` 且未使用工具。
+
+---
+
 ## 2026.11.28 13:20 Scope 解析：repo root、worktree 與近似提示
 
 **類型**: 功能 · **檔案**: `packages/core/src/scope.mjs`、`core.mjs`、`packages/cli`、`packages/mcp`

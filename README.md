@@ -12,6 +12,7 @@ MemoryKit 是**基座層**，不是 agent 的人格、心情或平台插件。DS
 packages/core   # SQLite schema、事件、事實、關聯、recall
 packages/mcp    # MCP adapter
 packages/cli    # 本機 CLI：resume 與狀態檢查
+packages/opencode-plugin  # OpenCode V2 plugin：session 開始注入 resume
 ```
 
 ## 快速開始
@@ -76,8 +77,8 @@ node packages\mcp\src\index.mjs
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
-MCP 只負責介面；host 必須在 session 開始呼叫 `memory_recall`，結束時呼叫
-`memory_session_end`，才能形成跨 session 接續。
+MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
+開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。
 
 ### OpenCode
 
@@ -86,6 +87,23 @@ OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server
 
 已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
 `memory_journal` 結果。
+
+`packages/opencode-plugin` 會在第一個 prompt 把 `memorykit resume` 的內容寫入
+session instructions（key: `memorykit-context`），不需要模型主動呼叫。全域設定：
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "H:/MemoryKit/packages/opencode-plugin",
+      "options": { "dbPath": "H:\\MemoryKit\\data\\memory.db" }
+    }
+  ]
+}
+```
+
+plugin 的 scope 由 `ctx.location` 的 repo root 推導；DB 路徑可用 `dbPath` 或
+`MEMORYKIT_DB`。同一個 session 只注入一次。
 
 ### Codex
 

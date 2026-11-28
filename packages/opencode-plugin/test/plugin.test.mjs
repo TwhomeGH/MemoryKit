@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import test from "node:test";
+
+import { MemoryStore } from "@memorykit/core";
+
+import plugin from "../src/index.js";
+
+function fakeContext({ dbPath, directory }) {
+  const puts = [];
+  let promptHook;
+  const ctx = {
+    options: { dbPath },
+    location: { directory, project: { canonical: directory } },
+    session: {
+      hook: async (name, callback) => {
+        assert.equal(name, "prompt");
+        promptHook = callback;
+        return { dispose() {} };
+      },
+      instructions: {
+        entry: {
+          put: async (input) => {
+            puts.push(input);
+          },
+        },
+      },
+    },
+  };
+  return { ctx, puts, fire: (sessionID) => promptHook({ sessionID }) };
+}
+
+test("第一個 prompt 會注入 resume context，同一 session 不重複", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-"));
+  const repo = join(root, "plugin-demo");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const dbPath = join(root, "memory.db");
+    const scope = `project:${basename(repo)}`;
+
+    const store = new MemoryStore({ path: dbPath });
+    store.writeFact({
+      scope,
+      subject: "e2e",
+      predicate: "marker",
+      value: "MK_PLUGIN_MARKER",
+    });
+    store.close();
+
+    const { ctx, puts, fire } = fakeContext({ dbPath, directory: repo });
+    const dispose = await plugin.setup(ctx);
+
+    await fire("ses_one");
+    assert.equal(puts.length, 1);
+    assert.equal(puts[0].sessionID, "ses_one");
+    assert.equal(puts[0].key, "memorykit-context");
+    assert.match(puts[0].value, /MK_PLUGIN_MARKER/);
+    assert.match(puts[0].value, new RegExp(`scope: ${scope}`));
+
+    await fire("ses_one");
+    assert.equal(puts.length, 1, "同一 session 只注入一次");
+
+    await fire("ses_two");
+    assert.equal(puts.length, 2);
+
+    await dispose();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
