@@ -1,5 +1,65 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 12:52 加入 session 工作約定
+
+**類型**: 文件 · **檔案**: `AGENTS.md`
+
+### 問題 - MCP 工具已接好，但 host 不會自動知道何時 recall 與 session_end
+
+### 修改 - 定義開始／工作期間／結束的固定流程
+
+- 新增 `AGENTS.md`，要求 session 開始先 `memory_status`／`memory_recall`／`memory_journal`。
+- 工作期間使用 `memory_observe`／`memory_fact_write`／`memory_link`。
+- 結束前使用 `memory_session_end` 寫入摘要與未完成事項。
+- 明確禁止把 secrets 與 operational state 寫入長期記憶。
+
+---
+
+## 2026.11.28 12:47 OpenCode 跨 session 實測通過
+
+**類型**: 驗證 · **檔案**: `README.md`、`Docs/hosts.md`
+
+### 問題 - 只有 Codex 驗證過，還不確定 OpenCode 是否能共用同一個 MemoryKit
+
+### 修改 - OpenCode MCP 接入與跨 session 驗收
+
+- 在 `~/.config/opencode/opencode.jsonc` 註冊 `memorykit` stdio server，使用同一個 `MEMORYKIT_DB`。
+- 目前 OpenCode session 可直接呼叫 `memorykit` 工具。
+- Session A 寫入 fact 與 episode；另一個 `opencode run` session 用 `memory_recall`／`memory_journal` 找回。
+- 記錄 OpenCode 預設模型 API key 過期時，改用可用的 `deepseek/deepseek-flash` 測試。
+
+---
+
+## 2026.11.28 12:43 Codex 跨 session 實測通過
+
+**類型**: 驗證 · **檔案**: `Docs/hosts.md`、`TODO.md`
+
+### 問題 - MCP 只在 process restart 測試過，還沒有真正的 host 跨 session 證據
+
+### 修改 - Codex 0.172.0＋gpt-6-astra 實測
+
+- Session A 寫入 fact `cross_session/owner=session-a` 與 episode `Cross-session A`。
+- 關閉 Codex 後，Session B 用 `memory_recall`／`memory_journal` 找回兩者。
+- 非互動測試需 `codex exec --approve-for-me`，否則 MCP 工具會被 approval policy 阻擋。
+- Codex MCP 設定與 `index.mjs` 入口維持不變。
+
+---
+
+## 2026.11.28 12:37 接入 Codex MCP 設定
+
+**類型**: 設定 · **檔案**: `README.md`、`Docs/hosts.md`
+
+### 問題 - MCP server 可以啟動，但 Codex 還不知道要如何啟動它
+
+### 修改 - 註冊 memorykit MCP server
+
+- 使用 `codex mcp add memorykit` 註冊 stdio server，入口為 `packages/mcp/src/index.mjs`。
+- 指定共用 DB `H:\MemoryKit\data\memory.db` 與專案 scope `project:MemoryKit`。
+- 補上 Codex 查詢方式與 session 的 recall／session_end 約定。
+- 尚未完成 Codex 實際跨 session 驗收；目前 Codex CLI 的模型版本限制仍待處理。
+
+---
+
 ## 2026.11.28 12:32 加入最小 MCP adapter
 
 **類型**: 功能 · **檔案**: `packages/mcp/`、`package.json`

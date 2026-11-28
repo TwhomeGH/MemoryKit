@@ -36,8 +36,9 @@
 - [x] 最小工具：`memory_observe`／`memory_recall`／`memory_fact_write`／`memory_fact_supersede`／`memory_journal`／`memory_session_end`／`memory_link`／`memory_status`
 - [x] MCP 重啟後仍讀同一個 SQLite
 - [x] 補 MCP process restart 整合測試
-- [ ] Codex 實際接入與跨 session 驗收
-- [ ] OpenCode 實際接入與跨 session 驗收
+- [x] Codex MCP 設定註冊
+- [x] Codex 實際接入與跨 session 驗收（0.172.0＋gpt-6-astra）
+- [x] OpenCode 實際接入與跨 session 驗收（deepseek/deepseek-flash）
 - [ ] session 開始自動 recall／結束自動 session_end 的 host 指令
 
 ## 後續

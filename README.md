@@ -63,6 +63,40 @@ node packages\mcp\src\index.mjs
 MCP 只負責介面；host 必須在 session 開始呼叫 `memory_recall`，結束時呼叫
 `memory_session_end`，才能形成跨 session 接續。
 
+### OpenCode
+
+OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server，使用相同的
+`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`。
+
+已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
+`memory_journal` 結果。
+
+### Codex
+
+已用 `codex mcp add` 註冊為 `memorykit`（`index.mjs`，不是 `index.js`）：
+
+```powershell
+codex mcp add memorykit `
+  --env MEMORYKIT_DB=H:\MemoryKit\data\memory.db `
+  --env MEMORYKIT_PROJECT=project:MemoryKit `
+  -- "C:\Program Files\nodejs\node.exe" "H:\MemoryKit\packages\mcp\src\index.mjs"
+```
+
+查詢設定：
+
+```powershell
+codex mcp get memorykit
+```
+
+Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_session_end`。
+
+已在 Codex CLI 0.172.0＋`gpt-6-astra` 實測：
+
+- Session A 寫入 `cross_session/owner=session-a` 與 episode `Cross-session A`
+- 關閉後 Session B 用 `memory_recall`／`memory_journal` 找回兩者
+
+工具呼叫需要核准；非互動測試可用 `codex exec --approve-for-me`。
+
 ## 變更歷史
 
 MemoryKit 使用 changelogkit 管理自身變更紀錄：
