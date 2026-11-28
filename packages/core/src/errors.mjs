@@ -72,3 +72,14 @@ export class MigrationError extends MemoryKitError {
     super(message, { ...options, code: "MIGRATION_FAILED" });
   }
 }
+
+/** 匯入資料的結構或參照不合法。 */
+export class ImportError extends MemoryKitError {
+  /**
+   * @param {string} message
+   * @param {{ cause?: unknown }} [options]
+   */
+  constructor(message, options = {}) {
+    super(message, { ...options, code: "IMPORT_FAILED" });
+  }
+}

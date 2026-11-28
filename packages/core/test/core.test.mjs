@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   ConflictError,
   deriveProjectScope,
+  ImportError,
   MemoryStore,
   MIGRATIONS,
   NotFoundError,
@@ -604,4 +605,93 @@ test("相近 scope 只提示不自動採用", () => {
     [["project:MemoryKit", 1, 0]],
   );
   store.close();
+});
+
+test("exportJson/importJson round-trip 保留事實、關聯與日誌", () => {
+  const source = new MemoryStore();
+  const scope = "project:backup";
+  const event = source.appendEvent({
+    scope,
+    kind: "decision",
+    payload: { note: "use sqlite" },
+  });
+  const oldFact = source.writeFact({
+    scope,
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite",
+    sourceEventId: event.id,
+  });
+  const newFact = source.writeFact({
+    scope,
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite+fts5",
+    supersedes: oldFact.id,
+  });
+  source.link({
+    fromType: "fact",
+    fromId: newFact.id,
+    toType: "file",
+    toId: "src/storage.mjs",
+    relation: "documents",
+  });
+  const now = new Date().toISOString();
+  source.createEpisode({
+    scope,
+    title: "備份測試",
+    summary: "確認匯出再匯入後資料一致。",
+    startedAt: now,
+    endedAt: now,
+    eventIds: [event.id],
+  });
+
+  const dump = source.exportJson();
+  const target = new MemoryStore();
+  const summary = target.importJson(dump);
+
+  assert.equal(summary.inserted.facts, 2);
+  assert.equal(target.recall({ scope }).length, 1);
+  assert.equal(target.getFact(oldFact.id).supersededBy, newFact.id);
+  assert.equal(target.listEpisodes({ scope }).length, 1);
+  assert.deepEqual(target.listEpisodes({ scope })[0].eventIds, [event.id]);
+  assert.equal(target.exportJson().links.length, 1);
+
+  const again = target.importJson(dump);
+  assert.equal(again.totalInserted, 0, "重複匯入不應新增資料");
+
+  source.close();
+  target.close();
+});
+
+test("匯入較新 schema 或壞參照會整批回滾", () => {
+  const source = new MemoryStore();
+  const scope = "project:broken-import";
+  const event = source.appendEvent({ scope, kind: "observation" });
+  source.writeFact({
+    scope,
+    subject: "a",
+    predicate: "b",
+    value: 1,
+    sourceEventId: event.id,
+  });
+  const dump = source.exportJson();
+  source.close();
+
+  const target = new MemoryStore();
+  assert.throws(
+    () => target.importJson({ ...dump, schemaVersion: SCHEMA_VERSION + 1 }),
+    (error) => error instanceof SchemaVersionError,
+  );
+
+  const broken = JSON.parse(JSON.stringify(dump));
+  broken.facts[0].source_event_id = "missing-event";
+  assert.throws(
+    () => target.importJson(broken),
+    (error) => error instanceof ImportError && error.code === "IMPORT_FAILED",
+  );
+  assert.equal(target.stats().facts, 0);
+  assert.equal(target.stats().events, 0);
+  assert.equal(target.stats().scopes, 0);
+  target.close();
 });

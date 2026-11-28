@@ -16,4 +16,6 @@ export {
   ConflictError,
   SchemaVersionError,
   MigrationError,
+  ImportError,
 } from "./errors.mjs";
+export { importJson } from "./import.mjs";

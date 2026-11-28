@@ -6,9 +6,9 @@
  * 也讓使用者可以直接檢查同一個 SQLite。
  */
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { MemoryStore, resolveScope } from "@memorykit/core";
 
@@ -19,6 +19,8 @@ const USAGE = `memorykit <command> [options]
 Commands:
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
+  export   Write the full database as JSON (--output <file>, default stdout)
+  import   Merge an exported JSON file into the database
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
@@ -28,6 +30,7 @@ Options:
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
+  --output <path>     File path for export
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
   --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
   -h, --help          Show this help
@@ -62,7 +65,9 @@ function parseOptions(args) {
       continue;
     }
     if (!arg.startsWith("--")) {
-      throw new Error(`unexpected argument: ${arg}`);
+      options._ ??= [];
+      options._.push(arg);
+      continue;
     }
     const [name, inline] = arg.slice(2).split("=", 2);
     if (!name) {
@@ -140,6 +145,11 @@ if (command === "help" || options.help) {
 const db = dbPath(options.db);
 const scope = options.scope || defaultScope();
 
+if (command !== "import" && options._?.length > 0) {
+  fail(new Error(`unexpected argument: ${options._[0]}`));
+  process.exit(1);
+}
+
 let store;
 const isHook = command === "codex-hook" || command === "codex-session-start";
 try {
@@ -189,6 +199,38 @@ try {
         null,
         2,
       )}\n`,
+    );
+  } else if (command === "export") {
+    const json = `${JSON.stringify(store.exportJson(), null, 2)}\n`;
+    if (options.output) {
+      mkdirSync(dirname(options.output), { recursive: true });
+      writeFileSync(options.output, json, "utf8");
+      process.stdout.write(
+        `${JSON.stringify(
+          { file: options.output, schemaVersion: store.schemaVersion },
+          null,
+          2,
+        )}\n`,
+      );
+    } else {
+      process.stdout.write(json);
+    }
+  } else if (command === "import") {
+    const file = options._?.[0];
+    if (!file) {
+      throw new Error("import requires a file path");
+    }
+    if (options._.length > 1) {
+      throw new Error(`unexpected argument: ${options._[1]}`);
+    }
+    let data;
+    try {
+      data = JSON.parse(readFileSync(file, "utf8"));
+    } catch (error) {
+      throw new Error(`cannot read ${file}: ${error.message}`, { cause: error });
+    }
+    process.stdout.write(
+      `${JSON.stringify(store.importJson(data), null, 2)}\n`,
     );
   } else {
     throw new Error(`unknown command: ${command}`);

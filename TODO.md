@@ -51,6 +51,6 @@
 - [ ] consolidation：批次歸納、去重、衝突處理
 - [ ] FTS5 或 embedding（先確定資料模型再開）
 - [x] 最小 `@memorykit/cli`：`resume`／`status`
-- [ ] CLI 其他子命令（匯出／匯入）
-- [ ] 匯出／匯入與備份流程
+- [x] CLI 匯出／匯入（merge）
+- [ ] 定期備份／排程
 - [ ] 敏感資料 redaction 與 visibility 規則

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { openDatabase } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
+import { importJson as importJsonData } from "./import.mjs";
 import { SCHEMA_VERSION } from "./schema.mjs";
 import { findSimilarScopes } from "./scope.mjs";
 import { dayWindow, dateInTimeZone, requireTimeZone } from "./time.mjs";
@@ -849,5 +850,14 @@ export class MemoryStore {
       episodes: table("episodes"),
       episodeEvents: table("episode_events"),
     };
+  }
+
+  /**
+   * 匯入 `exportJson()` 的產物；相同 id 保留現值（merge）。
+   *
+   * @param {Record<string, unknown>} data
+   */
+  importJson(data) {
+    return importJsonData(this.db, data);
   }
 }

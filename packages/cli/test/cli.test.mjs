@@ -256,3 +256,36 @@ test("codex-session-start 同時記錄 session.start 與輸出 resume", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("export 與 import 可完成跨 DB 還原", () => {
+  withDatabase((sourcePath, root) => {
+    const store = new MemoryStore({ path: sourcePath });
+    store.writeFact({
+      scope: "project:test",
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    store.close();
+
+    const file = join(root, "backup.json");
+    const exported = run([
+      "export",
+      "--db",
+      sourcePath,
+      "--output",
+      file,
+    ]);
+    assert.equal(exported.status, 0, exported.stderr);
+    assert.equal(JSON.parse(exported.stdout).file, file);
+
+    const targetPath = join(root, "target.db");
+    const imported = run(["import", file, "--db", targetPath]);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.equal(JSON.parse(imported.stdout).inserted.facts, 1);
+
+    const check = new MemoryStore({ path: targetPath });
+    assert.equal(check.recall({ scope: "project:test" }).length, 1);
+    check.close();
+  });
+});

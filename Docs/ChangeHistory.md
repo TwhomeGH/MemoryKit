@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.28 13:40 匯出／匯入與備份還原
+
+**類型**: 功能 · **檔案**: `packages/core/src/import.mjs`、`packages/cli`
+
+### 問題 - 有 `exportJson()` 卻沒有匯入，做 migration 前沒有還原路徑
+
+### 修改
+
+- 新增 `MemoryStore.importJson()`：merge 語意、同 id 不覆寫、單一 transaction。
+- 匯入順序處理 scopes parent 與 facts supersede 的第二階段更新；壞參照整批回滾。
+- 拒絕 schema 版本比程式新的檔案。
+- CLI 新增 `export --output`／`import <file>`。
+
+### 驗證
+
+- core round-trip：facts（含 supersede）、links、episodes、episodeEvents 完整保留。
+- 重複匯入 `totalInserted = 0`。
+- 對真實 DB 匯出再匯入，stats 一致（scopes 1／events 5／facts 1／episodes 1）。
+- `npm test`：core 16、cli 10、mcp 1、plugin 2。
+
+---
+
 ## 2026.11.28 13:35 Codex Stop／SessionEnd 事件擷取（方案 A）
 
 **類型**: 功能 · **檔案**: `packages/cli/src/hooks.mjs`、`scripts/codex-hook.cmd`、`~/.codex/hooks.json`

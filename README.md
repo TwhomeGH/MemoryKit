@@ -149,10 +149,16 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 ```powershell
 node packages\cli\src\index.mjs resume --scope project:MemoryKit
 node packages\cli\src\index.mjs status
+node packages\cli\src\index.mjs export --output backup.json
+node packages\cli\src\index.mjs import backup.json
 ```
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
 episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀 `MEMORYKIT_DB`。
+
+`export` 輸出完整資料與 schema 版本；`import` 採 merge，相同 id 保留資料庫現值，
+不覆寫。匯入在同一個 transaction 內完成，參照錯誤會整批回滾；schema 比程式新的
+檔案會被拒絕。
 
 host hook 建議加上 `--omit-if-empty --best-effort`：前者避免空 scope 注入噪音，後者讓
 DB 損壞時仍以 0 結束。
