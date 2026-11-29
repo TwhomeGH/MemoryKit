@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 04:38 Host 日誌集中
+
+**類型**: 功能 · **檔案**: `packages/core/src/logging.mjs`、`packages/cli/src/logs.mjs`
+
+### 問題 - Codex hook／OpenCode plugin 的錯誤只在 host stderr，daemon 之外沒有集中紀錄
+
+### 修改
+
+- 把 JSONL log writer 移到 core，daemon 與 host 共用同一套格式與輪替。
+- 新增 `logs/host.jsonl`；component 為 `memorykit-codex-hook`、`memorykit-codex-session-start`、`memorykit-opencode-plugin`。
+- Codex hook：`hook.paused`、`hook.ignored`、`hook.failed`。
+- OpenCode plugin：`plugin.paused`、`plugin.empty`、`plugin.injected`、`plugin.failed`、`plugin.db_error`。
+- `memorykit logs` 預設合併 daemon＋host；`--source daemon|host` 可切換。
+- `doctor logs.errors` 與 `memorykit report` 都納入 host 日誌。
+
+### 驗證
+
+- CLI：paused hook 寫入 `hook.paused`；`logs --source host` 可讀。
+- plugin：paused 寫入 `plugin.paused`。
+- `npm test`：core 33、cli 29、daemon 11、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 04:28 applied_ops 保留策略
 
 **類型**: 功能 · **檔案**: `packages/cli/src/applied-ops.mjs`

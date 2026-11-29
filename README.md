@@ -255,8 +255,9 @@ spool；一般 write 仍回 `QUEUE_FULL`。`spool list` 列出待重放項目，
 重放；daemon 啟動與 queue 有空位時也會自動重放。spool 檔案在 DB 旁的 `spool/`，失敗
 寫入 `dead-letter.jsonl`。
 
-`logs` 讀取 daemon 的操作日誌（`data/logs/daemon.jsonl`）；`--errors` 只看 error／fatal，
-`--json` 供腳本使用。操作日誌與記憶 events 分開，細節見 `Docs/logging.md`。
+`logs` 合併讀取 daemon 與 host 的操作日誌（`data/logs/daemon.jsonl`、`data/logs/host.jsonl`）；
+`--source daemon|host` 可只看一邊，`--errors` 只看 error／fatal，`--json` 供腳本使用。
+操作日誌與記憶 events 分開，細節見 `Docs/logging.md`。
 
 `report` 產生本機診斷包：manifest、status、doctor、最近 warn／error／fatal、spool 摘要與
 去識別化 config。預設不含 payload／token，適合附在 bug report；目標已存在需 `--force`。

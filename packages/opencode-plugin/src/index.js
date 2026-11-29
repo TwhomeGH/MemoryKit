@@ -8,12 +8,16 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { MemoryStore, isServicePaused, resolveScope } from "@memorykit/core";
+import { MemoryStore, createHostLogger, isServicePaused, resolveScope } from "@memorykit/core";
 
 const PLUGIN_ID = "memorykit";
 const CONTEXT_KEY = "memorykit-context";
 
-function log(message) {
+let hostLogger = null;
+
+/** @param {string} level @param {string} code @param {string} message @param {Record<string, unknown>} [fields] */
+function log(level, code, message, fields = {}) {
+  hostLogger?.[level]?.(code, message, fields);
   process.stderr.write(`[${PLUGIN_ID}] ${message}\n`);
 }
 
@@ -32,19 +36,23 @@ export default {
   async setup(ctx) {
     const path = dbPath(ctx.options);
     const timeZone = ctx.options?.timeZone;
+    hostLogger = createHostLogger({
+      dbPath: path,
+      component: "memorykit-opencode-plugin",
+    });
 
     let store;
     try {
       store = new MemoryStore({ path });
     } catch (error) {
-      log(`cannot open database ${path}: ${error.message}`);
+      log("error", "plugin.db_error", `cannot open database ${path}: ${error.message}`);
       return;
     }
 
     const seeded = new Set();
     const registration = await ctx.session.hook("prompt", async (event) => {
       if (isServicePaused(path)) {
-        log("service paused; skip injection");
+        log("warn", "plugin.paused", "service paused; skip injection");
         return;
       }
       if (seeded.has(event.sessionID)) {
@@ -64,7 +72,7 @@ export default {
           omitIfEmpty: true,
         });
         if (context.trim() === "") {
-          log(`no data for scope=${scope}; skip injection`);
+          log("info", "plugin.empty", `no data for scope=${scope}; skip injection`);
           return;
         }
         await ctx.session.instructions.entry.put({
@@ -72,9 +80,14 @@ export default {
           key: CONTEXT_KEY,
           value: context,
         });
-        log(`injected scope=${scope} session=${event.sessionID}`);
+        log("info", "plugin.injected", `injected scope=${scope} session=${event.sessionID}`, {
+          scope,
+          sessionId: event.sessionID,
+        });
       } catch (error) {
-        log(`injection failed: ${error.message}`);
+        log("error", "plugin.failed", `injection failed: ${error.message}`, {
+          sessionId: event.sessionID,
+        });
       }
     });
 

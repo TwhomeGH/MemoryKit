@@ -7,7 +7,8 @@
 | 類別 | 位置 | 用途 |
 | --- | --- | --- |
 | 記憶事件 | SQLite `events` | 語意內容、決策、turn 摘要；可 consolidate |
-| 操作日誌 | `data/logs/daemon.jsonl` | daemon 啟動、queue 滿、spool 滿、replay、寫入失敗 |
+| 操作日誌（daemon） | `data/logs/daemon.jsonl` | daemon 啟動、queue 滿、spool 滿、replay、寫入失敗 |
+| 操作日誌（host） | `data/logs/host.jsonl` | Codex hook、OpenCode plugin 的注入／暫停／失敗 |
 | Spool | `data/spool/` | 尚未 commit 的 durable 寫入 |
 | Dead letter | `data/spool/dead-letter.jsonl` | replay 失敗的操作與原因 |
 
@@ -18,12 +19,21 @@
 ```text
 <db 同層>/logs/daemon.jsonl
 <db 同層>/logs/daemon.jsonl.1 … .5
+<db 同層>/logs/host.jsonl
+<db 同層>/logs/host.jsonl.1 … .5
 ```
 
 - 單檔上限 10 MB
 - 最多保留 5 個舊檔
 - 檔案權限 `0600`，目錄 `0700`
-- 只由 daemon 寫入；CLI 只讀
+- daemon 只寫 `daemon.jsonl`
+- host 只寫 `host.jsonl`
+
+Host 日誌的 `component`：
+
+- `memorykit-codex-hook`
+- `memorykit-codex-session-start`
+- `memorykit-opencode-plugin`
 
 ## 格式
 
@@ -75,12 +85,16 @@
 ```powershell
 node packages\cli\src\index.mjs logs
 node packages\cli\src\index.mjs logs --errors
+node packages\cli\src\index.mjs logs --source host
+node packages\cli\src\index.mjs logs --source daemon
 node packages\cli\src\index.mjs logs --limit 100
 node packages\cli\src\index.mjs logs --json
 ```
 
+- 預設合併 daemon 與 host，依時間排序
+- `--source host` 只看 host；`--source daemon` 只看 daemon
 - 預設顯示最近 50 筆
-- `--errors` 只顯示 `warn`／`error`／`fatal` 中的錯誤層級？目前實作為 `error`／`fatal`
+- `--errors` 只顯示 `error`／`fatal`
 - `--json` 給腳本或回報使用
 
 ## 告警
@@ -120,10 +134,10 @@ memorykit-report-<UTC>/
 ## 管線
 
 ```text
-host hook / MCP write
-  → daemon queue
-  → SQLite commit
-  → 操作日誌只在失敗或 pressure 時寫入
+Codex hook / OpenCode plugin
+  → host.jsonl（失敗、暫停、注入）
+  → daemon queue → SQLite commit
+  → daemon.jsonl（queue 滿、spool、寫入失敗）
 
 queue 滿 + acceptSpooled
   → spool/*.jsonl

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 
-import { MemoryStore, setServicePaused } from "@memorykit/core";
+import { MemoryStore, readHostLogs, setServicePaused } from "@memorykit/core";
 
 import plugin from "../src/index.js";
 
@@ -120,6 +120,8 @@ test("service 暫停時 plugin 不注入 resume", async () => {
     try {
       await fire("ses_paused");
       assert.equal(puts.length, 0);
+      const hostLogs = readHostLogs(dbPath, { limit: 10 });
+      assert.ok(hostLogs.some((entry) => entry.code === "plugin.paused"));
     } finally {
       await dispose();
     }

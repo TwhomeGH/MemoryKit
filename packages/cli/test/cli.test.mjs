@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 
-import { MemoryStore, setServicePaused } from "@memorykit/core";
+import { MemoryStore, createHostLogger, readHostLogs, setServicePaused } from "@memorykit/core";
 import { createSpool } from "@memorykit/daemon";
 
 const cli = join(import.meta.dirname, "..", "src", "index.mjs");
@@ -826,6 +826,8 @@ test("service 暫停時 hook 不寫 event，session-start 不注入 resume", () 
     });
     assert.equal(hook.status, 0, hook.stderr);
     assert.match(hook.stderr, /service paused/);
+    const hostLogs = readHostLogs(path, { limit: 10 });
+    assert.ok(hostLogs.some((entry) => entry.code === "hook.paused"));
     assert.equal(existsSync(path), false);
 
     const start = runHook(["codex-session-start", "--db", path], {
@@ -1017,7 +1019,19 @@ test("logs 指令可讀取 daemon 結構化日誌", () => {
       assert.equal(logs.status, 0, logs.stderr);
       const entries = JSON.parse(logs.stdout);
       assert.ok(entries.some((entry) => entry.code === "daemon.start"));
-      assert.ok(entries.every((entry) => entry.component === "memorykit-daemon"));
+      assert.ok(entries.some((entry) => entry.component === "memorykit-daemon"));
+
+      createHostLogger({ dbPath: path, component: "memorykit-test" })
+        .warn("host.test", "host warning");
+      const host = run(["logs", "--db", path, "--source", "host", "--json"]);
+      assert.equal(host.status, 0, host.stderr);
+      const hostEntries = JSON.parse(host.stdout);
+      assert.ok(
+        hostEntries.some(
+          (entry) =>
+            entry.component === "memorykit-test" && entry.code === "host.test",
+        ),
+      );
     } finally {
       run(["service", "stop", "--db", path]);
     }

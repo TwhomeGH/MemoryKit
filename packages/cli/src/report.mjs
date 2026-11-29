@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { readHostLogs } from "@memorykit/core";
 import { createSpool, readLogEntries } from "@memorykit/daemon";
 
 import { runDoctor } from "./doctor.mjs";
@@ -92,10 +93,18 @@ export async function runReport({ dbPath, scope, output, force = false }) {
   writeJson(join(directory, "doctor.json"), doctor);
   files.doctor = "doctor.json";
 
-  const logs = readLogEntries(dbPath, {
-    limit: 200,
-    levels: ["warn", "error", "fatal"],
-  });
+  const logs = [
+    ...readLogEntries(dbPath, {
+      limit: 200,
+      levels: ["warn", "error", "fatal"],
+    }),
+    ...readHostLogs(dbPath, {
+      limit: 200,
+      levels: ["warn", "error", "fatal"],
+    }),
+  ]
+    .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
+    .slice(0, 200);
   writeFileSync(
     join(directory, "logs.jsonl"),
     logs.map((entry) => JSON.stringify(entry)).join("\n") +

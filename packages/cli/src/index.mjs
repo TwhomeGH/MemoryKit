@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { MemoryStore, isServicePaused, resolveScope } from "@memorykit/core";
+import { MemoryStore, createHostLogger, isServicePaused, resolveScope } from "@memorykit/core";
 
 import { ensureDaemon } from "@memorykit/daemon";
 
@@ -41,7 +41,7 @@ Commands:
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   service  Start, stop, restart or inspect the daemon + pause flag
   spool    List or replay daemon spool entries
-  logs     Show recent daemon logs (--errors for warnings/errors)
+  logs     Show recent daemon and host logs (--errors for errors)
   report   Write a redacted diagnostic bundle for bug reports
   applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
@@ -86,6 +86,8 @@ Options:
   --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
+  --errors            Show only error and fatal logs
+  --source <name>     Log source for logs: all, daemon or host
   --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
   -h, --help          Show this help
 `;
@@ -100,6 +102,19 @@ function dbPath(value) {
 
 function isHookCommand(value) {
   return value === "codex-hook" || value === "codex-session-start";
+}
+
+/** @param {string} level @param {string} code @param {string} message @param {Record<string, unknown>} [fields] */
+function hookLog(level, code, message, fields = {}) {
+  try {
+    const logger = createHostLogger({
+      dbPath: db,
+      component: `memorykit-${command}`,
+    });
+    logger[level]?.(code, message, fields);
+  } catch {
+    // host 日誌失敗不影響 hook。
+  }
 }
 
 /**
@@ -144,6 +159,10 @@ function parseOptions(args) {
     }
     if (arg === "--errors") {
       options.errors = true;
+      continue;
+    }
+    if (arg === "--source") {
+      options.source = args[++index];
       continue;
     }
     if (arg === "--write") {
@@ -442,6 +461,7 @@ if (command === "logs") {
         errorsOnly: options.errors === true,
         limit: integerOption(options.limit, "limit", 50, 1000),
         json: options.json === true,
+        source: options.source || "all",
       }),
     );
     process.exit(0);
@@ -518,6 +538,7 @@ if (command === "tail") {
 }
 
 if (isHookCommand(command) && isServicePaused(db)) {
+  hookLog("warn", "hook.paused", "service paused; hook skipped", { command });
   process.stderr.write("[memorykit] service paused; hook skipped\n");
   process.exit(0);
 }
@@ -560,6 +581,10 @@ if (isHook && daemonMode) {
       };
       const event = await recordCodexEvent(sink, payload, { scope: hookScope });
       if (event === null) {
+        hookLog("info", "hook.ignored", "hook event ignored", {
+          command,
+          event: payload.hook_event_name ?? "unknown",
+        });
         process.stderr.write(
           `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
         );
@@ -585,6 +610,9 @@ if (isHook && daemonMode) {
     }
     process.exit(0);
   } catch (error) {
+    hookLog("error", "hook.failed", error instanceof Error ? error.message : String(error), {
+      command,
+    });
     fail(error);
     process.exit(options["best-effort"] === true ? 0 : 1);
   }
@@ -598,6 +626,10 @@ try {
     const hookScope = codexHookScope(payload);
     const event = recordCodexEvent(store, payload, { scope: hookScope });
     if (event === null) {
+      hookLog("info", "hook.ignored", "hook event ignored", {
+        command,
+        event: payload.hook_event_name ?? "unknown",
+      });
       process.stderr.write(
         `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
       );
@@ -841,6 +873,9 @@ try {
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
+  if (isHook) {
+    hookLog("error", "hook.failed", message, { command });
+  }
   if (isHook || options["best-effort"] === true) {
     // host hook 不應因記憶損壞而阻斷 session；錯誤留在 stderr 供診斷。
     process.stderr.write(`memorykit: ${message}\n`);
