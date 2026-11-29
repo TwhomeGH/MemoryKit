@@ -10,7 +10,7 @@ async function daemonStatus(dbPath) {
     const client = await connectDaemon({ dbPath, timeoutMs: 1000 });
     try {
       const response = await client.status();
-      return response.result;
+      return response.result.daemon;
     } finally {
       client.close();
     }

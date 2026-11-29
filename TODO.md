@@ -73,7 +73,8 @@
 - [x] daemon auto-start（`ensureDaemon`）
 - [x] `memorykit service start|stop|status|restart` 總開關
 - [ ] daemon client 自動重連
-- [ ] 壓測：Codex／OpenCode 多 session 同時寫，確認無 `SQLITE_BUSY`
+- [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0
+- [ ] 壓測：Codex／OpenCode 雙 session 同時寫（MCP 雙 server 測試通過；OpenCode 新 session 待 API key）
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
 - [ ] Web dashboard（預設 127.0.0.1:19322；LAN 需 token；唯讀）

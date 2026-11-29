@@ -12,7 +12,8 @@ codex mcp add memorykit `
 
 - 入口檔案是 `packages/mcp/src/index.mjs`，不是 `index.js`。
 - `MEMORYKIT_DB` 必須是所有 host 共用的同一個 SQLite 檔案。
-- `MEMORYKIT_DAEMON=auto` 是選用：write 走 daemon，並在 daemon 不在時自動啟動；不設定時維持 direct。
+- `MEMORYKIT_DAEMON=auto` 已是目前 Codex／OpenCode 的設定：write 走 daemon，並在 daemon 不在時自動啟動。
+- Codex hook wrapper 也預設 `MEMORYKIT_DAEMON=auto`，避免 hooks 變成第二個 writer。
 - `MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉自動啟動。
 - 總開關：`memorykit service start|stop|status|restart`；`stop` 會讓 MCP write 回 `SERVICE_PAUSED`
   並跳過 hook／plugin 注入，但不會殺掉 host 啟動的 MCP 子程序。

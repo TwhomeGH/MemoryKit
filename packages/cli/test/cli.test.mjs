@@ -25,6 +25,19 @@ function runHook(args, payload) {
   });
 }
 
+function runHookWithEnv(args, payload, extraEnv) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      MEMORYKIT_DB: "",
+      MEMORYKIT_PROJECT: "",
+      ...extraEnv,
+    },
+  });
+}
+
 function withDatabase(callback) {
   const root = mkdtempSync(join(tmpdir(), "memorykit-cli-"));
   const path = join(root, "memory.db");
@@ -821,5 +834,50 @@ test("service 暫停時 hook 不寫 event，session-start 不注入 resume", () 
     });
     assert.equal(start.status, 0, start.stderr);
     assert.equal(start.stdout, "");
+  });
+});
+
+test("codex hook 在 daemon 模式自動啟動並經 daemon 寫入", () => {
+  withDatabase((path) => {
+    try {
+      const start = runHookWithEnv(
+        ["codex-session-start", "--db", path, "--omit-if-empty", "--best-effort"],
+        {
+          hook_event_name: "SessionStart",
+          session_id: "ses_daemon_hook",
+          source: "startup",
+        },
+        { MEMORYKIT_DAEMON: "auto" },
+      );
+      assert.equal(start.status, 0, start.stderr);
+
+      const status = run(["service", "status", "--db", path, "--json"]);
+      assert.equal(status.status, 0, status.stderr);
+      assert.ok(
+        JSON.parse(status.stdout).daemon?.pid,
+        `hook stderr=${start.stderr} status=${status.stdout}`,
+      );
+
+      const stop = runHookWithEnv(
+        ["codex-hook", "--db", path],
+        {
+          hook_event_name: "Stop",
+          session_id: "ses_daemon_hook",
+          turn_id: "turn_daemon_hook",
+          last_assistant_message: "daemon hook",
+        },
+        { MEMORYKIT_DAEMON: "auto" },
+      );
+      assert.equal(stop.status, 0, stop.stderr);
+
+      const reader = new MemoryStore({ path, readOnly: true });
+      try {
+        assert.equal(reader.stats().events, 2);
+      } finally {
+        reader.close();
+      }
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
   });
 });

@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 
 import { MemoryStore, isServicePaused, resolveScope } from "@memorykit/core";
 
+import { ensureDaemon } from "@memorykit/daemon";
+
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
 import { createArchive } from "./archive.mjs";
 import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
@@ -371,8 +373,57 @@ if (command === "doctor") {
   process.exit(report.ok ? 0 : 1);
 }
 
+const isHook = isHookCommand(command);
+const daemonMode = !["off", "0", "false"].includes(
+  String(process.env.MEMORYKIT_DAEMON ?? "off").toLowerCase(),
+);
+
+if (isHook && daemonMode) {
+  try {
+    const payload = readHookPayload();
+    const hookScope = codexHookScope(payload);
+    const client = await ensureDaemon({
+      dbPath: db,
+      autoStart: process.env.MEMORYKIT_DAEMON_AUTOSTART !== "0",
+    });
+    try {
+      const sink = {
+        appendEvent: (event) =>
+          client.write("event.append", event).then((response) => response.result),
+      };
+      const event = await recordCodexEvent(sink, payload, { scope: hookScope });
+      if (event === null) {
+        process.stderr.write(
+          `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
+        );
+      }
+      if (command === "codex-session-start") {
+        const reader = new MemoryStore({ path: db, readOnly: true });
+        try {
+          process.stdout.write(
+            reader.renderResume({
+              scope: hookScope,
+              timeZone: options["time-zone"],
+              factLimit: integerOption(options.facts, "facts", 10),
+              episodeLimit: integerOption(options.episodes, "episodes", 3),
+              omitIfEmpty: true,
+            }),
+          );
+        } finally {
+          reader.close();
+        }
+      }
+    } finally {
+      client.close();
+    }
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(options["best-effort"] === true ? 0 : 1);
+  }
+}
+
 let store;
-const isHook = command === "codex-hook" || command === "codex-session-start";
 try {
   store = new MemoryStore({ path: db });
   if (isHook) {

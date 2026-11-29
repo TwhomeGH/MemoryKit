@@ -472,3 +472,48 @@ test("service 暫停時 MCP 不自動啟動 daemon，write 回 SERVICE_PAUSED", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("兩個 MCP server 同時 auto-start 共用同一個 daemon", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-concurrent-"));
+  const db = join(root, "memory.db");
+  let a;
+  let b;
+  let daemonClient;
+
+  try {
+    [a, b] = await Promise.all([
+      connect(db, { MEMORYKIT_DAEMON: "auto" }),
+      connect(db, { MEMORYKIT_DAEMON: "auto" }),
+    ]);
+
+    const [first, second] = await Promise.all([
+      a.callTool({
+        name: "memory_fact_write",
+        arguments: { subject: "concurrent", predicate: "a", value: 1 },
+      }),
+      b.callTool({
+        name: "memory_fact_write",
+        arguments: { subject: "concurrent", predicate: "b", value: 2 },
+      }),
+    ]);
+    assert.equal(parse(first).value, 1);
+    assert.equal(parse(second).value, 2);
+
+    const statusA = parse(
+      await a.callTool({ name: "memory_status", arguments: {} }),
+    );
+    const statusB = parse(
+      await b.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(statusA.daemon.instanceId, statusB.daemon.instanceId);
+    assert.ok(statusA.queue.committed >= 2);
+
+    daemonClient = await connectDaemon({ dbPath: db });
+    await daemonClient.shutdown();
+  } finally {
+    daemonClient?.close();
+    if (a) await a.close();
+    if (b) await b.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,32 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:10 Phase 1c 實機驗證（Codex／OpenCode）
+
+**類型**: 驗證 · **檔案**: host 設定（repo 外）、`scripts/codex-*.cmd`
+
+### 設定
+
+- Codex `[mcp_servers.memorykit.env]` 加入 `MEMORYKIT_DAEMON=auto`。
+- OpenCode memorykit MCP environment 加入 `MEMORYKIT_DAEMON=auto`。
+- Codex hook wrapper 預設 `MEMORYKIT_DAEMON=auto`，hooks 也走同一個 daemon。
+
+### 驗證
+
+- OpenCode 現行 session：`memory_status` 回 `degraded: false`、daemon pid 48576、queue depth 0。
+- `codex mcp get memorykit` 顯示 `MEMORYKIT_DAEMON` 已設定。
+- `codex exec` 實際跑完一輪：SessionStart／Stop hooks 經 daemon 寫入；
+  `queue.submitted: 3`、`committed: 3`、`failed: 0`，events 18 → 21。
+- 兩個 MCP server 同時 auto-start 測試通過，共用同一個 daemon。
+- `opencode run` 新 session 因 OpenCode API key 過期 (`401 api_key_expired`) 未完成；
+  現行 session 與 MCP 已證實走 daemon。
+
+### 尚未完成
+
+- daemon client 自動重連
+- OpenCode 新 session 實機驗證（待 API key）
+
+---
+
 ## 2026.11.30 02:04 Auto-start 與 service 總開關
 
 **類型**: 功能 · **檔案**: `packages/cli/src/service.mjs`、`packages/core/src/service.mjs`
