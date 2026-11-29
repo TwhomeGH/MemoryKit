@@ -74,7 +74,8 @@
 - [x] `memorykit service start|stop|status|restart` 總開關
 - [x] daemon client 自動重連（下一次 request）
 - [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0
-- [ ] 壓測：Codex／OpenCode 雙 session 同時寫（MCP 雙 server 測試通過；OpenCode 新 session 待 API key）
+- [x] 壓測：Codex／OpenCode 雙 session 同時寫（MCP 雙 server 測試通過；OpenCode 新 session 以 deepseek/deepseek-flash 驗證）
+- [ ] 更新 OpenCode 原 provider key（目前 `opencode` key 過期；預設已切到 deepseek）
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
 - [ ] Web dashboard（預設 127.0.0.1:19322；LAN 需 token；唯讀）

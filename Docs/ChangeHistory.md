@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:17 OpenCode 新 session 驗證與 provider 切換
+
+**類型**: 驗證 · **檔案**: `C:\Users\agp05\.config\opencode\opencode.jsonc`（repo 外）
+
+### 問題 - `opencode` provider 的 API key 回 `401 api_key_expired`
+
+### 修改
+
+- 未取得新 key；改用既有的 `deepseek` credential。
+- OpenCode 全域 `model` 設為 `deepseek/deepseek-flash`。
+- 這是 provider 切換，不是修復原 `opencode` key。
+
+### 驗證
+
+- `opencode run` 新 session 成功呼叫 `memory_status`：
+  `degraded: false`、daemon pid 48576、queue committed 3、failed 0。
+- 原 `opencode` provider 仍需使用者到 OpenCode Console 更新 key。
+
+---
+
 ## 2026.11.30 02:15 Daemon client 自動重連
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/client.mjs`、`packages/mcp/src/index.mjs`
