@@ -16,6 +16,7 @@
 - [x] 共用 scope resolver：repo root、worktree、精確匹配與近似提示
 - [x] scope canonical 小寫（trim + NFC + lowercase）與 v5 migration
 - [x] scope alias：`scope-alias` 新增／列出／移除
+- [x] 寫入 `project:oryx` double-IDR 觀測（`same-key` 連到 `domain:rtmp`）
 
 ## Phase 2：工作日誌
 

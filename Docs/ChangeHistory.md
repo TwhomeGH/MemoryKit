@@ -18,6 +18,7 @@
 ### 驗證
 
 - 真實 DB 升至 schema 5：5 scopes 全部小寫，facts 7／episodes 1／events 18 不變；`--scope project:MemoryKit` 可解析到 `project:memorykit`。
+- 另寫入 `project:oryx` 的 double-IDR 觀測；`memory_related` 自動連到 `domain:rtmp` 的同 key 規範值，以及 `commit cb1280f7`、`docs/pushdiag.md`。
 - 測試：core 27、cli 19、mcp 2、plugin 2。
 
 ---
