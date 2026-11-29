@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:38 SQLite 寫入鎖策略
+
+**類型**: 修正 · **檔案**: `packages/core/src/db.mjs`、`packages/core/src/core.mjs`、`packages/core/src/import.mjs`、`packages/core/src/migrate.mjs`
+
+### 問題 - 多個 process 同時寫入時可能立刻拿到 `SQLITE_BUSY`；deferred transaction 還可能發生升級衝突
+
+### 修改
+
+- 所有寫入 transaction 改為 `BEGIN IMMEDIATE`：fact／episode／prune／import／migration。
+- `openDatabase()` 設定 `PRAGMA busy_timeout = 5000`；可用 `busyTimeoutMs` 覆寫。
+- 保留短 transaction；不在 write transaction 內做慢操作。
+- `busy_timeout` 只提供有界等待，不假裝消除鎖。
+
+### 驗證
+
+- core 新增競爭測試：一個連線持有 `BEGIN IMMEDIATE`，另一個在 50ms timeout 後收到 locked，rollback 後重試成功。
+- `npm test`：core 30、cli 20、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.30 01:36 Dashboard 預設 port 改為 19322
 
 **類型**: 文件 · **檔案**: `Docs/status-api.md`

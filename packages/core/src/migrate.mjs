@@ -81,7 +81,7 @@ export function migrate(db) {
   if (applied.size === 0 && legacyVersion > 0) {
     const baseline = MIGRATIONS.filter((migration) => migration.version <= legacyVersion);
     const appliedAt = new Date().toISOString();
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       const insert = db.prepare(
         `INSERT OR IGNORE INTO schema_migrations(version, name, applied_at, note)
@@ -102,7 +102,7 @@ export function migrate(db) {
     if (applied.has(migration.version)) {
       continue;
     }
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       migration.up(db);
       db.prepare(

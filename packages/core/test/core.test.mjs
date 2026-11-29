@@ -1544,3 +1544,44 @@ test("statusSnapshot 回傳 API version、scope、archive 與 intent", () => {
   assert.equal(store.statusSnapshot().intents.length, 0);
   store.close();
 });
+
+test("busy_timeout 讓同時寫入有界等待，BEGIN IMMEDIATE 不會立刻升級失敗", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-lock-"));
+  const path = join(root, "memory.db");
+  const a = new MemoryStore({ path, busyTimeoutMs: 50 });
+  const b = new MemoryStore({ path, busyTimeoutMs: 50 });
+  try {
+    assert.equal(
+      Object.values(a.db.prepare("PRAGMA busy_timeout").get())[0],
+      50,
+    );
+
+    a.db.exec("BEGIN IMMEDIATE");
+    assert.throws(
+      () =>
+        b.writeFact({
+          scope: "project:lock",
+          subject: "lock",
+          predicate: "test",
+          value: "blocked",
+        }),
+      /locked|busy/i,
+    );
+    a.db.exec("ROLLBACK");
+
+    const fact = b.writeFact({
+      scope: "project:lock",
+      subject: "lock",
+      predicate: "test",
+      value: "released",
+    });
+    assert.equal(fact.value, "released");
+  } finally {
+    try {
+      a.db.exec("ROLLBACK");
+    } catch {}
+    a.close();
+    b.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

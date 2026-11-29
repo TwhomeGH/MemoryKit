@@ -185,8 +185,8 @@ export class MemoryStore {
   /**
    * @param {{ path?: string }} [options]
    */
-  constructor({ path = ":memory:" } = {}) {
-    this.db = openDatabase(path);
+  constructor({ path = ":memory:", busyTimeoutMs = 5000 } = {}) {
+    this.db = openDatabase(path, { busyTimeoutMs });
   }
 
   close() {
@@ -428,7 +428,7 @@ export class MemoryStore {
        WHERE id = ? AND payload_archived_at IS NULL`,
     );
 
-    this.db.exec("BEGIN");
+    this.db.exec("BEGIN IMMEDIATE");
     try {
       for (const event of events) {
         const id = requireText(event?.id, "event id");
@@ -466,7 +466,7 @@ export class MemoryStore {
 
     let restored = 0;
     let skipped = 0;
-    this.db.exec("BEGIN");
+    this.db.exec("BEGIN IMMEDIATE");
     try {
       for (const event of events) {
         const id = requireText(event?.id, "event id");
@@ -593,7 +593,7 @@ export class MemoryStore {
 
     const id = randomUUID();
 
-    this.db.exec("BEGIN");
+    this.db.exec("BEGIN IMMEDIATE");
     try {
       // 先 insert：舊資料列會指向新 id，因此新資料列必須先存在，
       // 才能通過 foreign_keys = ON 的 supersede 更新。
@@ -1146,7 +1146,7 @@ export class MemoryStore {
     const id = randomUUID();
     const recordedAt = now();
 
-    this.db.exec("BEGIN");
+    this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db
         .prepare(

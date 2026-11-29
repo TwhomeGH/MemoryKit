@@ -53,6 +53,12 @@
    - 未來 daemon 也維持單一 writer；queue 的順序就是 commit 順序。
    - 不保證不同 client 的寫入按照「開始時間」排序，只保證 commit 順序。
 
+5. **SQLite 鎖定策略**
+   - 寫入 transaction 使用 `BEGIN IMMEDIATE`，在 transaction 開始就取得 write lock，避免 deferred transaction 的升級衝突。
+   - `PRAGMA busy_timeout` 預設 5000ms；競爭者最多等待 5 秒，而不是立刻回 `SQLITE_BUSY`。
+   - transaction 必須短：不要在 write transaction 內做檔案 I/O、網路呼叫或等待使用者。
+   - `busy_timeout` 是等待上限，不是避免鎖；鎖仍然存在，只是有界排隊。
+
 ## 讀取契約
 
 1. **預設讀取最新 committed snapshot**
@@ -127,7 +133,7 @@ memory_observe {
 | seq | 尚未有全域 commit seq |
 | barrier | 尚未有 `minSeq` |
 | intent | 可用任意 `memory_observe`，但尚未成為慣例 |
-| 併發 | SQLite 單一 writer；目前沒有 `busy_timeout`／`BEGIN IMMEDIATE` |
+| 併發 | SQLite 單一 writer；`busy_timeout=5000`；寫入 transaction 使用 `BEGIN IMMEDIATE` |
 
 ## 未來 daemon 設計
 
@@ -172,7 +178,7 @@ MemoryKit daemon
 
 ## 實作順序
 
-1. 先落實 `BEGIN IMMEDIATE`＋`busy_timeout`，確認 C1–C4
+1. 已落實 `BEGIN IMMEDIATE`＋`busy_timeout`，確認 C1–C4
 2. 定義 intent kind 與 `audit` stale intent 檢查
 3. 若需要 C5，再引入 seq；可先做 daemon 外的 `meta.last_seq`
 4. 量到持續競爭或讀取延遲，才做 single-writer daemon

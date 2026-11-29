@@ -80,7 +80,7 @@ export function importJson(db, data) {
     episodeEvents: 0,
   };
 
-  db.exec("BEGIN");
+  db.exec("BEGIN IMMEDIATE");
   try {
     const insertScope = db.prepare(
       "INSERT OR IGNORE INTO scopes(id, parent_id, created_at) VALUES (?, NULL, ?)",
