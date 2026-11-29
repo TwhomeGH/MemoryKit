@@ -321,3 +321,93 @@ test("daemon 寫入結構化日誌，stop 也有記錄", async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("同一個 opId 經 daemon 重複送出只 commit 一次", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const client = await connectDaemon({ dbPath });
+    clients.push(client);
+
+    const first = await client.write(
+      "fact.write",
+      {
+        scope: "project:idem",
+        subject: "daemon",
+        predicate: "marker",
+        value: "first",
+      },
+      { opId: "op_daemon_idem" },
+    );
+    const second = await client.write(
+      "fact.write",
+      {
+        scope: "project:idem",
+        subject: "daemon",
+        predicate: "marker",
+        value: "second",
+      },
+      { opId: "op_daemon_idem" },
+    );
+    assert.equal(second.result.id, first.result.id);
+    assert.equal(second.result.value, "first");
+
+    const recall = await client.read("recall", { scope: "project:idem" });
+    assert.equal(recall.result.length, 1);
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spool replay 使用原 opId，已 commit 的寫入不會重複", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const client = await connectDaemon({ dbPath });
+    try {
+      await client.write(
+        "fact.write",
+        {
+          scope: "project:replay-idem",
+          subject: "spool",
+          predicate: "marker",
+          value: "committed",
+        },
+        { opId: "op_spool_idem" },
+      );
+    } finally {
+      client.close();
+    }
+
+    const spool = createSpool(dbPath);
+    spool.append({
+      opId: "op_spool_idem",
+      op: "fact.write",
+      payload: {
+        scope: "project:replay-idem",
+        subject: "spool",
+        predicate: "marker",
+        value: "duplicate",
+      },
+    });
+    const replayed = await daemon.replaySpool();
+    assert.equal(replayed.failed, 0);
+
+    const reader = await connectDaemon({ dbPath });
+    try {
+      const recall = await reader.read("recall", { scope: "project:replay-idem" });
+      assert.equal(recall.result.length, 1);
+      assert.equal(recall.result[0].value, "committed");
+    } finally {
+      reader.close();
+    }
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

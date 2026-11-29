@@ -136,6 +136,21 @@ CREATE INDEX IF NOT EXISTS scope_aliases_target
   ON scope_aliases(scope_id);
 `;
 
+/** 版本 6：daemon 寫入冪等紀錄。 */
+export const APPLIED_OP_SCHEMA = `
+CREATE TABLE IF NOT EXISTS applied_ops (
+  op_id TEXT PRIMARY KEY,
+  operation TEXT NOT NULL,
+  scope_id TEXT,
+  commit_seq INTEGER,
+  result_json TEXT NOT NULL,
+  applied_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS applied_ops_scope
+  ON applied_ops(scope_id, applied_at DESC);
+`;
+
 /**
  * 把既有 scope ID 轉成 lowercase canonical，並建立 alias 表。
  *
@@ -228,6 +243,11 @@ export const MIGRATIONS = [
     version: 5,
     name: "scope-alias",
     up: canonicalizeScopes,
+  },
+  {
+    version: 6,
+    name: "applied-ops",
+    up: (db) => db.exec(APPLIED_OP_SCHEMA),
   },
 ];
 

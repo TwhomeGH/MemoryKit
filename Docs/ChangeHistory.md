@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 03:04 寫入冪等表（schema v6）
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/core/src/schema.mjs`
+
+### 問題 - spool replay 若發生在 commit 成功但 spool 行尚未移除時，會重複寫入
+
+### 修改
+
+- schema v6 新增 `applied_ops`：`op_id` primary key、operation、scope、result_json。
+- `appendEvent`／`writeFact`／`createEpisode`／`link` 可帶 `opId`，資料與冪等紀錄在同一個 transaction commit。
+- daemon 接收 client 的 `opId`；spool entry 保留原 `opId`，replay 時沿用。
+- MCP 每次邏輯寫入產生一個 `opId`，重試時沿用同一個。
+- 重放同一個 `opId` 回傳原結果，不建立第二筆。
+
+### 驗證
+
+- core：同 opId 的 fact／event 重放只保留一筆。
+- daemon：同 opId 重複送出只 commit 一次；spool replay 不重複。
+- `npm test`：core 32、cli 28、daemon 11、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:52 `memorykit report` 診斷包
 
 **類型**: 功能 · **檔案**: `packages/cli/src/report.mjs`

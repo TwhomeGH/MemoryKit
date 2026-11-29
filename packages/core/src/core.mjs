@@ -187,6 +187,7 @@ export class MemoryStore {
    */
   constructor({ path = ":memory:", busyTimeoutMs = 5000, readOnly = false } = {}) {
     this.readOnly = readOnly;
+    this.inTransaction = false;
     this.db = readOnly
       ? openDatabaseReadOnly(path, { busyTimeoutMs })
       : openDatabase(path, { busyTimeoutMs });
@@ -194,6 +195,69 @@ export class MemoryStore {
 
   close() {
     this.db.close();
+  }
+
+  /**
+   * 已有交易時直接執行，讓巢狀寫入共用同一個 SQLite transaction。
+   *
+   * @template T
+   * @param {() => T} fn
+   * @returns {T}
+   */
+  transaction(fn) {
+    if (this.inTransaction) return fn();
+    this.db.exec("BEGIN IMMEDIATE");
+    this.inTransaction = true;
+    try {
+      const result = fn();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    } finally {
+      this.inTransaction = false;
+    }
+  }
+
+  /**
+   * 查詢已套用的 opId；有記錄代表是重放，直接回傳原始結果。
+   *
+   * @param {string | null} opId
+   */
+  getAppliedOp(opId) {
+    if (!opId) return null;
+    const row = this.db
+      .prepare("SELECT result_json FROM applied_ops WHERE op_id = ?")
+      .get(requireText(opId, "opId"));
+    return row ? parseJson(row.result_json, null) : null;
+  }
+
+  /**
+   * 在寫入 transaction 內記錄 opId，確保資料與冪等紀錄一起 commit。
+   *
+   * @param {{
+   *   opId?: string | null,
+   *   operation: string,
+   *   scope?: string | null,
+   *   result: unknown,
+   * }} input
+   */
+  recordAppliedOp({ opId, operation, scope = null, result }) {
+    if (!opId) return;
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO applied_ops(
+          op_id, operation, scope_id, commit_seq, result_json, applied_at
+        ) VALUES (?, ?, ?, NULL, ?, ?)`,
+      )
+      .run(
+        requireText(opId, "opId"),
+        requireText(operation, "operation"),
+        scope,
+        asJson(result),
+        now(),
+      );
   }
 
   /**
@@ -293,6 +357,7 @@ export class MemoryStore {
    *   visibility?: string,
    *   payload?: unknown,
    *   metadata?: unknown,
+   *   opId?: string | null,
    * }} input
    */
   appendEvent({
@@ -303,7 +368,10 @@ export class MemoryStore {
     visibility = "private",
     payload = {},
     metadata = {},
+    opId = null,
   }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(kind, "kind");
     requireText(source, "source");
@@ -322,27 +390,31 @@ export class MemoryStore {
     this.ensureScope(scope);
 
     const id = randomUUID();
-    this.db
-      .prepare(
-        `INSERT INTO events(
-          id, scope_id, kind, source, occurred_at, recorded_at,
-          visibility, payload_json, metadata_json, session_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        scope,
-        kind,
-        source,
-        happenedAt,
-        recordedAt,
-        visible,
-        asJson(payload),
-        asJson(metadata),
-        sessionId,
-      );
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO events(
+            id, scope_id, kind, source, occurred_at, recorded_at,
+            visibility, payload_json, metadata_json, session_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          scope,
+          kind,
+          source,
+          happenedAt,
+          recordedAt,
+          visible,
+          asJson(payload),
+          asJson(metadata),
+          sessionId,
+        );
 
-    return this.getEvent(id);
+      const result = this.getEvent(id);
+      this.recordAppliedOp({ opId, operation: "event.append", scope, result });
+      return result;
+    });
   }
 
   /** @param {string} id */
@@ -554,7 +626,10 @@ export class MemoryStore {
     validFrom,
     visibility = "private",
     supersedes = null,
+    opId = null,
   }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(subject, "subject");
     requireText(predicate, "predicate");
@@ -596,8 +671,7 @@ export class MemoryStore {
 
     const id = randomUUID();
 
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    return this.transaction(() => {
       // 先 insert：舊資料列會指向新 id，因此新資料列必須先存在，
       // 才能通過 foreign_keys = ON 的 supersede 更新。
       this.db
@@ -639,13 +713,10 @@ export class MemoryStore {
         text: `${subject} ${predicate} ${textValue(value)}`,
       });
 
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-
-    return this.getFact(id);
+      const result = this.getFact(id);
+      this.recordAppliedOp({ opId, operation: "fact.write", scope, result });
+      return result;
+    });
   }
 
   /** @param {string} id */
@@ -731,7 +802,9 @@ export class MemoryStore {
    *   relation?: string,
    * }} input
    */
-  link({ fromType, fromId, toType, toId, relation = "related" }) {
+  link({ fromType, fromId, toType, toId, relation = "related", opId = null }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
     requireText(fromType, "fromType");
     requireText(fromId, "fromId");
     requireText(toType, "toType");
@@ -739,31 +812,35 @@ export class MemoryStore {
     const linkedBy = requireText(relation, "relation");
 
     const id = randomUUID();
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO links(
-          id, from_type, from_id, to_type, to_id, relation, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(id, fromType, fromId, toType, toId, linkedBy, now());
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO links(
+            id, from_type, from_id, to_type, to_id, relation, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, fromType, fromId, toType, toId, linkedBy, now());
 
-    const row = this.db
-      .prepare(
-        `SELECT * FROM links
-         WHERE from_type = ? AND from_id = ? AND to_type = ? AND to_id = ? AND relation = ?`,
-      )
-      .get(fromType, fromId, toType, toId, linkedBy);
-    return row
-      ? {
-          id: row.id,
-          fromType: row.from_type,
-          fromId: row.from_id,
-          toType: row.to_type,
-          toId: row.to_id,
-          relation: row.relation,
-          createdAt: row.created_at,
-        }
-      : null;
+      const row = this.db
+        .prepare(
+          `SELECT * FROM links
+           WHERE from_type = ? AND from_id = ? AND to_type = ? AND to_id = ? AND relation = ?`,
+        )
+        .get(fromType, fromId, toType, toId, linkedBy);
+      const result = row
+        ? {
+            id: row.id,
+            fromType: row.from_type,
+            fromId: row.from_id,
+            toType: row.to_type,
+            toId: row.to_id,
+            relation: row.relation,
+            createdAt: row.created_at,
+          }
+        : null;
+      this.recordAppliedOp({ opId, operation: "link.create", result });
+      return result;
+    });
   }
 
   /**
@@ -1108,7 +1185,10 @@ export class MemoryStore {
     visibility = "private",
     sessionId = null,
     source = "manual",
+    opId = null,
   }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(title, "title");
     if (typeof summary !== "string") {
@@ -1149,8 +1229,7 @@ export class MemoryStore {
     const id = randomUUID();
     const recordedAt = now();
 
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    return this.transaction(() => {
       this.db
         .prepare(
           `INSERT INTO episodes(
@@ -1185,13 +1264,10 @@ export class MemoryStore {
         text: `${title} ${summary}`,
       });
 
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-
-    return this.getEpisode(id);
+      const result = this.getEpisode(id);
+      this.recordAppliedOp({ opId, operation: "episode.create", scope, result });
+      return result;
+    });
   }
 
   /** @param {string} id */

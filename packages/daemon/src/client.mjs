@@ -63,6 +63,7 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
                 op,
                 payload,
                 client: options.client ?? null,
+                ...(options.opId ? { opId: options.opId } : {}),
                 ...(options.acceptSpooled === true
                   ? { acceptSpooled: true }
                   : {}),

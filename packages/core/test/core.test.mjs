@@ -369,46 +369,52 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     legacy.exec(SCHEMA);
     legacy
       .prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)")
-      .run(String(SCHEMA_VERSION - 3));
+      .run(String(SCHEMA_VERSION - 4));
     legacy.close();
 
     const store = new MemoryStore({ path });
-    assert.equal(store.schemaVersion, SCHEMA_VERSION);
-    const fact = store.writeFact({
-      scope: "project:demo",
-      subject: "storage",
-      predicate: "engine",
-      value: "sqlite",
-    });
-    assert.equal(store.getFact(fact.id).value, "sqlite");
-    const now = new Date().toISOString();
-    const episode = store.createEpisode({
-      scope: "project:demo",
-      title: "migration test",
-      startedAt: now,
-      endedAt: now,
-      sessionId: "ses_migration",
-      source: "consolidation",
-    });
-    assert.equal(episode.sessionId, "ses_migration");
-    assert.equal(episode.source, "consolidation");
-    store.close();
+    try {
+      assert.equal(store.schemaVersion, SCHEMA_VERSION);
+      const fact = store.writeFact({
+        scope: "project:demo",
+        subject: "storage",
+        predicate: "engine",
+        value: "sqlite",
+      });
+      assert.equal(store.getFact(fact.id).value, "sqlite");
+      const now = new Date().toISOString();
+      const episode = store.createEpisode({
+        scope: "project:demo",
+        title: "migration test",
+        startedAt: now,
+        endedAt: now,
+        sessionId: "ses_migration",
+        source: "consolidation",
+      });
+      assert.equal(episode.sessionId, "ses_migration");
+      assert.equal(episode.source, "consolidation");
+    } finally {
+      store.close();
+    }
 
     const check = new DatabaseSync(path);
-    const rows = check
-      .prepare("SELECT version, note FROM schema_migrations ORDER BY version")
-      .all();
-    assert.deepEqual(
-      rows.map((row) => row.version),
-      MIGRATIONS.map((migration) => migration.version),
-    );
-    assert.deepEqual(
-      rows.map((row) => row.note),
-      ["baseline", "baseline", "", "", ""],
-    );
-    check.close();
+    try {
+      const rows = check
+        .prepare("SELECT version, note FROM schema_migrations ORDER BY version")
+        .all();
+      assert.deepEqual(
+        rows.map((row) => row.version),
+        MIGRATIONS.map((migration) => migration.version),
+      );
+      assert.deepEqual(
+        rows.map((row) => row.note),
+        ["baseline", "baseline", "", "", "", ""],
+      );
+    } finally {
+      check.close();
+    }
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -1616,6 +1622,49 @@ test("readOnly store 可讀取既有資料但不可寫入", () => {
     );
     reader.close();
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("同一個 opId 重放不會建立第二筆 fact 或 event", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-idempotent-"));
+  const path = join(root, "memory.db");
+  const store = new MemoryStore({ path });
+  try {
+    const first = store.writeFact({
+      scope: "project:demo",
+      subject: "idempotent",
+      predicate: "value",
+      value: 1,
+      opId: "op_idempotent_fact",
+    });
+    const replay = store.writeFact({
+      scope: "project:demo",
+      subject: "idempotent",
+      predicate: "value",
+      value: 2,
+      opId: "op_idempotent_fact",
+    });
+    assert.equal(replay.id, first.id);
+    assert.equal(replay.value, 1);
+    assert.equal(store.recall({ scope: "project:demo" }).length, 1);
+
+    const event = store.appendEvent({
+      scope: "project:demo",
+      kind: "note",
+      payload: { text: "once" },
+      opId: "op_idempotent_event",
+    });
+    const eventReplay = store.appendEvent({
+      scope: "project:demo",
+      kind: "note",
+      payload: { text: "twice" },
+      opId: "op_idempotent_event",
+    });
+    assert.equal(eventReplay.id, event.id);
+    assert.equal(store.listEvents({ scope: "project:demo" }).length, 1);
+  } finally {
+    store.close();
     rmSync(root, { recursive: true, force: true });
   }
 });

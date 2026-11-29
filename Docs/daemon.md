@@ -320,7 +320,9 @@ MCP client 在每次 request 前檢查 socket：
 - `SERVICE_PAUSED` → 不重連、不重試，直接回錯
 
 不重試已送出的寫入是刻意設計：daemon 可能已經 commit，只是 response 遺失。
-要完全消除這個歧義需要 `opId` 冪等表，屬於後續階段。
+客戶端可帶 `opId`；daemon 在同一個 SQLite transaction 內把結果寫入
+`applied_ops`。同一個 `opId` 重放時直接回傳原結果，不建立第二筆資料。
+若未帶 `opId`，queue 仍會產生一個。
 
 ## Backpressure
 
@@ -341,7 +343,8 @@ Minimal：
 - 失敗寫入 `spool/dead-letter.jsonl`
 - 操作日誌：`<db 同層>/logs/daemon.jsonl`，見 `Docs/logging.md`
 - `memory_wait_for_capacity`
-- `opId` 冪等表（crash 在 commit 與移除 spool 行之間可能重複）
+- `opId` 冪等表（schema v6：`applied_ops`）
+- spool replay 保留原 `opId`，已 commit 的項目不會重複
 
 ## 安全
 
@@ -401,6 +404,6 @@ Minimal：
 尚未完成：
 
 - MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
-- spool／dead-letter（已有上限、replay、SPOOL_FULL；冪等表尚未）
+- spool／dead-letter（已有上限、replay、SPOOL_FULL、opId 冪等）
 - 操作日誌（結構化 JSONL、輪替、CLI `logs`）
 - HTTP／SSE

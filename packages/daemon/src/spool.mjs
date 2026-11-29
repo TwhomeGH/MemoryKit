@@ -105,8 +105,8 @@ function removeLine(file, lineNumber) {
 export function createSpool(dbPath, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
   const root = spoolRoot(dbPath);
 
-  /** @param {{ op: string, payload: Record<string, unknown>, client?: Record<string, unknown> | null }} input */
-  function append({ op, payload, client = null }) {
+  /** @param {{ op: string, payload: Record<string, unknown>, client?: Record<string, unknown> | null, opId?: string | null }} input */
+  function append({ op, payload, client = null, opId = null }) {
     const scope = typeof payload.scope === "string" ? payload.scope : "_unknown";
     const sessionId =
       typeof client?.sessionId === "string" ? client.sessionId : "_nosession";
@@ -114,7 +114,10 @@ export function createSpool(dbPath, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } =
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const entry = {
       apiVersion: 1,
-      opId: `spool_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+      opId:
+        typeof opId === "string" && opId !== ""
+          ? opId
+          : `spool_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
       op,
       payload,
       client,

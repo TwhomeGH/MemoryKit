@@ -77,7 +77,7 @@
 - [x] spool 全域上限 64 MB、`SPOOL_FULL`
 - [x] daemon 結構化日誌、輪替、`memorykit logs`、doctor `logs.errors`
 - [x] 錯誤回報包 `memorykit report`（status／doctor／logs／spool，去識別化）
-- [ ] `opId` 冪等表（避免 crash 在 commit 與移除 spool 行之間重複）
+- [x] `opId` 冪等表（schema v6：`applied_ops`；資料與冪等紀錄同一 transaction）
 - [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0
 - [x] 實務併發驗證：Codex + OpenCode + CLI 少量同時寫入（不刻意開大量 session）
 - [x] CLI `memorykit status --watch`（無 port、可腳本）

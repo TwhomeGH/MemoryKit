@@ -164,6 +164,18 @@ MemoryKit daemon
 - 寫入按照「開始時間」排序
 - 無上限的歷史保留（需 archive／prune）
 
+## C14 寫入冪等
+
+每個寫入可帶 `opId`。daemon 在與資料同一個 SQLite transaction 內寫入
+`applied_ops(op_id, operation, scope_id, result_json, applied_at, commit_seq)`：
+
+- 第一次：執行寫入，commit 資料與 `applied_ops`。
+- 相同 `opId` 再次送到 daemon 或從 spool replay：直接回傳原結果，不建立第二筆。
+- 未帶 `opId`：queue 自動產生；不保證跨請求冪等。
+- `commit_seq` 目前保留 NULL；seq 由 daemon 記憶體維護。
+
+這解決了「commit 成功、但 spool 行尚未移除時 crash」的重複寫入問題。
+
 ## 邊界案例
 
 | 情境 | 行為 |
@@ -174,6 +186,7 @@ MemoryKit daemon
 | B 的寫入在 queue 中 | A 預設看不到；需要 C5 才能等 |
 | B 尚未寫 intent | A 無法知道 B 在做什麼；這是生產者責任 |
 | 兩個 supersede 同時發生 | 一個成功、一個 ConflictError |
+| 寫入 commit 後、spool 行移除前 crash | 同 `opId` replay 回傳原結果，不重複 |
 | 多個 host 同時寫 | SQLite 序列化；未來 daemon 排隊 |
 
 ## 實作順序

@@ -6,6 +6,7 @@
  * 所有資料操作都經由 @memorykit/core，adapter 不直接寫 SQL。
  */
 
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
@@ -120,9 +121,10 @@ async function ensureDaemonClient() {
 async function writeThrough(op, payload, direct) {
   if (!daemonEnabled) return direct();
   const acceptSpooled = process.env.MEMORYKIT_ACCEPT_SPOOLED === "1";
+  const opId = `op_${randomUUID()}`;
   const client = await ensureDaemonClient();
   try {
-    const response = await client.write(op, payload, { acceptSpooled });
+    const response = await client.write(op, payload, { acceptSpooled, opId });
     if (response.status === "spooled") {
       return {
         spooled: true,
@@ -138,7 +140,7 @@ async function writeThrough(op, payload, direct) {
       daemonClient?.close();
       daemonClient = null;
       const retry = await ensureDaemonClient();
-      const response = await retry.write(op, payload, { acceptSpooled });
+      const response = await retry.write(op, payload, { acceptSpooled, opId });
       if (response.status === "spooled") {
         return {
           spooled: true,

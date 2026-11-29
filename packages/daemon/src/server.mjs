@@ -102,13 +102,13 @@ export async function startDaemon({
   const logger = createLogger({ dbPath, instanceId });
   logger.info("daemon.start", "MemoryKit daemon started", { endpoint });
 
-  /** @param {string} op @param {Record<string, unknown>} payload */
-  const dispatchWrite = (op, payload) => {
+  /** @param {string} op @param {Record<string, unknown>} payload @param {string | null} opId */
+  const dispatchWrite = (op, payload, opId = null) => {
     switch (op) {
       case "event.append":
-        return store.appendEvent(payload);
+        return store.appendEvent({ ...payload, opId });
       case "fact.write":
-        return store.writeFact(payload);
+        return store.writeFact({ ...payload, opId });
       case "fact.supersede": {
         const current = store.getFact(String(payload.id ?? ""));
         if (!current) {
@@ -124,12 +124,13 @@ export async function startDaemon({
           validFrom: payload.validFrom,
           visibility: payload.visibility ?? current.visibility,
           supersedes: current.id,
+          opId,
         });
       }
       case "episode.create":
-        return store.createEpisode(payload);
+        return store.createEpisode({ ...payload, opId });
       case "link.create":
-        return store.link(payload);
+        return store.link({ ...payload, opId });
       default:
         throw new UnknownOperationError(op);
     }
@@ -209,6 +210,7 @@ export async function startDaemon({
                 op,
                 payload,
                 client: entry.client ?? null,
+                opId: entry.opId ?? null,
               });
               return await promise;
             } catch (error) {
@@ -321,6 +323,7 @@ export async function startDaemon({
           op,
           payload,
           client: request.client ?? null,
+          opId: request.opId ?? null,
         }));
       } catch (error) {
         if (error.code === "QUEUE_FULL" && request.acceptSpooled === true) {
@@ -329,6 +332,7 @@ export async function startDaemon({
               op,
               payload,
               client: request.client ?? null,
+              opId: request.opId ?? null,
             });
             logger.warn("spool.write", "write moved to spool", {
               op,

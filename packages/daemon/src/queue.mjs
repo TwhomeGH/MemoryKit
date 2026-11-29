@@ -100,16 +100,17 @@ export class WriteQueue {
    *   op: string,
    *   payload: Record<string, unknown>,
    *   client?: Record<string, unknown> | null,
+   *   opId?: string | null,
    * }} input
    */
-  enqueue({ op, payload, client = null }) {
+  enqueue({ op, payload, client = null, opId = null }) {
     if (this.tasks.size >= this.limit) {
       this.rejected += 1;
       throw new QueueFullError(this.limit);
     }
 
     const task = {
-      opId: `op_${randomUUID()}`,
+      opId: opId ?? `op_${randomUUID()}`,
       submitSeq: ++this.submitted,
       state: "queued",
       op,
@@ -232,7 +233,7 @@ export class WriteQueue {
       this.emit({ type: "task", task: this.publicTask(task) });
 
       try {
-        const result = await this.dispatch(task.op, task.payload);
+        const result = await this.dispatch(task.op, task.payload, task.opId);
         this.commitSeq += 1;
         this.committed += 1;
         this.lastCommitAt = now();
