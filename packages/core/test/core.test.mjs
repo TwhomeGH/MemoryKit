@@ -886,3 +886,30 @@ test("searchMemory 預設只查當前 scope，allScopes 才跨專案", () => {
   );
   store.close();
 });
+
+test("recordArchive 記錄最近一次備份，缺少 hash 時不沿用舊值", () => {
+  const store = new MemoryStore();
+  assert.equal(store.getArchiveInfo(), null);
+
+  store.recordArchive({
+    at: "2026-11-29T00:00:00.000Z",
+    path: "archive-one",
+    hash: "abc123",
+  });
+  assert.deepEqual(store.getArchiveInfo(), {
+    at: "2026-11-29T00:00:00.000Z",
+    path: "archive-one",
+    hash: "abc123",
+  });
+
+  store.recordArchive({
+    at: "2026-11-30T00:00:00.000Z",
+    path: "archive-two",
+  });
+  assert.deepEqual(store.getArchiveInfo(), {
+    at: "2026-11-30T00:00:00.000Z",
+    path: "archive-two",
+    hash: null,
+  });
+  store.close();
+});

@@ -160,20 +160,26 @@ node packages\cli\src\index.mjs resume --scope project:MemoryKit
 node packages\cli\src\index.mjs status
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
+node packages\cli\src\index.mjs archive --output data\archives
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
 ```
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
-episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀 `MEMORYKIT_DB`。
+episode 時改列最近工作。預設 scope 由 repo root 推導，DB 讀 `MEMORYKIT_DB`。
+
+`archive` 在輸出目錄建立 `memorykit-archive-<UTC>/`，內含 `memory.json` 與
+`manifest.json`（筆數、SHA-256、DB 路徑、schema）。寫入後會重讀並驗證 hash 與筆數；
+通過後在 DB 記錄時間與路徑，供 `doctor` 判斷備份新鮮度。它不刪除任何資料；還原用
+`import <dir>\memory.json`。
 
 `export` 輸出完整資料與 schema 版本；`import` 採 merge，相同 id 保留資料庫現值，
 不覆寫。匯入在同一個 transaction 內完成，參照錯誤會整批回滾；schema 比程式新的
 檔案會被拒絕。
 
-`doctor` 是唯讀檢查：DB／schema、解析後的 scope、resume 大小、Codex 的 MCP／hooks／
-scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；`--json` 可供
-腳本使用。
+`doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
+Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；
+`--json` 可供腳本使用。
 
 `consolidate --session <id>` 讀取單一 session 的 events，產生 episode 草稿（turn 去重、
 截斷、列出來源 event 數）。預設只印草稿；加上 `--write` 才建立 episode，並以

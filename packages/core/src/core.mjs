@@ -1067,6 +1067,46 @@ export class MemoryStore {
     return { query: text, scopes: targets, results };
   }
 
+  /**
+   * 記錄最近一次 archive，供 `doctor` 判斷備份新鮮度。
+   *
+   * @param {{ at: string, path: string, hash?: string | null }} input
+   */
+  recordArchive({ at, path, hash = null }) {
+    const timestamp = requireTimestamp(at, "at");
+    const archivePath = requireText(path, "path");
+    const upsert = this.db.prepare(
+      `INSERT INTO meta(key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    );
+    upsert.run("last_archive_at", timestamp);
+    upsert.run("last_archive_path", archivePath);
+    if (hash) {
+      upsert.run("last_archive_sha256", requireText(hash, "hash"));
+    } else {
+      this.db
+        .prepare("DELETE FROM meta WHERE key = 'last_archive_sha256'")
+        .run();
+    }
+    return this.getArchiveInfo();
+  }
+
+  /** @returns {{ at: string, path: string | null, hash: string | null } | null} */
+  getArchiveInfo() {
+    const rows = this.db
+      .prepare("SELECT key, value FROM meta WHERE key LIKE 'last_archive_%'")
+      .all();
+    const values = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    if (!values.last_archive_at) {
+      return null;
+    }
+    return {
+      at: values.last_archive_at,
+      path: values.last_archive_path ?? null,
+      hash: values.last_archive_sha256 ?? null,
+    };
+  }
+
   /** 資料庫目前的 schema 版本。 */
   get schemaVersion() {
     const row = this.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get();

@@ -21,6 +21,11 @@ function createFixture() {
     predicate: "engine",
     value: "sqlite",
   });
+  store.recordArchive({
+    at: new Date().toISOString(),
+    path: join(root, "archive"),
+    hash: "test",
+  });
   store.close();
 
   const codexHome = join(root, "codex");
@@ -158,6 +163,7 @@ test("doctor 對健康設定回報 no fail", () => {
     assert.equal(report.scope, "project:demo");
     assert.equal(statusOf(report, "db.schema"), "ok");
     assert.equal(statusOf(report, "db.size"), "ok");
+    assert.equal(statusOf(report, "archive.age"), "ok");
     assert.equal(statusOf(report, "scope.data"), "ok");
     assert.equal(statusOf(report, "codex.mcp"), "ok");
     assert.equal(statusOf(report, "codex.instructions"), "ok");

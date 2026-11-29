@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { MemoryStore, resolveScope } from "@memorykit/core";
 
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
+import { createArchive } from "./archive.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
 
 const USAGE = `memorykit <command> [options]
@@ -21,6 +22,7 @@ Commands:
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
   export   Write the full database as JSON (--output <file>, default stdout)
+  archive  Write a verified snapshot + manifest to a directory (--output <dir>)
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
@@ -28,12 +30,12 @@ Commands:
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
 Options:
-  --scope <id>        MemoryKit scope (default: project:<cwd name>)
+  --scope <id>        MemoryKit scope (default: project:<repo name>)
   --db <path>         SQLite path (default: MEMORYKIT_DB or ~/.memorykit/memory.db)
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
-  --output <path>     File path for export
+  --output <path>     File for export, directory for archive
   --json              Machine-readable output for doctor
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
@@ -249,6 +251,22 @@ try {
     } else {
       process.stdout.write(json);
     }
+  } else if (command === "archive") {
+    if (!options.output) {
+      throw new Error("archive requires --output <dir>");
+    }
+    const archived = createArchive({
+      store,
+      dbPath: db,
+      outputDir: options.output,
+    });
+    process.stdout.write(
+      `${JSON.stringify(
+        { directory: archived.directory, manifest: archived.manifest },
+        null,
+        2,
+      )}\n`,
+    );
   } else if (command === "import") {
     const file = options._?.[0];
     if (!file) {

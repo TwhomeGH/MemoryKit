@@ -331,6 +331,29 @@ export function runDoctor({
         : undefined,
     );
 
+    const archive = store.getArchiveInfo();
+    if (!archive) {
+      check(
+        checks,
+        "archive.age",
+        "warn",
+        "no archive recorded",
+        "Run memorykit archive --output <dir>.",
+      );
+    } else {
+      const days = (Date.now() - Date.parse(archive.at)) / 86_400_000;
+      const stale = !Number.isFinite(days) || days > 30;
+      check(
+        checks,
+        "archive.age",
+        stale ? "warn" : "ok",
+        Number.isFinite(days)
+          ? `${days.toFixed(1)} days ago: ${archive.path ?? "unknown"}`
+          : `unreadable timestamp: ${archive.at}`,
+        stale ? "Run memorykit archive --output <dir>." : undefined,
+      );
+    }
+
     const row = store.listScopes().find((entry) => entry.id === effectiveScope);
     if (!row) {
       check(

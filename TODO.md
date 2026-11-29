@@ -57,6 +57,8 @@
 - [x] Session consolidation：events → draft episode（去重、來源連結、session 去重）
 - [x] MCP `memory_consolidate` 與 `memory_session_end` 的 sessionId 去重
 - [x] 跨專案 lookup：`memory_projects` + 有界的 `memory_search`
+- [x] `memorykit archive`：快照＋manifest＋hash 驗證，不刪資料
+- [ ] Retention／prune：payload offload 或 scope archive（需 schema v4）
 - [x] CLI 匯出／匯入（merge）
 - [ ] 定期備份／排程
 - [ ] 敏感資料 redaction 與 visibility 規則

@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 11:35 memorykit archive：可驗證快照與備份新鮮度
+
+**類型**: 功能 · **檔案**: `packages/cli/src/archive.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/doctor.mjs`
+
+### 問題 - DB 是 append-only，events 無上限成長，但還沒有可驗證的冷儲存入口
+
+### 修改
+
+- CLI `archive --output <dir>`：建立 `memorykit-archive-<UTC>/`，含 `memory.json` 與 `manifest.json`（筆數、SHA-256、bytes、DB 路徑、schema）。
+- 寫入後重讀驗證 hash 與每張表筆數；不刪任何資料。
+- DB meta 記錄 `last_archive_at`／`last_archive_path`／`last_archive_sha256`。
+- `doctor` 新增 `archive.age`：沒有備份或超過 30 天警告。
+- 還原路徑沿用 `import <dir>/memory.json`（merge）。
+
+### 驗證
+
+- 真實 DB 首次備份：16,700 bytes，scopes 3／events 18／facts 1／episodes 1，hash `a160a804…`。
+- `doctor`：`archive.age: 0.0 days ago`，17 ok、0 warn、0 fail。
+- `npm test`：core 19、cli 15、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 11:27 memory_projects 與跨 scope search
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/doctor.mjs`

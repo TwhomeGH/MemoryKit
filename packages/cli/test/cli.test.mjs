@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -33,6 +34,58 @@ function withDatabase(callback) {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+test("archive 產生可驗證快照且不改動資料", () => {
+  withDatabase((path, root) => {
+    const store = new MemoryStore({ path });
+    store.appendEvent({
+      scope: "project:test",
+      kind: "note",
+      payload: { text: "keep me" },
+    });
+    store.writeFact({
+      scope: "project:test",
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    const at = new Date().toISOString();
+    store.createEpisode({
+      scope: "project:test",
+      title: "Archive me",
+      summary: "snapshot",
+      startedAt: at,
+      endedAt: at,
+    });
+    const before = store.stats();
+    store.close();
+
+    const output = join(root, "archives");
+    const result = run(["archive", "--db", path, "--output", output]);
+    assert.equal(result.status, 0, result.stderr);
+    const summary = JSON.parse(result.stdout);
+    const manifest = summary.manifest;
+
+    assert.equal(existsSync(join(summary.directory, "memory.json")), true);
+    assert.equal(existsSync(join(summary.directory, "manifest.json")), true);
+
+    const json = readFileSync(join(summary.directory, "memory.json"), "utf8");
+    assert.equal(
+      createHash("sha256").update(json).digest("hex"),
+      manifest.sha256,
+    );
+    const data = JSON.parse(json);
+    assert.equal(data.facts.length, manifest.counts.facts);
+    assert.equal(data.events.length, manifest.counts.events);
+    assert.equal(data.episodes.length, manifest.counts.episodes);
+
+    const reopened = new MemoryStore({ path });
+    assert.deepEqual(reopened.stats(), before);
+    assert.equal(reopened.getArchiveInfo().path, summary.directory);
+    assert.equal(reopened.getArchiveInfo().hash, manifest.sha256);
+    reopened.close();
+  });
+});
 
 test("resume 印出目前事實與今天的工作", () => {
   withDatabase((path) => {

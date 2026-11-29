@@ -150,6 +150,7 @@ node packages\cli\src\index.mjs doctor --json
 
 - DB 是否存在、schema 版本、scope 的 facts／episodes／events 筆數
 - DB 大小與 event 數（>500 MB 警告）
+- 最近一次 archive 的時間（超過 30 天警告）
 - `MEMORYKIT_PROJECT` 是否被固定，且和 cwd 推導出的 scope 不一致
 - resume 輸出大小（避免注入過長）
 - Codex 的 MCP 條目、DB 路徑是否一致、SessionStart／Stop／SessionEnd wrapper 是否存在
