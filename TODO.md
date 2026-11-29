@@ -55,7 +55,7 @@
 ## 中控台與可觀測性
 
 - [ ] daemon 唯讀 status API：status／tasks／scopes／events
-- [ ] 共用 StatusSnapshot schema 與 apiVersion（CLI／Web 同一份）
+- [x] 共用 StatusSnapshot schema 與 apiVersion（CLI／Web 同一份）
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
 - [ ] Web dashboard（預設 127.0.0.1；LAN 需 token；唯讀）

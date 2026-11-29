@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:23 Status API 契約
+
+**類型**: 文件 · **檔案**: `Docs/status-api.md`
+
+### 問題 - CLI 與 Web 若各自實作狀態查詢，會出現欄位與降級行為不一致
+
+### 修改
+
+- 定義 `StatusSnapshot`、`Task`、`ChangeEvent` 與 SSE event schema。
+- 定義唯讀端點：`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`、`/api/stream`。
+- CLI `status`／`status --watch`／`tail` 與 Web 共用同一份 snapshot 與 `apiVersion`。
+- daemon 不可用時 CLI 可降級直接讀 SQLite，但標 `degraded: true`，queue／pending 顯示 unavailable。
+- 安全預設：localhost、LAN 需 Bearer token、唯讀、預設不顯示 payload。
+
+### 下一步
+
+- 實作 daemon 內部 `StatusSnapshot` 產生器
+- 再接 CLI 與 HTTP／SSE
+
+---
+
 ## 2026.11.30 01:10 新增一致性契約
 
 **類型**: 文件 · **檔案**: `Docs/consistency.md`
