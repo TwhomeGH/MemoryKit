@@ -52,6 +52,16 @@
 - [x] Codex Stop／SessionEnd 事件擷取（不自動寫 episode）
 - [x] 全域 instruction：Codex／OpenCode 的 session_end 不變量
 
+## 安裝與跨平台（daemon 穩定後）
+
+- [x] 目前以 git clone＋npm workspace 開發，不 publish
+- [x] 預設資料目錄 `~/.memorykit`（三平台一致）
+- [ ] npm publish／`npm install -g`（移除 private、補 files／版本）
+- [ ] macOS／Linux hook wrapper 與 doctor platform-aware 檢查
+- [ ] `~/.memorykit` 0700、DB 0600 權限
+- [ ] daemon Unix socket 路徑長度、權限與 stale 清理
+- [ ] Homebrew／apt 評估（可選）
+
 ## 中控台與可觀測性
 
 - [x] 共用 StatusSnapshot schema 與 apiVersion（CLI／Web 同一份）
