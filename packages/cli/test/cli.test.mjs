@@ -1068,3 +1068,66 @@ test("report 產生去識別化的診斷包", () => {
     assert.doesNotMatch(config, /sk-|ghp_|Bearer /);
   });
 });
+
+test("applied-ops prune 預設 dry-run，--apply 才刪除", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    store.writeFact({
+      scope: "project:test",
+      subject: "ops",
+      predicate: "keep",
+      value: 1,
+      opId: "op_keep_cli",
+    });
+    store.writeFact({
+      scope: "project:test",
+      subject: "ops",
+      predicate: "delete",
+      value: 2,
+      opId: "op_delete_cli",
+    });
+    store.close();
+
+    try {
+      const started = run(["service", "start", "--db", path, "--json"]);
+      assert.equal(started.status, 0, started.stderr);
+
+      const dry = run([
+        "applied-ops",
+        "prune",
+        "--db",
+        path,
+        "--before",
+        "2099-01-01T00:00:00.000Z",
+        "--json",
+      ]);
+      assert.equal(dry.status, 0, dry.stderr);
+      const dryResult = JSON.parse(dry.stdout);
+      assert.equal(dryResult.dryRun, true);
+      assert.equal(dryResult.deleted, 0);
+
+      const applied = run([
+        "applied-ops",
+        "prune",
+        "--db",
+        path,
+        "--before",
+        "2099-01-01T00:00:00.000Z",
+        "--apply",
+        "--json",
+      ]);
+      assert.equal(applied.status, 0, applied.stderr);
+      const result = JSON.parse(applied.stdout);
+      assert.equal(result.deleted, 2);
+
+      const reader = new MemoryStore({ path, readOnly: true });
+      try {
+        assert.equal(reader.stats().appliedOps, 0);
+      } finally {
+        reader.close();
+      }
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
+  });
+});

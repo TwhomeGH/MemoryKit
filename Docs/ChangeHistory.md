@@ -1,5 +1,32 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 04:28 applied_ops 保留策略
+
+**類型**: 功能 · **檔案**: `packages/cli/src/applied-ops.mjs`
+
+### 問題 - `applied_ops` 會隨每次寫入成長，沒有清理方式
+
+### 修改
+
+- core `pruneAppliedOps()`：預設 dry-run，回傳候選與 protected 數量。
+- `memorykit applied-ops prune --before <iso>`，`--apply` 才刪除。
+- spool 內尚未 replay 的 `opId` 一律保護，不會被刪。
+- daemon 新增 `applied_ops.prune` write op，維持單一 writer。
+- `stats()` 增加 `appliedOps`；`status` 人類輸出顯示。
+
+### 邊界
+
+- 清理不是自動排程；需手動執行。
+- 沒有保護 daemon queue 內的 pending（cutoff 應遠大於 queue 壽命）。
+
+### 驗證
+
+- core：dry-run／protected／apply 後只剩一筆。
+- cli：dry-run 不刪、`--apply` 刪除。
+- `npm test`：core 33、cli 29、daemon 11、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 03:04 寫入冪等表（schema v6）
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/core/src/schema.mjs`

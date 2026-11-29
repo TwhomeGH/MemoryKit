@@ -169,7 +169,7 @@ export function formatStatusSnapshot(snapshot) {
     `writes: ${writes}`,
     `spool: ${spool}`,
     `logs: ${logs}`,
-    `data: ${snapshot.stats.scopes} scopes · ${snapshot.stats.events} events · ${snapshot.stats.facts} facts · ${snapshot.stats.episodes} episodes`,
+    `data: ${snapshot.stats.scopes} scopes · ${snapshot.stats.events} events · ${snapshot.stats.facts} facts · ${snapshot.stats.episodes} episodes · ${snapshot.stats.appliedOps ?? 0} applied ops`,
     `scope: ${snapshot.projectScope}${snapshot.scopeExists ? "" : " (empty)"}`,
   ];
   if (snapshot.warnings?.length) {

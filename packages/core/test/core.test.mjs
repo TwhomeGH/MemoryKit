@@ -1668,3 +1668,48 @@ test("同一個 opId 重放不會建立第二筆 fact 或 event", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("applied_ops prune 保留 spool 內的 opId 並預設 dry-run", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-ops-prune-"));
+  const path = join(root, "memory.db");
+  const store = new MemoryStore({ path });
+  try {
+    store.writeFact({
+      scope: "project:demo",
+      subject: "ops",
+      predicate: "one",
+      value: 1,
+      opId: "op_keep",
+    });
+    store.writeFact({
+      scope: "project:demo",
+      subject: "ops",
+      predicate: "two",
+      value: 2,
+      opId: "op_delete",
+    });
+
+    const dry = store.pruneAppliedOps({
+      before: "2099-01-01T00:00:00.000Z",
+      protectOpIds: ["op_keep"],
+    });
+    assert.equal(dry.dryRun, true);
+    assert.equal(dry.total, 2);
+    assert.equal(dry.deleted, 0);
+    assert.deepEqual(
+      dry.candidates.map((entry) => entry.opId),
+      ["op_delete"],
+    );
+
+    const applied = store.pruneAppliedOps({
+      before: "2099-01-01T00:00:00.000Z",
+      protectOpIds: ["op_keep"],
+      dryRun: false,
+    });
+    assert.equal(applied.deleted, 1);
+    assert.equal(store.stats().appliedOps, 1);
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

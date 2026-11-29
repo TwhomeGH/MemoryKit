@@ -131,6 +131,13 @@ export async function startDaemon({
         return store.createEpisode({ ...payload, opId });
       case "link.create":
         return store.link({ ...payload, opId });
+      case "applied_ops.prune":
+        return store.pruneAppliedOps({
+          before: payload.before,
+          protectOpIds: payload.protectOpIds ?? [],
+          dryRun: payload.dryRun !== false,
+          limit: payload.limit ?? 1000,
+        });
       default:
         throw new UnknownOperationError(op);
     }

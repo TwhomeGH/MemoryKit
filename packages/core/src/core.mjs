@@ -523,6 +523,62 @@ export class MemoryStore {
   }
 
   /**
+   * 清理已套用的 opId；預設 dry-run。
+   *
+   * 呼叫端應把目前 spool 內的 opId 傳進 `protectOpIds`，避免刪掉尚未 replay
+   * 的冪等紀錄。
+   *
+   * @param {{
+   *   before: string,
+   *   protectOpIds?: string[],
+   *   dryRun?: boolean,
+   *   limit?: number,
+   * }} input
+   */
+  pruneAppliedOps({ before, protectOpIds = [], dryRun = true, limit = 1000 }) {
+    const cutoff = requireTimestamp(before, "before");
+    if (!Array.isArray(protectOpIds)) {
+      throw new ValidationError("protectOpIds must be an array");
+    }
+    const protect = new Set(protectOpIds.map((id) => requireText(id, "opId")));
+    const rows = this.db
+      .prepare(
+        `SELECT op_id, operation, scope_id, applied_at
+         FROM applied_ops
+         WHERE applied_at < ?
+         ORDER BY applied_at ASC`,
+      )
+      .all(cutoff);
+    const candidates = rows
+      .filter((row) => !protect.has(row.op_id))
+      .slice(0, normalizeLimit(limit, 1000))
+      .map((row) => ({
+        opId: row.op_id,
+        operation: row.operation,
+        scope: row.scope_id,
+        appliedAt: row.applied_at,
+      }));
+
+    if (!dryRun && candidates.length > 0) {
+      const remove = this.db.prepare("DELETE FROM applied_ops WHERE op_id = ?");
+      this.transaction(() => {
+        for (const candidate of candidates) {
+          remove.run(candidate.opId);
+        }
+      });
+    }
+
+    return {
+      before: cutoff,
+      dryRun,
+      total: rows.length,
+      protected: rows.length - candidates.length,
+      deleted: dryRun ? 0 : candidates.length,
+      candidates,
+    };
+  }
+
+  /**
    * 從冷儲存還原 payload；已還原的 event 會跳過。
    *
    * @param {{ events: Array<{ id: string, payload: unknown }> }} input
@@ -2279,6 +2335,7 @@ export class MemoryStore {
       facts: count("facts"),
       episodes: count("episodes"),
       links: count("links"),
+      appliedOps: count("applied_ops"),
     };
   }
 

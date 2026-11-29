@@ -22,6 +22,10 @@ import { formatService, runServiceCommand } from "./service.mjs";
 import { formatSpool, runSpoolCommand } from "./spool.mjs";
 import { runLogsCommand } from "./logs.mjs";
 import { runReport } from "./report.mjs";
+import {
+  formatAppliedOpsPrune,
+  runAppliedOpsPrune,
+} from "./applied-ops.mjs";
 import { collectStatus, formatStatusSnapshot, watchStatus } from "./observe.mjs";
 import { runTail } from "./tail.mjs";
 
@@ -39,6 +43,7 @@ Commands:
   spool    List or replay daemon spool entries
   logs     Show recent daemon logs (--errors for warnings/errors)
   report   Write a redacted diagnostic bundle for bug reports
+  applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
@@ -66,7 +71,7 @@ Options:
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
   --before <iso>      Cutoff timestamp for prune (required)
-  --apply             Actually offload payloads (prune)
+  --apply             Actually offload payloads (prune) or delete applied_ops
   --include-unconsolidated  Include events without an episode link
   --archive <dir>     Payload archive directory for restore-payloads
   --json              Machine-readable output for doctor
@@ -357,6 +362,7 @@ if (
   command !== "import" &&
   command !== "service" &&
   command !== "spool" &&
+  command !== "applied-ops" &&
   options._?.length > 0
 ) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
@@ -373,6 +379,33 @@ if (command === "service") {
     });
     process.stdout.write(
       options.json ? `${JSON.stringify(result, null, 2)}\n` : formatService(result),
+    );
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (command === "applied-ops") {
+  const action = options._?.[0] ?? "prune";
+  try {
+    if (action !== "prune") {
+      throw new Error(`unknown applied-ops action: ${action}`);
+    }
+    if (!options.before) {
+      throw new Error("applied-ops prune requires --before <ISO timestamp>");
+    }
+    const result = await runAppliedOpsPrune({
+      dbPath: db,
+      before: options.before,
+      apply: options.apply === true,
+      limit: integerOption(options.limit, "limit", 1000, 100_000),
+    });
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(result, null, 2)}\n`
+        : formatAppliedOpsPrune(result),
     );
     process.exit(0);
   } catch (error) {

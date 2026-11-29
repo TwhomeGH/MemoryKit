@@ -324,6 +324,18 @@ MCP client 在每次 request 前檢查 socket：
 `applied_ops`。同一個 `opId` 重放時直接回傳原結果，不建立第二筆資料。
 若未帶 `opId`，queue 仍會產生一個。
 
+`applied_ops` 會隨寫入成長；清理是維護命令，不是自動排程：
+
+```powershell
+memorykit applied-ops prune --before 2026-10-01
+memorykit applied-ops prune --before 2026-10-01 --apply
+```
+
+- 預設 dry-run
+- spool 內尚未 replay 的 `opId` 一律保留
+- `--apply` 才刪除
+- 不建議刪到比 spool 最舊項目還新的時間點
+
 ## Backpressure
 
 Minimal：

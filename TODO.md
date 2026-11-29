@@ -78,6 +78,7 @@
 - [x] daemon 結構化日誌、輪替、`memorykit logs`、doctor `logs.errors`
 - [x] 錯誤回報包 `memorykit report`（status／doctor／logs／spool，去識別化）
 - [x] `opId` 冪等表（schema v6：`applied_ops`；資料與冪等紀錄同一 transaction）
+- [x] `applied_ops` 保留策略：`memorykit applied-ops prune`（預設 dry-run、保留 spool opId）
 - [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0
 - [x] 實務併發驗證：Codex + OpenCode + CLI 少量同時寫入（不刻意開大量 session）
 - [x] CLI `memorykit status --watch`（無 port、可腳本）
