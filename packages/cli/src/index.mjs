@@ -23,6 +23,7 @@ Commands:
   export   Write the full database as JSON (--output <file>, default stdout)
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
+  consolidate  Build (and optionally write) an episode from a session's events
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
@@ -34,6 +35,10 @@ Options:
   --episodes <n>      Max episodes in resume (default: 3)
   --output <path>     File path for export
   --json              Machine-readable output for doctor
+  --session <id>      Session id for consolidate
+  --write             Write the consolidated episode
+  --force             Write even if another episode overlaps
+  --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
   --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
   -h, --help          Show this help
@@ -69,6 +74,14 @@ function parseOptions(args) {
     }
     if (arg === "--json") {
       options.json = true;
+      continue;
+    }
+    if (arg === "--write") {
+      options.write = true;
+      continue;
+    }
+    if (arg === "--force") {
+      options.force = true;
       continue;
     }
     if (!arg.startsWith("--")) {
@@ -253,6 +266,63 @@ try {
     process.stdout.write(
       `${JSON.stringify(store.importJson(data), null, 2)}\n`,
     );
+  } else if (command === "consolidate") {
+    const sessionId = options.session;
+    if (!sessionId) {
+      throw new Error("consolidate requires --session <id>");
+    }
+    const draft = store.buildSessionDraft({ scope, sessionId });
+    if (options.write) {
+      if (draft.existingEpisodeId) {
+        process.stdout.write(
+          `${JSON.stringify(
+            {
+              alreadyConsolidated: true,
+              episode: store.getEpisode(draft.existingEpisodeId),
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      } else {
+        if (draft.turnCount === 0) {
+          throw new Error("no turn summaries; nothing to consolidate");
+        }
+        if (draft.overlappingEpisodeId && options.force !== true) {
+          throw new Error(
+            `overlapping episode exists: ${draft.overlappingEpisodeId}; pass --force to write anyway`,
+          );
+        }
+        const episode = store.createEpisode({
+          scope,
+          title: options.title || draft.title,
+          summary: draft.summary,
+          startedAt: draft.startedAt,
+          endedAt: draft.endedAt,
+          eventIds: draft.eventIds,
+          sessionId: draft.sessionId,
+          source: "consolidation",
+        });
+        process.stdout.write(`${JSON.stringify(episode, null, 2)}\n`);
+      }
+    } else {
+      process.stdout.write(
+        [
+          `Session: ${draft.sessionId}`,
+          `Window: ${draft.startedAt} → ${draft.endedAt}`,
+          `Turns: ${draft.turnCount}`,
+          `Events: ${draft.eventIds.length}`,
+          `Existing episode: ${draft.existingEpisodeId ?? "none"}`,
+          `Overlapping episode: ${draft.overlappingEpisodeId ?? "none"}`,
+          "",
+          "## Suggested title",
+          draft.title,
+          "",
+          "## Suggested summary",
+          draft.summary || "(no turn summaries)",
+        ].join("\n") + "\n",
+      );
+    }
   } else {
     throw new Error(`unknown command: ${command}`);
   }

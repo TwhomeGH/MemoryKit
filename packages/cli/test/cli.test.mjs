@@ -289,3 +289,133 @@ test("export 與 import 可完成跨 DB 還原", () => {
     check.close();
   });
 });
+
+test("consolidate 產生草稿，--write 寫入且可重跑", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const scope = "project:test";
+    const at = (hour) => `2026-11-29T0${hour}:00:00.000Z`;
+    store.appendEvent({
+      scope,
+      kind: "session.start",
+      occurredAt: at(1),
+      payload: { sessionId: "ses_cli", source: "startup" },
+    });
+    store.appendEvent({
+      scope,
+      kind: "turn.summary",
+      occurredAt: at(2),
+      payload: { sessionId: "ses_cli", message: "first turn" },
+    });
+    store.appendEvent({
+      scope,
+      kind: "turn.summary",
+      occurredAt: at(3),
+      payload: { sessionId: "ses_cli", message: "second turn" },
+    });
+    store.appendEvent({
+      scope,
+      kind: "session.end",
+      occurredAt: at(4),
+      payload: { sessionId: "ses_cli", reason: "other" },
+    });
+    store.close();
+
+    const draft = run([
+      "consolidate",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--session",
+      "ses_cli",
+    ]);
+    assert.equal(draft.status, 0, draft.stderr);
+    assert.match(draft.stdout, /Turns: 2/);
+    assert.match(draft.stdout, /first turn/);
+    assert.match(draft.stdout, /Existing episode: none/);
+
+    const written = run([
+      "consolidate",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--session",
+      "ses_cli",
+      "--write",
+      "--title",
+      "Curated",
+    ]);
+    assert.equal(written.status, 0, written.stderr);
+    const episode = JSON.parse(written.stdout);
+    assert.equal(episode.title, "Curated");
+    assert.equal(episode.sessionId, "ses_cli");
+    assert.equal(episode.source, "consolidation");
+
+    const check = new MemoryStore({ path });
+    assert.equal(check.listEpisodes({ scope }).length, 1);
+    check.close();
+
+    const again = run([
+      "consolidate",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--session",
+      "ses_cli",
+      "--write",
+    ]);
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(JSON.parse(again.stdout).alreadyConsolidated, true);
+  });
+});
+
+test("consolidate 遇到重疊 episode 預設不寫，--force 才寫", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const scope = "project:test";
+    const at = (hour) => `2026-11-29T0${hour}:00:00.000Z`;
+    store.appendEvent({
+      scope,
+      kind: "turn.summary",
+      occurredAt: at(2),
+      payload: { sessionId: "ses_overlap", message: "work done" },
+    });
+    store.createEpisode({
+      scope,
+      title: "Manual note",
+      startedAt: at(1),
+      endedAt: at(3),
+    });
+    store.close();
+
+    const blocked = run([
+      "consolidate",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--session",
+      "ses_overlap",
+      "--write",
+    ]);
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /overlapping episode exists/);
+
+    const forced = run([
+      "consolidate",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--session",
+      "ses_overlap",
+      "--write",
+      "--force",
+    ]);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.equal(JSON.parse(forced.stdout).sessionId, "ses_overlap");
+  });
+});

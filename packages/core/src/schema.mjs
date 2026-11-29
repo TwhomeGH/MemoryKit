@@ -67,8 +67,7 @@ CREATE TABLE IF NOT EXISTS links (
 `;
 
 /** 版本 2：工作日誌的 episodes 與來源事件關聯。 */
-export const JOURNAL_SCHEMA = `
-CREATE TABLE IF NOT EXISTS episodes (
+export const JOURNAL_SCHEMA = `CREATE TABLE IF NOT EXISTS episodes (
   id TEXT PRIMARY KEY,
   scope_id TEXT NOT NULL REFERENCES scopes(id),
   title TEXT NOT NULL,
@@ -90,6 +89,20 @@ CREATE TABLE IF NOT EXISTS episode_events (
 `;
 
 /**
+ * 版本 3：episode 的 session 身分與來源。
+ *
+ * `session_id` 讓同一個 session 只能有一筆 episode；`source` 區分人工與自動彙整。
+ */
+export const EPISODE_SESSION_SCHEMA = `
+ALTER TABLE episodes ADD COLUMN session_id TEXT;
+ALTER TABLE episodes ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
+
+CREATE UNIQUE INDEX IF NOT EXISTS episodes_session
+  ON episodes(scope_id, session_id)
+  WHERE session_id IS NOT NULL;
+`;
+
+/**
  * @typedef {{
  *   version: number,
  *   name: string,
@@ -108,6 +121,11 @@ CREATE TABLE IF NOT EXISTS episode_events (
 export const MIGRATIONS = [
   { version: 1, name: "core", up: (db) => db.exec(CORE_SCHEMA) },
   { version: 2, name: "journal", up: (db) => db.exec(JOURNAL_SCHEMA) },
+  {
+    version: 3,
+    name: "episode-session",
+    up: (db) => db.exec(EPISODE_SESSION_SCHEMA),
+  },
 ];
 
 /** 目前程式支援的最新 schema 版本。 */

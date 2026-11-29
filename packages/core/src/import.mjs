@@ -171,8 +171,9 @@ export function importJson(db, data) {
 
     const insertEpisode = db.prepare(
       `INSERT OR IGNORE INTO episodes(
-        id, scope_id, title, summary, started_at, ended_at, recorded_at, visibility
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, scope_id, title, summary, started_at, ended_at, recorded_at,
+        visibility, session_id, source
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const row of episodes) {
       const result = insertEpisode.run(
@@ -184,6 +185,8 @@ export function importJson(db, data) {
         row.ended_at,
         row.recorded_at,
         row.visibility,
+        row.session_id ?? null,
+        row.source ?? "manual",
       );
       if (result.changes === 1) {
         inserted.episodes += 1;

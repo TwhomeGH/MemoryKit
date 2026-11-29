@@ -1,5 +1,29 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 11:04 Session consolidation：events → draft episode
+
+**類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`core.mjs`、`import.mjs`、`packages/cli`
+
+### 問題 - Codex 的 events 是 write-only，journal 仍只能靠模型手寫
+
+### 修改
+
+- migration v3：`episodes.session_id`、`source`，同 scope／session 的 partial unique index。
+- `buildSessionDraft()`：讀取單一 session 的 events、連續 turn 去重、截斷，回傳草稿；不寫 DB。
+- `createEpisode()` 支援 `sessionId`／`source`；`getEpisodeBySession()` 供去重。
+- CLI `consolidate --session <id>`：預設印草稿，`--write` 才建立 episode；重跑回 `alreadyConsolidated`。
+- 同 scope 已有時間重疊的 episode 時，`--write` 拒絕，`--force` 才寫入，避免與模型手寫的 journal 重複。
+- `renderJournal()` 對非 manual 的 episode 標示來源。
+- export/import 保留新欄位。
+
+### 驗證
+
+- 真實 DB 升至 schema 3，資料筆數不變。
+- 對既有 Codex session 產生草稿（3 events、1 turn）。
+- `npm test`：core 17、cli 13、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 08:14 全域 instruction：跨專案的 session_end 約定
 
 **類型**: 設定 · **檔案**: `~/.codex/AGENTS.md`、`~/.config/opencode/AGENTS.md`、`packages/cli/src/doctor.mjs`

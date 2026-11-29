@@ -368,7 +368,7 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     legacy.exec(SCHEMA);
     legacy
       .prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)")
-      .run(String(SCHEMA_VERSION));
+      .run(String(SCHEMA_VERSION - 1));
     legacy.close();
 
     const store = new MemoryStore({ path });
@@ -380,6 +380,17 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
       value: "sqlite",
     });
     assert.equal(store.getFact(fact.id).value, "sqlite");
+    const now = new Date().toISOString();
+    const episode = store.createEpisode({
+      scope: "project:demo",
+      title: "migration test",
+      startedAt: now,
+      endedAt: now,
+      sessionId: "ses_migration",
+      source: "consolidation",
+    });
+    assert.equal(episode.sessionId, "ses_migration");
+    assert.equal(episode.source, "consolidation");
     store.close();
 
     const check = new DatabaseSync(path);
@@ -390,7 +401,10 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
       rows.map((row) => row.version),
       MIGRATIONS.map((migration) => migration.version),
     );
-    assert.ok(rows.every((row) => row.note === "baseline"));
+    assert.deepEqual(
+      rows.map((row) => row.note),
+      ["baseline", "baseline", ""],
+    );
     check.close();
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -644,6 +658,8 @@ test("exportJson/importJson round-trip 保留事實、關聯與日誌", () => {
     startedAt: now,
     endedAt: now,
     eventIds: [event.id],
+    sessionId: "ses_backup",
+    source: "consolidation",
   });
 
   const dump = source.exportJson();
@@ -655,6 +671,8 @@ test("exportJson/importJson round-trip 保留事實、關聯與日誌", () => {
   assert.equal(target.getFact(oldFact.id).supersededBy, newFact.id);
   assert.equal(target.listEpisodes({ scope }).length, 1);
   assert.deepEqual(target.listEpisodes({ scope })[0].eventIds, [event.id]);
+  assert.equal(target.listEpisodes({ scope })[0].sessionId, "ses_backup");
+  assert.equal(target.listEpisodes({ scope })[0].source, "consolidation");
   assert.equal(target.exportJson().links.length, 1);
 
   const again = target.importJson(dump);
@@ -694,4 +712,105 @@ test("匯入較新 schema 或壞參照會整批回滾", () => {
   assert.equal(target.stats().events, 0);
   assert.equal(target.stats().scopes, 0);
   target.close();
+});
+
+test("buildSessionDraft 從 session events 產生草稿並去重", () => {
+  const store = new MemoryStore();
+  const scope = "project:draft";
+  const at = (hour) => `2026-11-29T0${hour}:00:00.000Z`;
+
+  store.appendEvent({
+    scope,
+    kind: "session.start",
+    occurredAt: at(1),
+    payload: { sessionId: "ses_draft", source: "startup" },
+  });
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    occurredAt: at(2),
+    payload: { sessionId: "ses_draft", turnId: "t1", message: "first" },
+  });
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    occurredAt: at(3),
+    payload: { sessionId: "ses_draft", turnId: "t1b", message: "first" },
+  });
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    occurredAt: at(4),
+    payload: { sessionId: "ses_draft", turnId: "t2", message: "second" },
+  });
+  store.appendEvent({
+    scope,
+    kind: "session.end",
+    occurredAt: at(5),
+    payload: { sessionId: "ses_draft", reason: "other" },
+  });
+
+  const draft = store.buildSessionDraft({
+    scope,
+    sessionId: "ses_draft",
+  });
+  assert.equal(draft.turnCount, 2, "連續重複的 turn 應去重");
+  assert.equal(draft.summary, "first\n\nsecond");
+  assert.equal(draft.startedAt, at(1));
+  assert.equal(draft.endedAt, at(5));
+  assert.equal(draft.eventIds.length, 5);
+  assert.equal(draft.existingEpisodeId, null);
+
+  const manual = store.createEpisode({
+    scope,
+    title: "Manual note",
+    startedAt: at(2),
+    endedAt: at(4),
+  });
+  assert.equal(
+    store.buildSessionDraft({ scope, sessionId: "ses_draft" })
+      .overlappingEpisodeId,
+    manual.id,
+  );
+
+  const episode = store.createEpisode({
+    scope,
+    title: "Curated title",
+    summary: draft.summary,
+    startedAt: draft.startedAt,
+    endedAt: draft.endedAt,
+    eventIds: draft.eventIds,
+    sessionId: "ses_draft",
+    source: "consolidation",
+  });
+  assert.equal(episode.sessionId, "ses_draft");
+  assert.equal(episode.source, "consolidation");
+  assert.match(
+    store.renderJournal({ scope }),
+    /### Curated title（consolidation）/,
+  );
+  assert.equal(
+    store.getEpisodeBySession({ scope, sessionId: "ses_draft" }).id,
+    episode.id,
+  );
+  assert.throws(
+    () =>
+      store.createEpisode({
+        scope,
+        title: "Duplicate",
+        startedAt: draft.startedAt,
+        endedAt: draft.endedAt,
+        sessionId: "ses_draft",
+      }),
+    ConflictError,
+  );
+  assert.equal(
+    store.buildSessionDraft({ scope, sessionId: "ses_draft" }).existingEpisodeId,
+    episode.id,
+  );
+  assert.throws(
+    () => store.buildSessionDraft({ scope, sessionId: "missing" }),
+    NotFoundError,
+  );
+  store.close();
 });

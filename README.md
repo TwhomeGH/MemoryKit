@@ -155,6 +155,7 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 node packages\cli\src\index.mjs resume --scope project:MemoryKit
 node packages\cli\src\index.mjs status
 node packages\cli\src\index.mjs doctor
+node packages\cli\src\index.mjs consolidate --session <id>
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
 ```
@@ -169,6 +170,11 @@ episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀
 `doctor` 是唯讀檢查：DB／schema、解析後的 scope、resume 大小、Codex 的 MCP／hooks／
 scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；`--json` 可供
 腳本使用。
+
+`consolidate --session <id>` 讀取單一 session 的 events，產生 episode 草稿（turn 去重、
+截斷、列出來源 event 數）。預設只印草稿；加上 `--write` 才建立 episode，並以
+`sessionId` 去重，重跑會回 `alreadyConsolidated`。若同 scope 已有時間重疊的 episode，
+`--write` 會拒絕；`--force` 才寫入。
 
 host hook 建議加上 `--omit-if-empty --best-effort`：前者避免空 scope 注入噪音，後者讓
 DB 損壞時仍以 0 結束。

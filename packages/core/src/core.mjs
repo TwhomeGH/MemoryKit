@@ -47,6 +47,12 @@ function summarizeValue(value, limit = 200) {
   return oneLine.length > limit ? `${oneLine.slice(0, limit - 1)}…` : oneLine;
 }
 
+/** 保留換行的截斷，供 session 草稿摘要使用。 */
+function clipText(value, limit) {
+  const trimmed = value.trim();
+  return trimmed.length > limit ? `${trimmed.slice(0, limit)}…` : trimmed;
+}
+
 function eventFromRow(row) {
   return {
     id: row.id,
@@ -88,6 +94,8 @@ function episodeFromRow(row, eventIds = []) {
     endedAt: row.ended_at,
     recordedAt: row.recorded_at,
     visibility: row.visibility,
+    sessionId: row.session_id ?? null,
+    source: row.source ?? "manual",
     eventIds,
   };
 }
@@ -187,9 +195,14 @@ export class MemoryStore {
   /**
    * 列出事件，供診斷與後續 consolidation 使用。
    *
-   * @param {{ scope: string, kind?: string | null, limit?: number }} input
+   * @param {{
+   *   scope: string,
+   *   kind?: string | null,
+   *   sessionId?: string | null,
+   *   limit?: number,
+   * }} input
    */
-  listEvents({ scope, kind = null, limit = DEFAULT_LIMIT }) {
+  listEvents({ scope, kind = null, sessionId = null, limit = DEFAULT_LIMIT }) {
     requireText(scope, "scope");
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
     const clauses = ["scope_id = ?"];
@@ -197,6 +210,10 @@ export class MemoryStore {
     if (kind !== null) {
       clauses.push("kind = ?");
       params.push(requireText(kind, "kind"));
+    }
+    if (sessionId !== null) {
+      clauses.push("json_extract(payload_json, '$.sessionId') = ?");
+      params.push(requireText(sessionId, "sessionId"));
     }
     params.push(maxRows);
 
@@ -452,6 +469,8 @@ export class MemoryStore {
    *   endedAt: string,
    *   eventIds?: string[],
    *   visibility?: string,
+   *   sessionId?: string | null,
+   *   source?: string,
    * }} input
    */
   createEpisode({
@@ -462,6 +481,8 @@ export class MemoryStore {
     endedAt,
     eventIds = [],
     visibility = "private",
+    sessionId = null,
+    source = "manual",
   }) {
     requireText(scope, "scope");
     requireText(title, "title");
@@ -469,6 +490,8 @@ export class MemoryStore {
       throw new ValidationError("summary must be a string");
     }
     const visible = requireText(visibility, "visibility");
+    const session = sessionId === null ? null : requireText(sessionId, "sessionId");
+    const episodeSource = requireText(source, "source");
     const startsAt = requireTimestamp(startedAt, "startedAt");
     const endsAt = requireTimestamp(endedAt, "endedAt");
     if (Date.parse(endsAt) < Date.parse(startsAt)) {
@@ -478,6 +501,13 @@ export class MemoryStore {
       throw new ValidationError("eventIds must be an array of event ids");
     }
     this.ensureScope(scope);
+
+    if (session) {
+      const existing = this.getEpisodeBySession({ scope, sessionId: session });
+      if (existing) {
+        throw new ConflictError(`episode already exists for session: ${session}`);
+      }
+    }
 
     const ids = [...new Set(eventIds)];
     for (const eventId of ids) {
@@ -499,10 +529,22 @@ export class MemoryStore {
       this.db
         .prepare(
           `INSERT INTO episodes(
-            id, scope_id, title, summary, started_at, ended_at, recorded_at, visibility
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            id, scope_id, title, summary, started_at, ended_at, recorded_at,
+            visibility, session_id, source
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, scope, title, summary, startsAt, endsAt, recordedAt, visible);
+        .run(
+          id,
+          scope,
+          title,
+          summary,
+          startsAt,
+          endsAt,
+          recordedAt,
+          visible,
+          session,
+          episodeSource,
+        );
 
       const insert = this.db.prepare(
         "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
@@ -534,6 +576,20 @@ export class MemoryStore {
       .all(id)
       .map((entry) => entry.event_id);
     return episodeFromRow(row, eventIds);
+  }
+
+  /**
+   * 依 scope 與 session id 找 episode；供 consolidation 去重。
+   *
+   * @param {{ scope: string, sessionId: string }} input
+   */
+  getEpisodeBySession({ scope, sessionId }) {
+    requireText(scope, "scope");
+    requireText(sessionId, "sessionId");
+    const row = this.db
+      .prepare("SELECT id FROM episodes WHERE scope_id = ? AND session_id = ?")
+      .get(scope, sessionId);
+    return row ? this.getEpisode(row.id) : null;
   }
 
   /**
@@ -636,6 +692,65 @@ export class MemoryStore {
   }
 
   /**
+   * 從同一個 session 的 events 產生 episode 草稿；不寫入資料庫。
+   *
+   * @param {{ scope: string, sessionId: string }} input
+   */
+  buildSessionDraft({ scope, sessionId }) {
+    requireText(scope, "scope");
+    requireText(sessionId, "sessionId");
+
+    const events = this.listEvents({ scope, sessionId, limit: 1000 }).reverse();
+    if (events.length === 0) {
+      throw new NotFoundError(`no events found for session: ${sessionId}`);
+    }
+
+    const first = events[0].occurredAt;
+    const last = events[events.length - 1].occurredAt;
+    const startedAt = first <= last ? first : last;
+    const endedAt = first <= last ? last : first;
+
+    const turns = [];
+    for (const event of events) {
+      if (event.kind !== "turn.summary") {
+        continue;
+      }
+      const message =
+        typeof event.payload?.message === "string"
+          ? event.payload.message.trim()
+          : "";
+      if (message !== "" && turns[turns.length - 1] !== message) {
+        turns.push(message);
+      }
+    }
+
+    const existing = this.getEpisodeBySession({ scope, sessionId });
+    const overlapping = this.db
+      .prepare(
+        `SELECT id FROM episodes
+         WHERE scope_id = ?
+           AND started_at <= ?
+           AND ended_at >= ?
+           AND (session_id IS NULL OR session_id != ?)
+         ORDER BY recorded_at DESC
+         LIMIT 1`,
+      )
+      .get(scope, endedAt, startedAt, sessionId);
+    return {
+      scope,
+      sessionId,
+      title: `Session ${sessionId.slice(0, 8)} ${startedAt.slice(0, 10)}`,
+      summary: clipText(turns.join("\n\n"), 4000),
+      startedAt,
+      endedAt,
+      eventIds: events.map((event) => event.id),
+      turnCount: turns.length,
+      existingEpisodeId: existing?.id ?? null,
+      overlappingEpisodeId: overlapping?.id ?? null,
+    };
+  }
+
+  /**
    * 將 episode 串成工作日誌的 derived Markdown view。
    *
    * 提供 `timeZone` 時，日期標題會依該時區分組，而不是 UTC 日期。
@@ -669,7 +784,10 @@ export class MemoryStore {
         lines.push(`## ${date}`, "");
         currentDate = date;
       }
-      lines.push(`### ${episode.title}`, "");
+      lines.push(
+        `### ${episode.title}${episode.source === "manual" ? "" : `（${episode.source}）`}`,
+        "",
+      );
       if (episode.summary) {
         lines.push(episode.summary, "");
       }
