@@ -881,3 +881,82 @@ test("codex hook 在 daemon 模式自動啟動並經 daemon 寫入", () => {
     }
   });
 });
+
+test("status --watch 可用 count 取單一 snapshot，tail 可印出事件", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    store.appendEvent({
+      scope: "project:test",
+      kind: "note",
+      source: "test",
+      payload: { text: "tail me" },
+    });
+    store.close();
+
+    const status = run([
+      "status",
+      "--watch",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--count",
+      "1",
+      "--json",
+    ]);
+    assert.equal(status.status, 0, status.stderr);
+    const snapshot = JSON.parse(status.stdout.trim());
+    assert.equal(snapshot.source, "db");
+    assert.equal(snapshot.stats.events, 1);
+
+    const tail = run([
+      "tail",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--count",
+      "1",
+      "--json",
+    ]);
+    assert.equal(tail.status, 0, tail.stderr);
+    const lines = tail.stdout.trim().split("\n");
+    const event = JSON.parse(lines[lines.length - 1]);
+    assert.equal(event.type, "event");
+    assert.equal(event.kind, "note");
+  });
+});
+
+test("tail 的初始 limit 不會在第二輪重印舊事件", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    for (const kind of ["a", "b", "c"]) {
+      store.appendEvent({
+        scope: "project:test",
+        kind,
+        source: "test",
+        payload: { kind },
+      });
+    }
+    store.close();
+
+    const tail = run([
+      "tail",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--count",
+      "2",
+      "--interval",
+      "10",
+      "--limit",
+      "1",
+      "--json",
+    ]);
+    assert.equal(tail.status, 0, tail.stderr);
+    const lines = tail.stdout.trim().split("\n").filter(Boolean);
+    assert.equal(lines.length, 1, tail.stdout);
+    assert.ok(["b", "c"].includes(JSON.parse(lines[0]).kind), tail.stdout);
+  });
+});

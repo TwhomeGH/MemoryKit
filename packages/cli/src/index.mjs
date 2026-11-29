@@ -19,12 +19,15 @@ import { createArchive } from "./archive.mjs";
 import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
 import { formatService, runServiceCommand } from "./service.mjs";
+import { collectStatus, formatStatusSnapshot, watchStatus } from "./observe.mjs";
+import { runTail } from "./tail.mjs";
 
 const USAGE = `memorykit <command> [options]
 
 Commands:
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
+  tail     Poll recent events (or daemon tasks) for a scope
   export   Write the full database as JSON (--output <file>, default stdout)
   archive  Write a verified snapshot + manifest to a directory (--output <dir>)
   import   Merge an exported JSON file into the database
@@ -61,6 +64,11 @@ Options:
   --include-unconsolidated  Include events without an episode link
   --archive <dir>     Payload archive directory for restore-payloads
   --json              Machine-readable output for doctor
+  --watch             Keep printing status until interrupted
+  --interval <ms>     Poll interval for status --watch / tail (default: 2000 / 1000)
+  --count <n>         Number of snapshots/ticks before exiting (for scripts)
+  --tasks             Include daemon pending tasks in tail
+  --kind <kind>       Filter tail events by kind
   --reason <text>     Reason recorded by service stop/restart
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
@@ -113,6 +121,14 @@ function parseOptions(args) {
     }
     if (arg === "--remove") {
       options.remove = true;
+      continue;
+    }
+    if (arg === "--watch") {
+      options.watch = true;
+      continue;
+    }
+    if (arg === "--tasks") {
+      options.tasks = true;
       continue;
     }
     if (arg === "--write") {
@@ -350,6 +366,58 @@ if (command === "service") {
   }
 }
 
+if (command === "status" && options.watch) {
+  try {
+    await watchStatus({
+      dbPath: db,
+      scope,
+      intervalMs: integerOption(options.interval, "interval", 2000, 3_600_000),
+      count:
+        options.count === undefined
+          ? Infinity
+          : integerOption(options.count, "count", 1, 1_000_000),
+      json: options.json === true,
+    });
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (command === "status") {
+  try {
+    const snapshot = await collectStatus({ dbPath: db, scope });
+    process.stdout.write(`${JSON.stringify(snapshot, null, 2)}\n`);
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (command === "tail") {
+  try {
+    await runTail({
+      dbPath: db,
+      scope,
+      kind: options.kind || null,
+      limit: integerOption(options.limit, "limit", 10, 100),
+      intervalMs: integerOption(options.interval, "interval", 1000, 3_600_000),
+      count:
+        options.count === undefined
+          ? Infinity
+          : integerOption(options.count, "count", 1, 1_000_000),
+      json: options.json === true,
+      tasks: options.tasks === true,
+    });
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
 if (isHookCommand(command) && isServicePaused(db)) {
   process.stderr.write("[memorykit] service paused; hook skipped\n");
   process.exit(0);
@@ -461,41 +529,6 @@ try {
           3650,
         ),
       }),
-    );
-  } else if (command === "status") {
-    const snapshot = store.statusSnapshot();
-    const scopes = snapshot.scopes;
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          ...snapshot,
-          degraded: true,
-          projectScope: scope,
-          scopeExists: scopes.some((entry) => entry.id === scope),
-          schemaVersion: store.schemaVersion,
-          db: {
-            ...snapshot.db,
-            path: db,
-            bytes: statSync(db).size,
-            wal: true,
-          },
-          daemon: null,
-          queue: null,
-          spool: null,
-          commit: null,
-          writes: null,
-          warnings: [
-            ...snapshot.warnings,
-            {
-              code: "DAEMON_UNAVAILABLE",
-              severity: "info",
-              message: "live queue metrics unavailable; showing DB snapshot",
-            },
-          ],
-        },
-        null,
-        2,
-      )}\n`,
     );
   } else if (command === "rollup") {
     const rollup = store.buildProjectRollup({

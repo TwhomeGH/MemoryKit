@@ -205,6 +205,9 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 ```powershell
 node packages\cli\src\index.mjs resume --scope project:memorykit
 node packages\cli\src\index.mjs status
+node packages\cli\src\index.mjs status --watch --interval 2000
+node packages\cli\src\index.mjs tail --scope project:memorykit --limit 10
+node packages\cli\src\index.mjs tail --scope project:memorykit --tasks
 node packages\cli\src\index.mjs audit
 node packages\cli\src\index.mjs scope-alias --alias project:legacy --scope project:app
 node packages\cli\src\index.mjs scope-alias --list
@@ -245,8 +248,15 @@ Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` �
 `--json` 可供腳本使用。
 
 `status` 輸出 `apiVersion: 1` 的 `StatusSnapshot`：db、stats、scopes、intents、warnings。
-目前沒有 daemon，因此 `degraded: true`、`queue`／`spool`／`commit`／`writes` 為 `null`；
-daemon 上線後會填這些欄位。
+daemon 可用時顯示 live `queue`／`commit`／`writes`；daemon 不在時降級讀 SQLite，標
+`degraded: true`，這些欄位為 `null`。
+
+`status --watch` 輪詢同一份 snapshot，預設每 2 秒；`--interval <ms>` 可調整，`--count <n>`
+供腳本只取固定次數。`--json` 每次輸出一行 JSON。
+
+`tail` 輪詢指定 scope 的 events，預設顯示最近 10 筆；`--kind` 可篩選，`--tasks` 會同時
+顯示 daemon pending／writing 任務。它是 polling，不是 SSE。事件 payload 只印 160 字元
+preview；`--json` 給腳本使用。
 
 `audit` 是唯讀資料審核：跨 scope 的同 key 事實、可疑的跨 scope link、沒有來源 events 的
 episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` 可供腳本使用。

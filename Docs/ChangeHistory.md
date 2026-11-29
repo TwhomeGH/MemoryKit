@@ -1,5 +1,33 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:26 CLI status --watch 與 tail
+
+**類型**: 功能 · **檔案**: `packages/cli/src/observe.mjs`、`packages/cli/src/tail.mjs`
+
+### 問題 - 只能看單次 JSON status；沒有可持續觀察 queue／events 的 CLI 視圖
+
+### 修改
+
+- `memorykit status`：daemon 可用時直接用 live snapshot；不在時唯讀 SQLite 降級。
+- `memorykit status --watch`：輪詢同一份 snapshot；`--interval`、`--count`、`--json`。
+- 人類可讀格式：service／daemon／db／queue／writes／data／scope。
+- `memorykit tail`：polling events，預設最近 10 筆；`--kind` 篩選。
+- `memorykit tail --tasks`：同時顯示 daemon queued／writing。
+- `tail` 初始只印 `--limit` 筆，較舊事件標記為已讀，不會在第二輪重印。
+
+### 邊界
+
+- `tail` 是 polling，不是 SSE；`--json` 輸出完整 event。
+- daemon 不在時 `tail` 仍可讀已 commit events；`--tasks` 才需要 daemon。
+
+### 驗證
+
+- CLI 測試：status watch 單次 snapshot、tail JSON、初始 limit 不重印。
+- 實機：`status --watch` 顯示 daemon pid 48576、queue 3/3；`tail --limit 2` 印出最近 events。
+- `npm test`：core 31、cli 25、daemon 5、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:17 OpenCode 新 session 驗證與 provider 切換
 
 **類型**: 驗證 · **檔案**: `C:\Users\agp05\.config\opencode\opencode.jsonc`（repo 外）

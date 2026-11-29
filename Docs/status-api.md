@@ -218,20 +218,21 @@ Query：
 
 ## CLI 對應
 
-| CLI | API | 降級 |
+| CLI | 資料來源 | 降級 |
 | --- | --- | --- |
-| `memorykit status` | `/api/status` | 直接讀 SQLite，標 `degraded: true` |
-| `memorykit status --watch` | `/api/stream` | 輪詢 SQLite，無 queue／pending |
-| `memorykit status --json` | `/api/status` | 同上 |
-| `memorykit tail` | `/api/stream` | 只顯示已 commit 資料 |
-| `memorykit tail --tasks` | `/api/tasks`／stream | 顯示 unavailable |
+| `memorykit status` | daemon `status`／DB | 直接讀 SQLite，標 `degraded: true` |
+| `memorykit status --watch` | daemon `status`／DB | 輪詢同一 snapshot；無 queue／pending |
+| `memorykit status --json` | 同上 | 每次一行 JSON |
+| `memorykit tail` | 讀取 SQLite events | 只顯示已 commit 資料 |
+| `memorykit tail --tasks` | 再加 daemon pending | daemon 不在時顯示 unavailable |
 
-`tail` 預設不印 payload，只印：
+`tail` 是 polling，不是 SSE。預設只印事件 header 與 payload 的 160 字元 preview：
 
 ```
-seq 1201  fact     project:oryx  rtmp.gop/idr_per_boundary
-seq 1202  task     spooled       project:oryx  fact_write
+2026-11-30T02:09:55.380Z session.end source=codex-hook {"sessionId":"...","reason":"other"}
 ```
+
+`--json` 會輸出完整 event 物件，供腳本使用；不應把含敏感內容的輸出寫進日誌。
 
 ## Web 對應
 
