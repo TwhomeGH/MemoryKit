@@ -87,6 +87,25 @@ const RELATION_PRIORITY = {
   "shared-token": 3,
 };
 
+/**
+ * 把精確引用分類成 link target；URL 不自動寫入，避免把敏感查詢參數搬進 links。
+ *
+ * @param {string} token
+ * @returns {{ type: string, id: string } | null}
+ */
+function classifyReferenceToken(token) {
+  if (/^project:/i.test(token)) {
+    return { type: "project", id: token };
+  }
+  if (/^https?:\/\//i.test(token)) {
+    return null;
+  }
+  if (/^[0-9a-f]{7,40}$/i.test(token)) {
+    return { type: "commit", id: token };
+  }
+  return { type: "artifact", id: token };
+}
+
 /** 保留換行的截斷，供 session 草稿摘要使用。 */
 function clipText(value, limit) {
   const trimmed = value.trim();
@@ -531,6 +550,13 @@ export class MemoryStore {
         }
       }
 
+      this.autoLinkReferences({
+        scope,
+        fromType: "fact",
+        fromId: id,
+        text: `${subject} ${predicate} ${textValue(value)}`,
+      });
+
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
@@ -659,6 +685,43 @@ export class MemoryStore {
   }
 
   /**
+   * 從文字中抽精確引用並建立 link；不處理 URL。
+   *
+   * @param {{
+   *   scope: string,
+   *   fromType: string,
+   *   fromId: string,
+   *   text: string,
+   * }} input
+   */
+  autoLinkReferences({ scope, fromType, fromId, text }) {
+    const tokens = extractReferenceTokens(text);
+    const linked = [];
+    for (const token of tokens) {
+      const target = classifyReferenceToken(token);
+      if (!target) continue;
+      if (target.type === "project") {
+        if (target.id === scope) continue;
+        const exists = this.db
+          .prepare("SELECT 1 FROM scopes WHERE id = ?")
+          .get(target.id);
+        if (!exists) continue;
+      }
+      const row = this.link({
+        fromType,
+        fromId,
+        toType: target.type,
+        toId: target.id,
+        relation: "mentions",
+      });
+      if (row) {
+        linked.push({ type: target.type, id: target.id });
+      }
+    }
+    return { links: linked };
+  }
+
+  /**
    * 找出與某個 fact／episode／event 相關的項目。
    *
    * 關聯來源依序為：明確 links、provenance（source event／episode）、
@@ -774,7 +837,7 @@ export class MemoryStore {
         if (event) add(eventEntry(event, "explicit", link.relation));
       } else if (otherType === "scope" || otherType === "project") {
         add({
-          type: "scope",
+          type: otherType,
           id: otherId,
           scope: otherId,
           label: otherId,
@@ -1024,6 +1087,14 @@ export class MemoryStore {
       for (const eventId of ids) {
         insert.run(id, eventId);
       }
+
+      this.autoLinkReferences({
+        scope,
+        fromType: "episode",
+        fromId: id,
+        text: `${title} ${summary}`,
+      });
+
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");

@@ -89,6 +89,9 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 subject/predicate、以及共用的 commit／路徑／URL／scope 名稱；不需要手動建立 link。
 全部是精確比對，不做模糊猜測。
 
+寫入 fact／episode 時，內容中的 commit、檔案路徑與已存在的 `project:<scope>` 會自動
+建立 `mentions` link；URL 不會自動寫入，未存在的 project scope 也不會自動連結。
+
 MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
 開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。
 各 host 的全域 instruction（Codex `~/.codex/AGENTS.md`、OpenCode

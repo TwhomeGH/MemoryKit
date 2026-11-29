@@ -1196,3 +1196,85 @@ test("getRelated 自動串起 same-key、共用引用與 provenance，不依賴�
 
   store.close();
 });
+
+test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
+  const store = new MemoryStore();
+  const scope = "project:stream";
+  store.ensureScope("project:Oryx");
+  const fact = store.writeFact({
+    scope,
+    subject: "push.encoder",
+    predicate: "idr_per_gop_boundary",
+    value: "2 commit cb1280f7 docs/pushdiag.md project:Oryx project:MissingScope https://example.com/?token=secret",
+  });
+  const factLinks = store.db
+    .prepare("SELECT to_type, to_id FROM links WHERE from_type = 'fact' AND from_id = ?")
+    .all(fact.id);
+  assert.ok(
+    factLinks.some(
+      (link) => link.to_type === "commit" && link.to_id === "cb1280f7",
+    ),
+  );
+  assert.ok(
+    factLinks.some(
+      (link) =>
+        link.to_type === "artifact" && link.to_id === "docs/pushdiag.md",
+    ),
+  );
+  assert.ok(
+    factLinks.some(
+      (link) => link.to_type === "project" && link.to_id === "project:Oryx",
+    ),
+  );
+  assert.equal(
+    factLinks.some((link) => link.to_type === "url"),
+    false,
+  );
+  assert.equal(
+    factLinks.some((link) => link.to_id === "project:MissingScope"),
+    false,
+  );
+
+  const episode = store.createEpisode({
+    scope,
+    title: "See docs/pushdiag.md",
+    summary: "commit cb1280f7",
+    startedAt: "2026-11-29T00:00:00.000Z",
+    endedAt: "2026-11-29T00:00:00.000Z",
+  });
+  const episodeLinks = store.db
+    .prepare(
+      "SELECT to_type, to_id FROM links WHERE from_type = 'episode' AND from_id = ?",
+    )
+    .all(episode.id);
+  assert.ok(
+    episodeLinks.some(
+      (link) =>
+        link.to_type === "artifact" && link.to_id === "docs/pushdiag.md",
+    ),
+  );
+  assert.ok(
+    episodeLinks.some(
+      (link) => link.to_type === "commit" && link.to_id === "cb1280f7",
+    ),
+  );
+
+  const related = store.getRelated({ type: "fact", id: fact.id });
+  assert.ok(
+    related.related.some(
+      (item) =>
+        item.type === "artifact" &&
+        item.id === "docs/pushdiag.md" &&
+        item.relation === "explicit",
+    ),
+  );
+  assert.ok(
+    related.related.some(
+      (item) =>
+        item.type === "project" &&
+        item.id === "project:Oryx" &&
+        item.relation === "explicit",
+    ),
+  );
+  store.close();
+});

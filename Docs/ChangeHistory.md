@@ -1,5 +1,29 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 13:19 寫入時自動建立精確引用 link
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`
+
+### 問題 - 關聯讀取有了，但新寫入的 fact／episode 仍要手動 link
+
+### 修改
+
+- `writeFact()` 與 `createEpisode()` 寫入時抽取精確引用並建立 `mentions` link：
+  - commit hash
+  - 檔案路徑（含副檔名）
+  - 已存在的 `project:<scope>`
+- URL 不自動寫入，避免把敏感查詢參數搬進 links。
+- 未存在的 project scope 不自動連結，避免從文字猜出不存在的專案。
+- 同一引用重複寫入時由 `INSERT OR IGNORE` 去重。
+- 全域 instruction 補「有明確引用就直接寫進內容」。
+
+### 驗證
+
+- core 24：fact／episode 自動 link、URL 與未知 scope 不連結。
+- cli 18、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 13:02 關聯讀取：memory_related 與 suggestedScopes
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`

@@ -251,6 +251,38 @@ test("MCP tools write, recall and resume across process restarts", async () => {
       ),
     );
 
+    const linkedFact = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          subject: "push.encoder",
+          predicate: "idr_per_gop_boundary",
+          value: "2 commit cb1280f7 docs/pushdiag.md project:other",
+        },
+      }),
+    );
+    const linked = parse(
+      await client.callTool({
+        name: "memory_related",
+        arguments: { type: "fact", id: linkedFact.id },
+      }),
+    );
+    assert.ok(
+      linked.related.some(
+        (item) => item.type === "commit" && item.id === "cb1280f7",
+      ),
+    );
+    assert.ok(
+      linked.related.some(
+        (item) => item.type === "artifact" && item.id === "docs/pushdiag.md",
+      ),
+    );
+    assert.ok(
+      linked.related.some(
+        (item) => item.type === "project" && item.id === "project:other",
+      ),
+    );
+
     const cross = parse(
       await client.callTool({
         name: "memory_search",
