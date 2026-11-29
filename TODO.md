@@ -67,6 +67,8 @@
 - [x] 寫入時自動建立精確引用 link（commit／artifact／已存在的 project scope）
 - [x] `domain:` scope 支援（自動 link、`memory_related`）
 - [x] `memorykit audit`：跨 scope 同 key、跨 scope link、未整併 session（唯讀）
+- [x] 一致性契約文件（`Docs/consistency.md`）
+- [ ] `BEGIN IMMEDIATE`＋`busy_timeout`（C1–C4 強化）
 - [x] `domain:media`／`domain:rtmp` 基礎事實
 - [ ] 主題式長期 digest（跨多個 episode 歸納，不只是時間序列）
 - [ ] 自動排程 archive／prune（目前為明確指令）

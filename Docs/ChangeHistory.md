@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:10 新增一致性契約
+
+**類型**: 文件 · **檔案**: `Docs/consistency.md`
+
+### 問題 - 多個 host／session 同時使用時，寫入 ack、讀取可見性與進行中工作沒有明確定義
+
+### 修改
+
+- 定義 C0–C6 保證層級：scope 隔離、durable ack、read-your-writes、monotonic reads、no dirty reads、freshness barrier、intent visibility。
+- 明定 write ack 必須在 commit 之後；read 預設只保證最新 committed snapshot。
+- 定義 `work.started`／`work.finished` intent 慣例；A 不能從「沒有資料」推論 B 沒在工作。
+- 記錄目前限制：多查詢 derived view 不保證跨表 snapshot；尚無 seq／barrier。
+- 未來 daemon 僅在量到持續競爭或需要 C5 時才做；cache 只能是最終 derived cache。
+
+### 下一步
+
+- `BEGIN IMMEDIATE`＋`busy_timeout`
+- intent 慣例與 stale intent audit
+- 需要 C5 時再引入 seq
+
+---
+
 ## 2026.11.30 00:52 唯讀 audit
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`
