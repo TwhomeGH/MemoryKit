@@ -17,6 +17,17 @@
 - write-behind：先回 ack 再非同步落盤
 - 用 Valkey／Redis 當主要儲存
 - 自動把 pending 當成已成立事實
+- 以大量 session／高吞吐壓測為目標：queue 與 spool 是安全閥，不是容量 benchmark
+
+## 容量假設
+
+MemoryKit 的實際使用情境是「同一個使用者、少數 host session」：
+
+- 平常 1–2 個 Codex／OpenCode session
+- 加上 CLI 與 hooks 的短暫寫入
+- 不是幾十個 agent 同時跑同一份記憶
+
+因此 daemon 的目標是**正確排序、可見的 pending、不丟資料**；不是追求每秒數千次寫入。
 
 ## Process model
 
