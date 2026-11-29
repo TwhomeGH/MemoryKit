@@ -28,6 +28,11 @@
 | GET | `/api/scopes` | scope 清單與 counts |
 | GET | `/api/events` | 已 commit 的變更，支援 `sinceSeq` |
 | GET | `/api/stream` | SSE：snapshot、task、event、warning、heartbeat |
+| POST | `/api/pair` | 以配對碼換取 device token |
+| POST | `/api/pairing-code` | 產生短效配對碼（admin／localhost） |
+| GET | `/api/devices` | 列出已配對裝置（admin） |
+| POST | `/api/devices/:id/revoke` | 撤銷單一裝置（admin） |
+| POST | `/api/devices/revoke-all` | 撤銷全部裝置（admin） |
 
 ### `/api/status`
 
@@ -238,13 +243,109 @@ seq 1202  task     spooled       project:oryx  fact_write
 
 ## 認證與綁定
 
+### 模式
+
+| 模式 | 行為 |
+| --- | --- |
+| localhost trust（預設） | `127.0.0.1`／`::1` 免 token；適合本機瀏覽器 |
+| LAN | `--lan` 綁 `0.0.0.0`；必須配對並帶 device token |
+| `--no-local-trust` | 連 localhost 也要求 token；同一台電腦有多使用者時使用 |
+
+### 配對流程
+
+```text
+產生配對碼（daemon 啟動或 admin API）
+  ↓
+手機／平板打開 http://<host>:8787/pair
+  ↓
+輸入配對碼
+  ↓
+daemon 建立 device + 簽發該裝置專屬 token
+  ↓
+裝置以 HttpOnly cookie 保存 token
+```
+
+規則：
+
+- 配對碼 6–8 位數，TTL 5–10 分鐘
+- 預設一次性；可設定最多 N 台
+- 連續失敗 5 次鎖住該配對碼，不靠重啟解鎖
+- 配對成功才建立 device；失敗不建立
+- 配對碼只存 hash，顯示一次
+
+### Device token
+
+- 每台裝置一組獨立 token，格式 `<deviceId>.<secret>`
+- 只存 `token_hash`；明文只回給裝置一次
+- 比對使用 constant-time
+- 不接受 query string token
+- 預設 90 天 idle 失效、最長 1 年；可用 `last_seen_at` 滑動更新
+- 撤銷後下一個 request 立即失效
+
+### 權限
+
+| 權限 | 能做什麼 |
+| --- | --- |
+| `dashboard:read` | 讀 status／tasks／scopes／events |
+| `dashboard:admin` | 管理 device、產生配對碼、撤銷 token |
+
+- 平板／手機預設只拿 `dashboard:read`
+- `dashboard:admin` 只給 localhost 或 CLI
+- v1 data plane 唯讀；pairing／device 管理不屬於 data plane
+
+### 撤銷
+
+- 單筆：`POST /api/devices/:id/revoke`
+- 全部：`POST /api/devices/revoke-all`
+- 撤銷時關閉該裝置的 SSE 連線
+- CLI：`memorykit dashboard devices`／`revoke <id>`／`revoke-all`
+- 撤銷是 soft revoke：保留 `revoked_at` 與稽核紀錄
+
+### 資料模型
+
+```sql
+CREATE TABLE dashboard_devices (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  permissions TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT,
+  last_ip TEXT,
+  user_agent TEXT,
+  revoked_at TEXT
+);
+
+CREATE TABLE dashboard_pairing_codes (
+  code_hash TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+```
+
+### 綁定與安全
+
 - 預設 `127.0.0.1:8787`
-- `--lan` 才綁 `0.0.0.0`
-- LAN 必須設定 `MEMORYKIT_DASHBOARD_TOKEN`
-- 使用 `Authorization: Bearer <token>`；不接受 query string token
+- `--lan` 才綁 `0.0.0.0`，且必須有 device token
+- Cookie：`HttpOnly; SameSite=Strict`；HTTPS 時加 `Secure`
+- 檢查 `Host`／`Origin`／`Sec-Fetch-Site`，避免 DNS rebinding／CSRF
 - 預設關閉 CORS；需要時只允許明確 origin
+- 不接受 query string token；token 不進 log
+- LAN 走 HTTP 時 token 可能被同網段竊聽；建議反向代理 TLS、Tailscale／WireGuard，或只開在信任網段
 - 不提供 TLS；LAN 建議放在反向代理後
 - 預設不顯示 payload；`--show-content` 只允許 localhost
+
+### 錯誤
+
+| code | 意義 |
+| --- | --- |
+| `PAIRING_EXPIRED` | 配對碼過期 |
+| `PAIRING_LOCKED` | 嘗試次數過多 |
+| `DEVICE_REVOKED` | token 已撤銷 |
+| `FORBIDDEN` | 權限不足 |
+| `UNAUTHORIZED` | 缺少或錯誤 token |
 
 ## 錯誤格式
 

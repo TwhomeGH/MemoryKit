@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:33 Dashboard 配對碼與 per-device token 設計
+
+**類型**: 文件 · **檔案**: `Docs/status-api.md`
+
+### 問題 - 單一全域 token 無法單獨撤銷裝置，也不適合多台平板／手機
+
+### 修改
+
+- 定義配對流程：短效配對碼 → 建立 device → 簽發專屬 token。
+- Token 只存 hash，格式 `<deviceId>.<secret>`；不接受 query token。
+- 權限分 `dashboard:read`／`dashboard:admin`；平板只拿 read。
+- 撤銷：單筆、revoke-all、關閉 SSE、soft revoke 保留稽核。
+- 資料模型：`dashboard_devices`、`dashboard_pairing_codes`。
+- 安全：localhost 預設信任、LAN 需 token、Host／Origin 檢查、HttpOnly cookie、LAN HTTP 風險說明。
+
+### 下一步
+
+- daemon 實作 pairing／device 表與 admin API
+- CLI `memorykit dashboard devices`／`revoke`
+
+---
+
 ## 2026.11.30 01:26 StatusSnapshot v1
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`

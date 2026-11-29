@@ -60,6 +60,8 @@
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
 - [ ] Web dashboard（預設 127.0.0.1；LAN 需 token；唯讀）
+- [ ] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
+- [ ] device 列表／單筆撤銷／revoke-all（CLI＋admin API）
 - [ ] queue／spool／dead-letter／commit seq／latency 指標
 - [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
 - [ ] 可選：LAN 存取與 TLS／認證
