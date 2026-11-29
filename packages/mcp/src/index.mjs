@@ -236,10 +236,31 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_consolidate",
+  {
+    description:
+      "Build a read-only draft episode for a session from its events. Omit sessionId to pick the latest session that has no episode yet. Use the returned sessionId with memory_session_end.",
+    inputSchema: {
+      scope: z.string().optional(),
+      sessionId: z.string().optional(),
+    },
+  },
+  tool(async (args) => {
+    const scope = scopeFrom(args);
+    const sessionId =
+      args.sessionId || store.getLatestUnconsolidatedSession({ scope });
+    if (!sessionId) {
+      return { sessionId: null, message: "no unconsolidated session" };
+    }
+    return store.buildSessionDraft({ scope, sessionId });
+  }),
+);
+
+server.registerTool(
   "memory_session_end",
   {
     description:
-      "Save an episode for the current work session, including summary and linked source event ids.",
+      "Save an episode for the current work session. Pass sessionId from memory_consolidate to make it idempotent.",
     inputSchema: {
       scope: z.string().optional(),
       title: z.string().min(1),
@@ -247,18 +268,30 @@ server.registerTool(
       startedAt: z.string().optional(),
       endedAt: z.string().optional(),
       eventIds: z.array(z.string()).optional(),
+      sessionId: z.string().optional(),
       visibility: z.string().optional(),
     },
   },
   tool(async (args) => {
+    const scope = scopeFrom(args);
+    if (args.sessionId) {
+      const existing = store.getEpisodeBySession({
+        scope,
+        sessionId: args.sessionId,
+      });
+      if (existing) {
+        return existing;
+      }
+    }
     const endedAt = args.endedAt || new Date().toISOString();
     return store.createEpisode({
-      scope: scopeFrom(args),
+      scope,
       title: args.title,
       summary: args.summary || "",
       startedAt: args.startedAt || endedAt,
       endedAt,
       eventIds: args.eventIds || [],
+      sessionId: args.sessionId || null,
       visibility: args.visibility || "private",
     });
   }),

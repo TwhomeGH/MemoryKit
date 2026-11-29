@@ -80,6 +80,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_observe"));
     assert.ok(names.includes("memory_session_end"));
     assert.ok(names.includes("memory_journal_today"));
+    assert.ok(names.includes("memory_consolidate"));
 
     const event = parse(
       await client.callTool({
@@ -156,6 +157,45 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     });
     assert.equal(invalid.isError, true);
     assert.match(invalid.content[0].text, /\[VALIDATION_ERROR\]/);
+
+    await client.callTool({
+      name: "memory_observe",
+      arguments: {
+        kind: "turn.summary",
+        payload: { sessionId: "ses_mcp", message: "implemented consolidate" },
+      },
+    });
+    const draft = parse(
+      await client.callTool({
+        name: "memory_consolidate",
+        arguments: {},
+      }),
+    );
+    assert.equal(draft.sessionId, "ses_mcp");
+    assert.match(draft.summary, /implemented consolidate/);
+
+    const ended = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: {
+          title: "MCP consolidation",
+          summary: draft.summary,
+          sessionId: draft.sessionId,
+        },
+      }),
+    );
+    assert.equal(ended.sessionId, "ses_mcp");
+    const endedAgain = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: {
+          title: "MCP consolidation",
+          summary: draft.summary,
+          sessionId: draft.sessionId,
+        },
+      }),
+    );
+    assert.equal(endedAgain.id, ended.id);
   } finally {
     if (client) {
       await client.close();

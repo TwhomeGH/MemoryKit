@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 11:19 MCP memory_consolidate 與 sessionId 去重
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - 模型不知道要整併哪個 session，也不知道 session_end 要用哪個 key 去重
+
+### 修改
+
+- 新增 `getLatestUnconsolidatedSession()`：最近有 `turn.summary` 但沒有 episode 的 session。
+- MCP 新增 `memory_consolidate`：可省略 `sessionId`，回傳唯讀草稿。
+- `memory_session_end` 接受 `sessionId`；已存在時回傳同一筆 episode（idempotent）。
+- 全域 instruction 改為「先 consolidate，再用草稿的 `sessionId` 呼叫 session_end」。
+
+### 驗證
+
+- MCP 測試：`turn.summary` → consolidate → session_end（同 sessionId 重複呼叫回同一 id）。
+- `npm test`：core 17、cli 14、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 11:04 Session consolidation：events → draft episode
 
 **類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`core.mjs`、`import.mjs`、`packages/cli`

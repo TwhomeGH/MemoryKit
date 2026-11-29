@@ -692,6 +692,33 @@ export class MemoryStore {
   }
 
   /**
+   * 找出最近一個有 turn.summary、但還沒有 episode 的 session。
+   *
+   * @param {{ scope: string }} input
+   * @returns {string | null}
+   */
+  getLatestUnconsolidatedSession({ scope }) {
+    requireText(scope, "scope");
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(payload_json, '$.sessionId') AS session_id
+         FROM events
+         WHERE scope_id = ?
+           AND kind = 'turn.summary'
+           AND json_extract(payload_json, '$.sessionId') IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM episodes e
+             WHERE e.scope_id = events.scope_id
+               AND e.session_id = json_extract(events.payload_json, '$.sessionId')
+           )
+         ORDER BY occurred_at DESC
+         LIMIT 1`,
+      )
+      .get(scope);
+    return row?.session_id ?? null;
+  }
+
+  /**
    * 從同一個 session 的 events 產生 episode 草稿；不寫入資料庫。
    *
    * @param {{ scope: string, sessionId: string }} input

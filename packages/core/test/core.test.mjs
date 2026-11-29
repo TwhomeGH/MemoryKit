@@ -760,6 +760,10 @@ test("buildSessionDraft 從 session events 產生草稿並去重", () => {
   assert.equal(draft.endedAt, at(5));
   assert.equal(draft.eventIds.length, 5);
   assert.equal(draft.existingEpisodeId, null);
+  assert.equal(
+    store.getLatestUnconsolidatedSession({ scope }),
+    "ses_draft",
+  );
 
   const manual = store.createEpisode({
     scope,
@@ -808,6 +812,7 @@ test("buildSessionDraft 從 session events 產生草稿並去重", () => {
     store.buildSessionDraft({ scope, sessionId: "ses_draft" }).existingEpisodeId,
     episode.id,
   );
+  assert.equal(store.getLatestUnconsolidatedSession({ scope }), null);
   assert.throws(
     () => store.buildSessionDraft({ scope, sessionId: "missing" }),
     NotFoundError,

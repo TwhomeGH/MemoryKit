@@ -55,6 +55,7 @@
 - [ ] FTS5 或 embedding（先確定資料模型再開）
 - [x] 最小 `@memorykit/cli`：`resume`／`status`
 - [x] Session consolidation：events → draft episode（去重、來源連結、session 去重）
+- [x] MCP `memory_consolidate` 與 `memory_session_end` 的 sessionId 去重
 - [x] CLI 匯出／匯入（merge）
 - [ ] 定期備份／排程
 - [ ] 敏感資料 redaction 與 visibility 規則

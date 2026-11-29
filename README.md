@@ -76,7 +76,7 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
-`memory_session_end`、`memory_link`、`memory_status`。
+`memory_consolidate`、`memory_session_end`、`memory_link`、`memory_status`。
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 

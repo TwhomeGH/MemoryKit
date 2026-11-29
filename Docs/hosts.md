@@ -70,7 +70,8 @@ Session 開始會由 hook 自動注入 resume；以下流程仍適用於追問�
 
 1. 開始：若自動注入沒有出現，呼叫 `memory_recall` 或執行 `memorykit resume`。
 2. 工作期間：用 `memory_observe`／`memory_fact_write` 記錄重要事件與決策。
-3. 結束：呼叫 `memory_session_end`，寫入標題、摘要、未完成事項與來源 event ID。
+3. 結束：先呼叫 `memory_consolidate`（可省略 `sessionId`，取最近未整併的 session），
+   用回傳的 `sessionId` 呼叫 `memory_session_end`，補上摘要與未完成事項。
 
 ## OpenCode
 
