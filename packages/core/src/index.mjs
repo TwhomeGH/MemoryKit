@@ -7,6 +7,7 @@ export {
   deriveProjectScope,
   findProjectRoot,
   findSimilarScopes,
+  normalizeScopeId,
   resolveScope,
 } from "./scope.mjs";
 export {

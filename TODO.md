@@ -14,6 +14,8 @@
 - [x] 錯誤類型與輸入驗證整理
 - [x] 補 `valid_from` 未來事實與 supersede 衝突測試
 - [x] 共用 scope resolver：repo root、worktree、精確匹配與近似提示
+- [x] scope canonical 小寫（trim + NFC + lowercase）與 v5 migration
+- [x] scope alias：`scope-alias` 新增／列出／移除
 
 ## Phase 2：工作日誌
 

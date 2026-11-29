@@ -122,6 +122,79 @@ CREATE INDEX IF NOT EXISTS events_session
   ON events(scope_id, session_id);
 `;
 
+import { normalizeScopeId } from "./scope.mjs";
+
+/** 版本 5：scope canonicalization 與 alias。 */
+export const SCOPE_ALIAS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS scope_aliases (
+  alias TEXT PRIMARY KEY,
+  scope_id TEXT NOT NULL REFERENCES scopes(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS scope_aliases_target
+  ON scope_aliases(scope_id);
+`;
+
+/**
+ * 把既有 scope ID 轉成 lowercase canonical，並建立 alias 表。
+ *
+ * 如果兩個 scope 正規化後碰撞，直接丟錯，讓 migration transaction 回滾；
+ * 不自動合併不同 scope 的資料。
+ *
+ * @param {import("node:sqlite").DatabaseSync} db
+ */
+function canonicalizeScopes(db) {
+  db.exec(SCOPE_ALIAS_SCHEMA);
+
+  const rows = db.prepare("SELECT id, parent_id FROM scopes").all();
+  const mapping = new Map();
+  const seen = new Map();
+  for (const row of rows) {
+    const next = normalizeScopeId(row.id);
+    if (seen.has(next) && seen.get(next) !== row.id) {
+      throw new Error(
+        `scope canonicalization collision: ${seen.get(next)} and ${row.id} -> ${next}`,
+      );
+    }
+    seen.set(next, row.id);
+    mapping.set(row.id, next);
+  }
+
+  if (rows.length === 0) {
+    return;
+  }
+
+  // 允許先改 primary key、再改子表的 scope_id；commit 時一次驗證 FK。
+  db.exec("PRAGMA defer_foreign_keys = ON");
+
+  for (const row of rows) {
+    const next = mapping.get(row.id);
+    if (next !== row.id) {
+      db.prepare("UPDATE scopes SET id = ? WHERE id = ?").run(next, row.id);
+    }
+  }
+
+  for (const row of rows) {
+    if (row.parent_id === null) continue;
+    db.prepare("UPDATE scopes SET parent_id = ? WHERE id = ?").run(
+      mapping.get(row.parent_id),
+      mapping.get(row.id),
+    );
+  }
+
+  for (const row of rows) {
+    const next = mapping.get(row.id);
+    if (next === row.id) continue;
+    db.prepare("UPDATE events SET scope_id = ? WHERE scope_id = ?").run(next, row.id);
+    db.prepare("UPDATE facts SET scope_id = ? WHERE scope_id = ?").run(next, row.id);
+    db.prepare("UPDATE episodes SET scope_id = ? WHERE scope_id = ?").run(
+      next,
+      row.id,
+    );
+  }
+}
+
 /**
  * @typedef {{
  *   version: number,
@@ -150,6 +223,11 @@ export const MIGRATIONS = [
     version: 4,
     name: "event-archive",
     up: (db) => db.exec(EVENT_ARCHIVE_SCHEMA),
+  },
+  {
+    version: 5,
+    name: "scope-alias",
+    up: canonicalizeScopes,
   },
 ];
 

@@ -30,7 +30,11 @@ function dbPath() {
 }
 
 function scopeFrom(args) {
-  return args.scope || defaultScope();
+  return resolveScope({
+    scope: args.scope ?? null,
+    env: process.env,
+    directory: process.cwd(),
+  });
 }
 
 function toText(value) {

@@ -4,7 +4,7 @@ import { openDatabase } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
 import { importJson as importJsonData } from "./import.mjs";
 import { SCHEMA_VERSION } from "./schema.mjs";
-import { findSimilarScopes } from "./scope.mjs";
+import { findSimilarScopes, normalizeScopeId } from "./scope.mjs";
 import { dayWindow, dateInTimeZone, requireTimeZone } from "./time.mjs";
 import {
   normalizeLimit,
@@ -197,11 +197,83 @@ export class MemoryStore {
    * @param {string | null} [parentId]
    */
   ensureScope(id, parentId = null) {
-    requireText(id, "scope id");
+    const scopeId = this.resolveScopeAlias(requireText(id, "scope id"));
     const parent = parentId === null ? null : requireText(parentId, "parent scope id");
     this.db
       .prepare("INSERT OR IGNORE INTO scopes(id, parent_id, created_at) VALUES (?, ?, ?)")
-      .run(id, parent, now());
+      .run(scopeId, parent, now());
+    return scopeId;
+  }
+
+  /**
+   * 把 scope 或 alias 解析為 canonical scope ID。
+   *
+   * @param {string} scope
+   * @returns {string}
+   */
+  resolveScopeAlias(scope) {
+    const canonical = normalizeScopeId(requireText(scope, "scope"));
+    const row = this.db
+      .prepare("SELECT scope_id FROM scope_aliases WHERE alias = ?")
+      .get(canonical);
+    return row?.scope_id ?? canonical;
+  }
+
+  /**
+   * 建立 scope alias；alias 會正規化成小寫。
+   *
+   * @param {{ alias: string, scope: string }} input
+   */
+  addScopeAlias({ alias, scope }) {
+    const aliasId = normalizeScopeId(requireText(alias, "alias"));
+    const target = this.resolveScopeAlias(requireText(scope, "scope"));
+    if (aliasId === target) {
+      throw new ConflictError("alias must differ from its target scope");
+    }
+    if (this.db.prepare("SELECT 1 FROM scopes WHERE id = ?").get(aliasId)) {
+      throw new ConflictError(`alias collides with existing scope: ${aliasId}`);
+    }
+    if (!this.db.prepare("SELECT 1 FROM scopes WHERE id = ?").get(target)) {
+      throw new NotFoundError(`scope not found: ${target}`);
+    }
+    const createdAt = now();
+    this.db
+      .prepare(
+        `INSERT INTO scope_aliases(alias, scope_id, created_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(alias) DO UPDATE SET
+           scope_id = excluded.scope_id, created_at = excluded.created_at`,
+      )
+      .run(aliasId, target, createdAt);
+    return { alias: aliasId, scope: target, createdAt };
+  }
+
+  /**
+   * @param {{ scope?: string | null }} [input]
+   * @returns {Array<{ alias: string, scope: string, createdAt: string }>}
+   */
+  listScopeAliases({ scope = null } = {}) {
+    const target = scope === null ? null : this.resolveScopeAlias(scope);
+    const rows =
+      target === null
+        ? this.db.prepare("SELECT * FROM scope_aliases ORDER BY alias").all()
+        : this.db
+            .prepare("SELECT * FROM scope_aliases WHERE scope_id = ? ORDER BY alias")
+            .all(target);
+    return rows.map((row) => ({
+      alias: row.alias,
+      scope: row.scope_id,
+      createdAt: row.created_at,
+    }));
+  }
+
+  /** @param {{ alias: string }} input */
+  removeScopeAlias({ alias }) {
+    const aliasId = normalizeScopeId(requireText(alias, "alias"));
+    const result = this.db
+      .prepare("DELETE FROM scope_aliases WHERE alias = ?")
+      .run(aliasId);
+    return { removed: result.changes === 1, alias: aliasId };
   }
 
   /**
@@ -226,7 +298,7 @@ export class MemoryStore {
     payload = {},
     metadata = {},
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(kind, "kind");
     requireText(source, "source");
     requireJsonValue(payload, "payload");
@@ -426,7 +498,7 @@ export class MemoryStore {
    * }} input
    */
   listEvents({ scope, kind = null, sessionId = null, limit = DEFAULT_LIMIT }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
     const clauses = ["scope_id = ?"];
     const params = [scope];
@@ -477,7 +549,7 @@ export class MemoryStore {
     visibility = "private",
     supersedes = null,
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(subject, "subject");
     requireText(predicate, "predicate");
     requireJsonValue(value, "value");
@@ -594,7 +666,7 @@ export class MemoryStore {
     includeSuperseded = false,
     limit = DEFAULT_LIMIT,
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     if (typeof query !== "string") {
       throw new ValidationError("query must be a string");
     }
@@ -704,22 +776,26 @@ export class MemoryStore {
     for (const token of tokens) {
       const target = classifyReferenceToken(token);
       if (!target) continue;
+      const targetId =
+        target.type === "project" || target.type === "domain"
+          ? normalizeScopeId(target.id)
+          : target.id;
       if (target.type === "project" || target.type === "domain") {
-        if (target.id === scope) continue;
+        if (targetId === scope) continue;
         const exists = this.db
           .prepare("SELECT 1 FROM scopes WHERE id = ?")
-          .get(target.id);
+          .get(targetId);
         if (!exists) continue;
       }
       const row = this.link({
         fromType,
         fromId,
         toType: target.type,
-        toId: target.id,
+        toId: targetId,
         relation: "mentions",
       });
       if (row) {
-        linked.push({ type: target.type, id: target.id });
+        linked.push({ type: target.type, id: targetId });
       }
     }
     return { links: linked };
@@ -1027,7 +1103,7 @@ export class MemoryStore {
     sessionId = null,
     source = "manual",
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(title, "title");
     if (typeof summary !== "string") {
       throw new ValidationError("summary must be a string");
@@ -1135,7 +1211,7 @@ export class MemoryStore {
    * @param {{ scope: string, sessionId: string }} input
    */
   getEpisodeBySession({ scope, sessionId }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(sessionId, "sessionId");
     const row = this.db
       .prepare("SELECT id FROM episodes WHERE scope_id = ? AND session_id = ?")
@@ -1154,7 +1230,7 @@ export class MemoryStore {
    * }} input
    */
   listEpisodes({ scope, from = null, to = null, limit = DEFAULT_LIMIT }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const fromTime = optionalTimestamp(from, "from");
     const toTime = optionalTimestamp(to, "to");
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
@@ -1190,7 +1266,7 @@ export class MemoryStore {
    * @param {{ scope: string, from: string, to: string, limit?: number }} input
    */
   journalRange({ scope, from, to, limit = DEFAULT_LIMIT }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const fromTime = requireTimestamp(from, "from");
     const toTime = requireTimestamp(to, "to");
     if (Date.parse(toTime) <= Date.parse(fromTime)) {
@@ -1218,7 +1294,7 @@ export class MemoryStore {
    * }} input
    */
   journalToday({ scope, now = new Date(), timeZone, limit = DEFAULT_LIMIT }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const zone = requireTimeZone(timeZone);
     const instant =
       now instanceof Date ? now : new Date(requireTimestamp(now, "now"));
@@ -1249,7 +1325,7 @@ export class MemoryStore {
    * @returns {string | null}
    */
   getLatestUnconsolidatedSession({ scope }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const row = this.db
       .prepare(
         `SELECT session_id
@@ -1275,7 +1351,7 @@ export class MemoryStore {
    * @param {{ scope: string, sessionId: string }} input
    */
   buildSessionDraft({ scope, sessionId }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(sessionId, "sessionId");
 
     const events = this.listEvents({ scope, sessionId, limit: 1000 }).reverse();
@@ -1407,7 +1483,7 @@ export class MemoryStore {
     factLimit = 5,
     maxChars = 4000,
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const instant =
       now instanceof Date ? now : new Date(requireTimestamp(now, "now"));
     if (Number.isNaN(instant.getTime())) {
@@ -1513,7 +1589,7 @@ export class MemoryStore {
     omitIfEmpty = false,
     rollupDays = 0,
   }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     if (!Number.isInteger(rollupDays) || rollupDays < 0 || rollupDays > 3650) {
       throw new ValidationError(
         "rollupDays must be an integer between 0 and 3650",
@@ -1693,7 +1769,7 @@ export class MemoryStore {
    * }} input
    */
   searchMemory({ scope, query, allScopes = false, scopes = null, limit = 10 }) {
-    requireText(scope, "scope");
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(query, "query");
     const text = query.trim();
     if (text === "") {

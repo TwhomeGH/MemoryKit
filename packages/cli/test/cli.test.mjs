@@ -174,7 +174,7 @@ test("在子目錄啟動仍解析到 repo root 的 scope", () => {
     });
     assert.equal(result.status, 0, result.stderr);
     const status = JSON.parse(result.stdout);
-    assert.equal(status.projectScope, "project:MemoryKit");
+    assert.equal(status.projectScope, "project:memorykit");
     assert.equal(status.scopeExists, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -668,5 +668,57 @@ test("related 找出跨 scope 的 same-key 事實", () => {
     assert.ok(
       parsed.relatedScopes.some((entry) => entry.scope === "project:other"),
     );
+  });
+});
+
+test("scope-alias 新增、列出、移除並解析到 canonical scope", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    store.writeFact({
+      scope: "project:app",
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    store.close();
+
+    const added = run([
+      "scope-alias",
+      "--db",
+      path,
+      "--alias",
+      "Project:Legacy",
+      "--scope",
+      "project:app",
+    ]);
+    assert.equal(added.status, 0, added.stderr);
+    const alias = JSON.parse(added.stdout);
+    assert.equal(alias.alias, "project:legacy");
+    assert.equal(alias.scope, "project:app");
+
+    const resumed = run([
+      "resume",
+      "--db",
+      path,
+      "--scope",
+      "project:legacy",
+      "--time-zone",
+      "UTC",
+    ]);
+    assert.match(resumed.stdout, /sqlite/);
+    assert.match(resumed.stdout, /project:app/);
+
+    const listed = run(["scope-alias", "--db", path, "--list"]);
+    assert.equal(JSON.parse(listed.stdout).length, 1);
+
+    const removed = run([
+      "scope-alias",
+      "--db",
+      path,
+      "--alias",
+      "project:legacy",
+      "--remove",
+    ]);
+    assert.equal(JSON.parse(removed.stdout).removed, true);
   });
 });

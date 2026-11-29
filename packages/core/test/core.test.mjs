@@ -9,6 +9,7 @@ import {
   ConflictError,
   deriveProjectScope,
   ImportError,
+  MigrationError,
   MemoryStore,
   MIGRATIONS,
   NotFoundError,
@@ -368,7 +369,7 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     legacy.exec(SCHEMA);
     legacy
       .prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)")
-      .run(String(SCHEMA_VERSION - 2));
+      .run(String(SCHEMA_VERSION - 3));
     legacy.close();
 
     const store = new MemoryStore({ path });
@@ -403,7 +404,7 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     );
     assert.deepEqual(
       rows.map((row) => row.note),
-      ["baseline", "baseline", "", ""],
+      ["baseline", "baseline", "", "", ""],
     );
     check.close();
   } finally {
@@ -556,9 +557,9 @@ test("scope 由 repo root 推導，worktree 與 main checkout 共用", () => {
     mkdirSync(join(repo, "packages", "core"), { recursive: true });
     assert.equal(
       deriveProjectScope(join(repo, "packages", "core")),
-      "project:MemoryKit",
+      "project:memorykit",
     );
-    assert.equal(deriveProjectScope(repo), "project:MemoryKit");
+    assert.equal(deriveProjectScope(repo), "project:memorykit");
 
     const worktree = join(root, "MemoryKit-feature");
     mkdirSync(worktree, { recursive: true });
@@ -566,7 +567,7 @@ test("scope 由 repo root 推導，worktree 與 main checkout 共用", () => {
       join(worktree, ".git"),
       `gitdir: ${join(repo, ".git", "worktrees", "feature")}\n`,
     );
-    assert.equal(deriveProjectScope(worktree), "project:MemoryKit");
+    assert.equal(deriveProjectScope(worktree), "project:memorykit");
 
     const submodule = join(repo, "vendor", "lib");
     mkdirSync(submodule, { recursive: true });
@@ -589,7 +590,7 @@ test("scope 由 repo root 推導，worktree 與 main checkout 共用", () => {
     );
     assert.equal(
       resolveScope({ env: {}, directory: worktree }),
-      "project:MemoryKit",
+      "project:memorykit",
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -599,25 +600,71 @@ test("scope 由 repo root 推導，worktree 與 main checkout 共用", () => {
 test("相近 scope 只提示不自動採用", () => {
   const store = new MemoryStore();
   store.writeFact({
-    scope: "project:MemoryKit",
+    scope: "project:memorykit",
     subject: "storage",
     predicate: "engine",
     value: "sqlite",
   });
 
-  assert.deepEqual(store.recall({ scope: "project:memorykit" }), []);
+  assert.deepEqual(store.recall({ scope: "project:memory-kit" }), []);
   const resume = store.renderResume({
-    scope: "project:memorykit",
+    scope: "project:memory-kit",
     timeZone: "UTC",
   });
-  assert.match(resume, /scope project:memorykit 不存在於此 DB/);
-  assert.match(resume, /project:MemoryKit/);
+  assert.match(resume, /scope project:memory-kit 不存在於此 DB/);
+  assert.match(resume, /project:memorykit/);
   assert.match(resume, /僅提示，未自動採用/);
 
   assert.deepEqual(
     store.listScopes().map((entry) => [entry.id, entry.facts, entry.episodes]),
-    [["project:MemoryKit", 1, 0]],
+    [["project:memorykit", 1, 0]],
   );
+  store.close();
+});
+
+test("scope alias 解析到 canonical scope，且不可與現有 scope 衝突", () => {
+  const store = new MemoryStore();
+  store.writeFact({
+    scope: "project:app",
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite",
+  });
+
+  const alias = store.addScopeAlias({
+    alias: "Project:Legacy",
+    scope: "project:app",
+  });
+  assert.equal(alias.alias, "project:legacy");
+  assert.equal(alias.scope, "project:app");
+  assert.equal(store.recall({ scope: "project:legacy" }).length, 1);
+
+  store.writeFact({
+    scope: "project:legacy",
+    subject: "storage",
+    predicate: "mode",
+    value: "wal",
+  });
+  assert.equal(store.recall({ scope: "project:app" }).length, 2);
+  assert.deepEqual(store.listScopeAliases(), [
+    {
+      alias: "project:legacy",
+      scope: "project:app",
+      createdAt: alias.createdAt,
+    },
+  ]);
+
+  assert.throws(
+    () => store.addScopeAlias({ alias: "project:app", scope: "project:app" }),
+    ConflictError,
+  );
+  assert.throws(
+    () => store.addScopeAlias({ alias: "project:app", scope: "project:other" }),
+    ConflictError,
+  );
+
+  assert.equal(store.removeScopeAlias({ alias: "project:legacy" }).removed, true);
+  assert.equal(store.recall({ scope: "project:legacy" }).length, 0);
   store.close();
 });
 
@@ -1224,7 +1271,7 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
   );
   assert.ok(
     factLinks.some(
-      (link) => link.to_type === "project" && link.to_id === "project:Oryx",
+      (link) => link.to_type === "project" && link.to_id === "project:oryx",
     ),
   );
   assert.ok(
@@ -1237,7 +1284,7 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
     false,
   );
   assert.equal(
-    factLinks.some((link) => link.to_id === "project:MissingScope"),
+    factLinks.some((link) => link.to_id === "project:missingscope"),
     false,
   );
   assert.equal(
@@ -1282,7 +1329,7 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
     related.related.some(
       (item) =>
         item.type === "project" &&
-        item.id === "project:Oryx" &&
+        item.id === "project:oryx" &&
         item.relation === "explicit",
     ),
   );
@@ -1295,4 +1342,87 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
     ),
   );
   store.close();
+});
+
+/** 建立只到 schema v4 的資料庫，供 v5 migration 測試使用。 */
+function createV4Database(path) {
+  const db = new DatabaseSync(path);
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS schema_migrations (
+       version INTEGER PRIMARY KEY,
+       name TEXT NOT NULL,
+       applied_at TEXT NOT NULL,
+       note TEXT NOT NULL DEFAULT ''
+     )`,
+  );
+  for (const migration of MIGRATIONS.filter((entry) => entry.version <= 4)) {
+    migration.up(db);
+    db.prepare(
+      "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+    ).run(migration.version, migration.name, new Date().toISOString());
+  }
+  db.prepare(
+    "INSERT INTO meta(key, value) VALUES ('schema_version', '4')",
+  ).run();
+  return db;
+}
+
+test("v5 migration 把既有 scope 轉成 lowercase canonical", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-scope-canon-"));
+  const path = join(root, "memory.db");
+  try {
+    const legacy = createV4Database(path);
+    legacy
+      .prepare("INSERT INTO scopes(id, parent_id, created_at) VALUES (?, NULL, ?)")
+      .run("project:MemoryKit", new Date().toISOString());
+    legacy.close();
+
+    const store = new MemoryStore({ path });
+    assert.equal(store.schemaVersion, SCHEMA_VERSION);
+    assert.deepEqual(
+      store.listScopes().map((entry) => entry.id),
+      ["project:memorykit"],
+    );
+    store.writeFact({
+      scope: "project:MEMORYKIT",
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    assert.equal(store.recall({ scope: "project:memorykit" }).length, 1);
+    store.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("v5 migration 遇到大小寫碰撞時拒絕並回滾", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-scope-collision-"));
+  const path = join(root, "memory.db");
+  try {
+    const legacy = createV4Database(path);
+    const insert = legacy.prepare(
+      "INSERT INTO scopes(id, parent_id, created_at) VALUES (?, NULL, ?)",
+    );
+    insert.run("project:Foo", new Date().toISOString());
+    insert.run("project:foo", new Date().toISOString());
+    legacy.close();
+
+    assert.throws(
+      () => new MemoryStore({ path }),
+      (error) =>
+        error instanceof MigrationError &&
+        error.code === "MIGRATION_FAILED",
+    );
+
+    const check = new DatabaseSync(path);
+    const ids = check
+      .prepare("SELECT id FROM scopes ORDER BY id")
+      .all()
+      .map((row) => row.id);
+    assert.deepEqual(ids, ["project:Foo", "project:foo"]);
+    check.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

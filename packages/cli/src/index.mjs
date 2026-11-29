@@ -29,6 +29,7 @@ Commands:
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
+  scope-alias  Add, list or remove scope aliases
   prune    Offload old event payloads to a cold archive (dry-run by default)
   restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
@@ -44,6 +45,9 @@ Options:
   --limit <n>         Max episodes in rollup, or results in related (default: 20)
   --type <kind>       Object type for related: fact, episode or event
   --id <id>           Object id for related
+  --alias <id>        Alias ID for scope-alias
+  --list              List scope aliases
+  --remove            Remove the scope alias
   --rollup-days <n>   Append a recent-project section to resume (default: off)
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
@@ -91,6 +95,14 @@ function parseOptions(args) {
     }
     if (arg === "--json") {
       options.json = true;
+      continue;
+    }
+    if (arg === "--list") {
+      options.list = true;
+      continue;
+    }
+    if (arg === "--remove") {
+      options.remove = true;
       continue;
     }
     if (arg === "--write") {
@@ -221,7 +233,11 @@ if (command === "help" || options.help) {
 }
 
 const db = dbPath(options.db);
-const scope = options.scope || defaultScope();
+const scope = resolveScope({
+  scope: options.scope || null,
+  env: process.env,
+  directory: process.cwd(),
+});
 
 if (command !== "import" && options._?.length > 0) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
@@ -311,6 +327,32 @@ try {
         ? `${JSON.stringify(rollup, null, 2)}\n`
         : rollup.text,
     );
+  } else if (command === "scope-alias") {
+    if (options.list) {
+      process.stdout.write(
+        `${JSON.stringify(store.listScopeAliases({ scope: options.scope || null }), null, 2)}\n`,
+      );
+    } else if (options.remove) {
+      if (!options.alias) {
+        throw new Error("scope-alias --remove requires --alias <id>");
+      }
+      process.stdout.write(
+        `${JSON.stringify(store.removeScopeAlias({ alias: options.alias }), null, 2)}\n`,
+      );
+    } else {
+      if (!options.alias || !options.scope) {
+        throw new Error(
+          "scope-alias requires --alias <id> --scope <target>, or --list",
+        );
+      }
+      process.stdout.write(
+        `${JSON.stringify(
+          store.addScopeAlias({ alias: options.alias, scope: options.scope }),
+          null,
+          2,
+        )}\n`,
+      );
+    }
   } else if (command === "related") {
     if (!options.type || !options.id) {
       throw new Error("related requires --type <fact|episode|event> --id <id>");

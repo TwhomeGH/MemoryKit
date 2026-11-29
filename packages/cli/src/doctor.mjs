@@ -260,7 +260,10 @@ export function runDoctor({
   const derivedScope = resolveScope({ env: {}, directory: cwd });
   const effectiveScope = resolveScope({ scope, env, directory: cwd });
   const repoRoot = findProjectRoot(cwd);
-  const pinned = typeof env.MEMORYKIT_PROJECT === "string" ? env.MEMORYKIT_PROJECT.trim() : "";
+  const pinned =
+    typeof env.MEMORYKIT_PROJECT === "string"
+      ? resolveScope({ scope: env.MEMORYKIT_PROJECT, env: {}, directory: cwd })
+      : "";
 
   if (pinned) {
     check(

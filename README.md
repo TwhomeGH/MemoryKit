@@ -45,8 +45,9 @@ npm test
 
 - 優先序：`--scope` → `MEMORYKIT_PROJECT` → repo root 名稱（往上找 `.git`）。
 - worktree 會回推 main checkout，與主 repo 共用同一個 scope。
-- scope 是精確字串；大小寫或拼字不同就是不同 scope。
-- 空結果時 `resume` 會列出 DB 內現有 scopes 並提示相近名稱，但**不會自動採用**。
+- scope ID 一律 canonical 小寫（trim + NFC + lowercase）；大小寫不同會解析到同一個 scope。
+- 舊 ID／別名可用 `scope-alias` 指到 canonical scope；alias 也是精確字串，不做模糊比對。
+- 拼字不同仍是不同 scope；空結果時 `resume` 會列出既有 scopes 並提示相近名稱，但**不會自動採用**。
 
 ## 領域與專案記憶
 
@@ -139,7 +140,7 @@ plugin 的 scope 由 `ctx.location` 的 repo root 推導；DB 路徑可用 `dbPa
 ```powershell
 codex mcp add memorykit `
   --env MEMORYKIT_DB=H:\MemoryKit\data\memory.db `
-  --env MEMORYKIT_PROJECT=project:MemoryKit `
+  --env MEMORYKIT_PROJECT=project:memorykit `
   -- "C:\Program Files\nodejs\node.exe" "H:\MemoryKit\packages\mcp\src\index.mjs"
 ```
 
@@ -174,8 +175,10 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 ## CLI
 
 ```powershell
-node packages\cli\src\index.mjs resume --scope project:MemoryKit
+node packages\cli\src\index.mjs resume --scope project:memorykit
 node packages\cli\src\index.mjs status
+node packages\cli\src\index.mjs scope-alias --alias project:legacy --scope project:app
+node packages\cli\src\index.mjs scope-alias --list
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
 node packages\cli\src\index.mjs rollup --days 30
@@ -211,6 +214,9 @@ episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload �
 `doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；
 `--json` 可供腳本使用。
+
+`scope-alias` 管理別名：`--alias <id> --scope <target>` 新增或改指向；`--list` 列出；
+`--remove --alias <id>` 移除。alias 與 target 都會正規化為小寫；alias 不可與現有 scope 同名。
 
 `consolidate --session <id>` 讀取單一 session 的 events，產生 episode 草稿（turn 去重、
 截斷、列出來源 event 數）。預設只印草稿；加上 `--write` 才建立 episode，並以

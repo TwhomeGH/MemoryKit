@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 16:24 scope 小寫 canonical 與 alias
+
+**類型**: 行為變更 · **檔案**: `packages/core/src/scope.mjs`、`packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/index.mjs`
+
+### 問題 - 大小寫不同的 scope 會分裂成兩份記憶；舊名稱也沒有正式別名機制
+
+### 修改
+
+- `normalizeScopeId()`：trim + NFC + lowercase；`deriveProjectScope()`／`resolveScope()` 都回傳 canonical。
+- schema v5：`scope_aliases(alias, scope_id, created_at)`。
+- v5 migration 將既有 `scopes`、`events`、`facts`、`episodes` 的 scope ID 轉小寫；若正規化後碰撞則整批中止，不自動合併。
+- 所有 core scope 入口（write／recall／journal／search／related 等）都先解析 alias。
+- `scope-alias` CLI：新增／列出／移除；alias 與 target 都小寫，alias 不可與現有 scope 同名。
+- 自動 link 的 `project:`／`domain:` 目標也 canonical 小寫。
+
+### 驗證
+
+- 真實 DB 升至 schema 5：5 scopes 全部小寫，facts 7／episodes 1／events 18 不變；`--scope project:MemoryKit` 可解析到 `project:memorykit`。
+- 測試：core 27、cli 19、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 16:14 domain scope 支援與領域基礎事實
 
 **類型**: 功能 · **資料** · **檔案**: `packages/core/src/core.mjs`

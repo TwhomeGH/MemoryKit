@@ -12,8 +12,8 @@ codex mcp add memorykit `
 
 - 入口檔案是 `packages/mcp/src/index.mjs`，不是 `index.js`。
 - `MEMORYKIT_DB` 必須是所有 host 共用的同一個 SQLite 檔案。
-- scope 由 MCP server 的 cwd（session 的 repo root）自動推導；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時才設定。
-- 其他 repo 不需個別設定，會自動使用各自的 `project:<repo name>`。
+- scope 由 MCP server 的 cwd（session 的 repo root）自動推導並正規化為小寫；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時才設定。
+- 其他 repo 不需個別設定，會自動使用各自的 `project:<repo name>`（canonical 小寫）。
 - 用 `codex mcp get memorykit` 檢查設定；用 `codex mcp remove memorykit` 移除。
 
 ### 已驗證
@@ -137,7 +137,8 @@ H:\MemoryKit\data\memory.db
 
 - **不要**在 MCP env 固定 `MEMORYKIT_PROJECT`，否則所有專案會共用同一個 scope。
 - 只有需要讓多個 repo 共用同一段記憶時，才在單一 host 明確覆寫。
-- 已驗證 OpenCode 在獨立 repo 回報 `project:<repo>`；DB 中已出現 `project:OpenBuildNet`，顯示 Codex hook 也在其他專案運作。
+- 已驗證 OpenCode 在獨立 repo 回報 `project:<repo>`；DB 中已出現 `project:openbuildnet`，顯示 Codex
+hook 也在其他專案運作。
 
 ## 診斷
 

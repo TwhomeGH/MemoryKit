@@ -85,20 +85,32 @@ export function findProjectRoot(directory = process.cwd()) {
 }
 
 /**
+ * 把 scope ID 正規化為 canonical storage 形式。
+ *
+ * scope 是身分，不是顯示名稱；大小寫與 Unicode 組合不同都視為同一個 scope。
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function normalizeScopeId(value) {
+  return value.trim().normalize("NFC").toLowerCase();
+}
+
+/**
  * 由目錄推導專案 scope；同一個 repo 的 worktree 會得到相同結果。
  *
  * @param {string} [directory]
  * @returns {string}
  */
 export function deriveProjectScope(directory = process.cwd()) {
-  return `project:${basename(findProjectRoot(directory))}`;
+  return normalizeScopeId(`project:${basename(findProjectRoot(directory))}`);
 }
 
 /**
  * 決定本次 session 使用的 scope。
  *
- * 優先序：明確指定 → `MEMORYKIT_PROJECT` → 由目錄推導。明確指定只會去除前後
- * 空白，不改大小寫，避免破壞既有 scope。
+ * 優先序：明確指定 → `MEMORYKIT_PROJECT` → 由目錄推導。所有來源都會正規化
+ * 成小寫 canonical ID；alias 的解析由 store 依 DB 內容處理。
  *
  * @param {{
  *   scope?: string | null,
@@ -113,11 +125,11 @@ export function resolveScope({
   directory = process.cwd(),
 } = {}) {
   if (typeof scope === "string" && scope.trim() !== "") {
-    return scope.trim();
+    return normalizeScopeId(scope);
   }
   const configured = env?.MEMORYKIT_PROJECT;
   if (typeof configured === "string" && configured.trim() !== "") {
-    return configured.trim();
+    return normalizeScopeId(configured);
   }
   return deriveProjectScope(directory);
 }
