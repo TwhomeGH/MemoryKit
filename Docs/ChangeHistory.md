@@ -71,7 +71,9 @@
 
 - `opencode run` 新 session 成功呼叫 `memory_status`：
   `degraded: false`、daemon pid 48576、queue committed 3、failed 0。
-- 原 `opencode` provider 已重新登入，但回 `402 insufficient balance`；`opencode-go` 模型則回 `401 api_key_expired`；使用可用的 DeepSeek credential。
+- 原 `opencode` provider 重新登入後，付費模型回 `402 insufficient balance`。
+- `opencode-go` 是付費方案，不是 free；free model `opencode/big-pickle` 回 `429 free-limit`（約 5.36 小時後可重試）。
+- 目前使用可用的 DeepSeek credential（`deepseek/deepseek-flash`）。
 
 ---
 
