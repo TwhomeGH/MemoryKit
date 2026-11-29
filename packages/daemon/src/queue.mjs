@@ -1,0 +1,260 @@
+import { randomUUID } from "node:crypto";
+
+import { QueueFullError } from "./errors.mjs";
+
+const now = () => new Date().toISOString();
+
+const SECRET_PATTERNS = [
+  /\bsk-[A-Za-z0-9_-]{10,}\b/g,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bBearer\s+[A-Za-z0-9._~+/-]+=*\b/gi,
+  /\bpassword\s*=\s*[^,\s]+/gi,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+];
+
+/** @param {unknown} value */
+function previewValue(value, limit = 120) {
+  let text;
+  if (typeof value === "string") {
+    text = value;
+  } else {
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  for (const pattern of SECRET_PATTERNS) {
+    text = text.replace(pattern, "[REDACTED]");
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}
+
+/**
+ * @param {string} op
+ * @param {Record<string, unknown>} payload
+ */
+function previewFor(op, payload) {
+  if (op === "fact.write") {
+    return previewValue(
+      `${payload.scope ?? ""} ${payload.subject ?? ""}/${payload.predicate ?? ""} = ${JSON.stringify(payload.value)}`,
+    );
+  }
+  if (op === "event.append") {
+    return previewValue(`${payload.scope ?? ""} ${payload.kind ?? ""}`);
+  }
+  if (op === "episode.create") {
+    return previewValue(`${payload.scope ?? ""} ${payload.title ?? ""}`);
+  }
+  return previewValue(`${payload.scope ?? ""} ${op}`);
+}
+
+/**
+ * 單一 writer queue。一次只執行一個 dispatch，commit 後才 resolve。
+ */
+export class WriteQueue {
+  /**
+   * @param {{
+   *   limit?: number,
+   *   dispatch: (op: string, payload: Record<string, unknown>) => unknown,
+   * }} input
+   */
+  constructor({ limit = 1000, dispatch }) {
+    this.limit = limit;
+    this.dispatch = dispatch;
+    this.tasks = new Map();
+    this.queue = [];
+    this.submitted = 0;
+    this.committed = 0;
+    this.failed = 0;
+    this.rejected = 0;
+    this.commitSeq = 0;
+    this.lastCommitAt = null;
+    this.running = false;
+    this.paused = false;
+    this.idleResolvers = [];
+    this.listeners = new Set();
+  }
+
+  /** @param {(event: Record<string, unknown>) => void} listener */
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** @param {Record<string, unknown>} event */
+  emit(event) {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // 監聽器不可影響 writer。
+      }
+    }
+  }
+
+  /**
+   * @param {{
+   *   op: string,
+   *   payload: Record<string, unknown>,
+   *   client?: Record<string, unknown> | null,
+   * }} input
+   */
+  enqueue({ op, payload, client = null }) {
+    if (this.tasks.size >= this.limit) {
+      this.rejected += 1;
+      throw new QueueFullError(this.limit);
+    }
+
+    const task = {
+      opId: `op_${randomUUID()}`,
+      submitSeq: ++this.submitted,
+      state: "queued",
+      op,
+      payload,
+      client,
+      submittedAt: now(),
+      startedAt: null,
+      attempts: 0,
+      preview: previewFor(op, payload),
+      resolve: null,
+      reject: null,
+    };
+
+    const promise = new Promise((resolve, reject) => {
+      task.resolve = resolve;
+      task.reject = reject;
+    });
+    this.tasks.set(task.opId, task);
+    this.queue.push(task);
+    this.emit({ type: "task", task: this.publicTask(task) });
+    this.schedule();
+    return { task, promise };
+  }
+
+  /** @param {unknown} task */
+  publicTask(task) {
+    return {
+      opId: task.opId,
+      submitSeq: task.submitSeq,
+      state: task.state,
+      scope: task.payload?.scope ?? null,
+      operation: task.op,
+      submittedAt: task.submittedAt,
+      startedAt: task.startedAt,
+      attempts: task.attempts,
+      preview: task.preview,
+    };
+  }
+
+  /** @param {string | null} scope */
+  pending(scope = null) {
+    return [...this.tasks.values()]
+      .filter((task) => scope === null || task.payload?.scope === scope)
+      .map((task) => this.publicTask(task));
+  }
+
+  admission() {
+    const depth = this.tasks.size;
+    const ratio = this.limit > 0 ? depth / this.limit : 0;
+    const level =
+      ratio >= 1
+        ? "critical"
+        : ratio >= 0.9
+          ? "high"
+          : ratio >= 0.7
+            ? "elevated"
+            : "normal";
+    return {
+      level,
+      action:
+        level === "critical"
+          ? "stop_and_report"
+          : level === "high"
+            ? "pause_writes"
+            : "continue",
+      queueDepth: depth,
+      queueLimit: this.limit,
+      spoolBytes: 0,
+      spoolLimit: null,
+      retryAfterMs: level === "normal" ? 0 : 1000,
+    };
+  }
+
+  stats() {
+    const oldest = [...this.tasks.values()].sort((a, b) =>
+      a.submittedAt.localeCompare(b.submittedAt),
+    )[0];
+    return {
+      depth: this.tasks.size,
+      limit: this.limit,
+      submitted: this.submitted,
+      committed: this.committed,
+      failed: this.failed,
+      rejected: this.rejected,
+      oldestMs: oldest
+        ? Date.now() - Date.parse(oldest.submittedAt)
+        : null,
+    };
+  }
+
+  pause() {
+    this.paused = true;
+  }
+
+  resume() {
+    this.paused = false;
+    this.schedule();
+  }
+
+  /** @returns {Promise<void>} */
+  waitForIdle() {
+    if (!this.running && this.queue.length === 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => this.idleResolvers.push(resolve));
+  }
+
+  schedule() {
+    if (this.paused || this.running || this.queue.length === 0) return;
+    this.running = true;
+    setImmediate(() => this.drain());
+  }
+
+  async drain() {
+    while (!this.paused && this.queue.length > 0) {
+      const task = this.queue.shift();
+      task.state = "writing";
+      task.startedAt = now();
+      task.attempts += 1;
+      this.emit({ type: "task", task: this.publicTask(task) });
+
+      try {
+        const result = await this.dispatch(task.op, task.payload);
+        this.commitSeq += 1;
+        this.committed += 1;
+        this.lastCommitAt = now();
+        task.state = "committed";
+        task.resolve({ result, commitSeq: this.commitSeq });
+      } catch (error) {
+        this.failed += 1;
+        task.state = "failed";
+        task.reject(error);
+      } finally {
+        this.tasks.delete(task.opId);
+        this.emit({ type: "task", task: this.publicTask(task) });
+      }
+    }
+
+    this.running = false;
+    if (this.paused || this.queue.length > 0) {
+      if (!this.paused) this.schedule();
+      return;
+    }
+    const resolvers = this.idleResolvers;
+    this.idleResolvers = [];
+    for (const resolve of resolvers) resolve();
+  }
+}

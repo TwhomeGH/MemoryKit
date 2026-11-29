@@ -1,5 +1,29 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:50 Daemon core Phase 1a
+
+**類型**: 功能 · **檔案**: `packages/daemon/`
+
+### 問題 - 多個 host 直接寫 SQLite，沒有共享 queue 與 pending 可見性
+
+### 修改
+
+- 新增 `@memorykit/daemon`：Windows named pipe／Unix socket、JSON Lines。
+- singleton：每個 DB 一個 daemon，第二個啟動回 `DAEMON_ALREADY_RUNNING`。
+- 單一 writer queue：`submitSeq`／`commitSeq`、FIFO、`QUEUE_FULL`。
+- pending overlay：`pending` 可看 queued／writing；預覽套用 secret redaction。
+- 支援 `event.append`、`fact.write`、`fact.supersede`、`episode.create`、`link.create`。
+- `status`、`pending`、`recall`、`fact.get` read ops。
+- CLI：`memorykit-daemon start|stop|status|pending`。
+
+### 驗證
+
+- daemon 測試 5：queue 順序、pending、singleton、QUEUE_FULL、shutdown。
+- 真實 CLI：兩個 process 共用同一個 daemon，`status` 回 `degraded: false` 與 queue／commit 欄位。
+- `npm test`：core 30、cli 20、daemon 5、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.30 01:41 Daemon／IPC 契約
 
 **類型**: 文件 · **檔案**: `Docs/daemon.md`

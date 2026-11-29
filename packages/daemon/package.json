@@ -1,0 +1,22 @@
+{
+  "name": "@memorykit/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MemoryKit single-writer daemon：queue、pending overlay 與 local IPC。",
+  "bin": {
+    "memorykit-daemon": "src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/daemon.test.mjs"
+  },
+  "dependencies": {
+    "@memorykit/core": "0.1.0"
+  }
+}

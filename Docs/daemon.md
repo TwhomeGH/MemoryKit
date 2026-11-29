@@ -303,3 +303,25 @@ Minimal：
 5. HTTP／SSE status API
 6. CLI `status --watch`／`tail`
 7. Web dashboard
+
+## 目前實作（Phase 1a）
+
+已完成：
+
+- `packages/daemon`：`startDaemon()`／`connectDaemon()`
+- Windows named pipe／Unix socket，JSON Lines
+- singleton：第二個 daemon 會收到 `DAEMON_ALREADY_RUNNING`
+- queue：`submitSeq`／`commitSeq`、FIFO、`QUEUE_FULL`
+- pending overlay：`pending` 可見 queued／writing
+- write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`link.create`
+- read ops：`status`、`pending`、`recall`、`fact.get`
+- `StatusSnapshot` 的 queue／commit／writes 欄位
+- CLI：`memorykit-daemon start|stop|status|pending`
+
+尚未完成：
+
+- MCP proxy（Codex／OpenCode 仍 direct）
+- `minCommitSeq`／`includePending` read 模式
+- spool／dead-letter
+- HTTP／SSE
+- 自動啟動

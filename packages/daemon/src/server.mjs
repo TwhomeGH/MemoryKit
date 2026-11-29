@@ -1,0 +1,416 @@
+import { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import { randomUUID } from "node:crypto";
+
+import { MemoryStore } from "@memorykit/core";
+
+import {
+  daemonEndpoint,
+  daemonStatePath,
+  ensureEndpointDirectory,
+} from "./endpoint.mjs";
+import {
+  DaemonAlreadyRunningError,
+  UnknownOperationError,
+} from "./errors.mjs";
+import { WriteQueue } from "./queue.mjs";
+
+const SERVER_VERSION = "0.1.0";
+
+/** @param {net.Socket} socket @param {Record<string, unknown>} value */
+function writeLine(socket, value) {
+  if (!socket.destroyed) {
+    socket.write(`${JSON.stringify(value)}\n`);
+  }
+}
+
+/** @param {unknown} error */
+function errorPayload(error) {
+  return {
+    code: error?.code ?? "DAEMON_ERROR",
+    message: error instanceof Error ? error.message : String(error),
+    ...(error?.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
+  };
+}
+
+/**
+ * 探測既有 daemon。只建立連線就關閉，不送 request。
+ *
+ * @param {string} endpoint
+ * @param {number} [timeoutMs]
+ */
+export function probeDaemon(endpoint, timeoutMs = 250) {
+  return new Promise((resolve) => {
+    const socket = net.connect(endpoint);
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(value);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref?.();
+  });
+}
+
+/**
+ * @param {{
+ *   dbPath: string,
+ *   queueLimit?: number,
+ *   version?: string,
+ * }} input
+ */
+export async function startDaemon({
+  dbPath,
+  queueLimit = 1000,
+  version = SERVER_VERSION,
+}) {
+  if (!Number.isInteger(queueLimit) || queueLimit < 1 || queueLimit > 100_000) {
+    throw new Error("queueLimit must be an integer between 1 and 100000");
+  }
+  const endpoint = daemonEndpoint(dbPath);
+  ensureEndpointDirectory(dbPath);
+
+  if (await probeDaemon(endpoint)) {
+    throw new DaemonAlreadyRunningError(endpoint);
+  }
+  if (process.platform !== "win32" && existsSync(endpoint)) {
+    try {
+      unlinkSync(endpoint);
+    } catch {
+      // listen 會給出更明確的錯誤。
+    }
+  }
+
+  const store = new MemoryStore({ path: dbPath });
+  const startedAt = new Date().toISOString();
+  const instanceId = `daemon_${randomUUID()}`;
+
+  /** @param {string} op @param {Record<string, unknown>} payload */
+  const dispatchWrite = (op, payload) => {
+    switch (op) {
+      case "event.append":
+        return store.appendEvent(payload);
+      case "fact.write":
+        return store.writeFact(payload);
+      case "fact.supersede": {
+        const current = store.getFact(String(payload.id ?? ""));
+        if (!current) {
+          throw new Error(`fact not found: ${payload.id ?? ""}`);
+        }
+        return store.writeFact({
+          scope: current.scope,
+          subject: current.subject,
+          predicate: current.predicate,
+          value: payload.value,
+          sourceEventId: payload.sourceEventId ?? null,
+          confidence: payload.confidence,
+          validFrom: payload.validFrom,
+          visibility: payload.visibility,
+          supersedes: current.id,
+        });
+      }
+      case "episode.create":
+        return store.createEpisode(payload);
+      case "link.create":
+        return store.link(payload);
+      default:
+        throw new UnknownOperationError(op);
+    }
+  };
+
+  const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
+
+  const buildStatus = () => {
+    const snapshot = store.statusSnapshot();
+    return {
+      ...snapshot,
+      degraded: false,
+      daemon: {
+        version,
+        startedAt,
+        uptimeMs: Date.now() - Date.parse(startedAt),
+        pid: process.pid,
+        healthy: true,
+        instanceId,
+      },
+      queue: queue.stats(),
+      spool: {
+        bytes: 0,
+        limit: null,
+        files: 0,
+        deadLetters: 0,
+        oldestMs: null,
+      },
+      commit: {
+        seq: queue.commitSeq,
+        lastCommitAt: queue.lastCommitAt,
+      },
+      writes: {
+        total: queue.submitted,
+        committed: queue.committed,
+        failed: queue.failed,
+        busy: 0,
+        p50Ms: null,
+        p95Ms: null,
+        perMinute: null,
+      },
+    };
+  };
+
+  /** @param {string} op @param {Record<string, unknown>} payload */
+  const dispatchRead = (op, payload) => {
+    switch (op) {
+      case "status":
+        return buildStatus();
+      case "pending":
+        return queue.pending(
+          typeof payload.scope === "string" ? payload.scope : null,
+        );
+      case "recall":
+        return store.recall(payload);
+      case "fact.get":
+        return store.getFact(String(payload.id ?? ""));
+      default:
+        throw new UnknownOperationError(op);
+    }
+  };
+
+  const sockets = new Set();
+  let closing = false;
+
+  /** @param {net.Socket} socket */
+  const handleConnection = (socket) => {
+    sockets.add(socket);
+    socket.setEncoding("utf8");
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      let newline = buffer.indexOf("\n");
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (line !== "") {
+          handleLine(socket, line);
+        }
+        newline = buffer.indexOf("\n");
+      }
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => sockets.delete(socket));
+  };
+
+  /** @param {net.Socket} socket @param {string} line */
+  const handleLine = (socket, line) => {
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch (error) {
+      writeLine(socket, {
+        apiVersion: 1,
+        id: null,
+        ok: false,
+        error: { code: "INVALID_JSON", message: error.message },
+      });
+      return;
+    }
+    handleRequest(socket, request).catch((error) => {
+      writeLine(socket, {
+        apiVersion: 1,
+        id: request?.id ?? null,
+        ok: false,
+        error: errorPayload(error),
+      });
+    });
+  };
+
+  /** @param {net.Socket} socket @param {Record<string, unknown>} request */
+  const handleRequest = async (socket, request) => {
+    const id = request.id ?? null;
+    if (closing) {
+      writeLine(socket, {
+        apiVersion: 1,
+        id,
+        ok: false,
+        error: { code: "DAEMON_CLOSING", message: "daemon is closing" },
+      });
+      return;
+    }
+    if (request.apiVersion !== 1) {
+      writeLine(socket, {
+        apiVersion: 1,
+        id,
+        ok: false,
+        error: { code: "API_VERSION", message: "unsupported apiVersion" },
+      });
+      return;
+    }
+
+    if (request.type === "write") {
+      const op = String(request.op ?? "");
+      const payload =
+        request.payload &&
+        typeof request.payload === "object" &&
+        !Array.isArray(request.payload)
+          ? request.payload
+          : {};
+      const { task, promise } = queue.enqueue({
+        op,
+        payload,
+        client: request.client ?? null,
+      });
+      try {
+        const committed = await promise;
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: true,
+          status: "committed",
+          opId: task.opId,
+          commitSeq: committed.commitSeq,
+          result: committed.result,
+          admission: queue.admission(),
+        });
+      } catch (error) {
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: false,
+          opId: task.opId,
+          error: errorPayload(error),
+          admission: queue.admission(),
+        });
+      }
+      return;
+    }
+
+    if (request.type === "read" || request.type === "pending") {
+      const op = request.type === "pending" ? "pending" : String(request.op ?? "");
+      const payload =
+        request.payload &&
+        typeof request.payload === "object" &&
+        !Array.isArray(request.payload)
+          ? request.payload
+          : {};
+      try {
+        const result = await dispatchRead(op, payload);
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: true,
+          result,
+          admission: queue.admission(),
+        });
+      } catch (error) {
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: false,
+          error: errorPayload(error),
+          admission: queue.admission(),
+        });
+      }
+      return;
+    }
+
+    if (request.type === "shutdown") {
+      writeLine(socket, { apiVersion: 1, id, ok: true });
+      await close();
+      return;
+    }
+
+    writeLine(socket, {
+      apiVersion: 1,
+      id,
+      ok: false,
+      error: { code: "UNKNOWN_TYPE", message: "unknown request type" },
+    });
+  };
+
+  const server = net.createServer(handleConnection);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(endpoint, () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  }).catch((error) => {
+    store.close();
+    throw error;
+  });
+
+  if (process.platform !== "win32") {
+    try {
+      // Unix socket 只給目前使用者。
+      chmodSync(endpoint, 0o600);
+    } catch {
+      // 權限失敗不應阻止 daemon 啟動；必要時由上層回報。
+    }
+  }
+
+  const state = {
+    apiVersion: 1,
+    endpoint,
+    pid: process.pid,
+    instanceId,
+    startedAt,
+    db: dbPath,
+  };
+  writeFileSync(daemonStatePath(dbPath), `${JSON.stringify(state, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+
+  let closePromise = null;
+  const close = async () => {
+    if (closePromise) return closePromise;
+    closePromise = (async () => {
+      closing = true;
+      queue.resume();
+      await queue.waitForIdle().catch(() => {});
+      const closed = new Promise((resolve) => server.close(() => resolve()));
+      for (const socket of sockets) socket.destroy();
+      await closed;
+      sockets.clear();
+      if (process.platform !== "win32") {
+        try {
+          if (existsSync(endpoint)) unlinkSync(endpoint);
+        } catch {
+          // 已被移除不影響關閉。
+        }
+      }
+      try {
+        const current = JSON.parse(
+          readFileSync(daemonStatePath(dbPath), "utf8"),
+        );
+        if (current.instanceId === instanceId) {
+          unlinkSync(daemonStatePath(dbPath));
+        }
+      } catch {
+        // 狀態檔已不存在，或不是自己的狀態檔。
+      }
+      store.close();
+    })();
+    return closePromise;
+  };
+
+  return {
+    apiVersion: 1,
+    endpoint,
+    instanceId,
+    startedAt,
+    pid: process.pid,
+    server,
+    store,
+    queue,
+    pause: () => queue.pause(),
+    resume: () => queue.resume(),
+    waitForIdle: () => queue.waitForIdle(),
+    status: buildStatus,
+    close,
+    closing: () => closing,
+  };
+}

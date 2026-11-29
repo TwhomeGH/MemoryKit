@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  connectDaemon,
+  DaemonAlreadyRunningError,
+  daemonStatePath,
+  startDaemon,
+} from "../src/index.mjs";
+
+function tempDb() {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-daemon-"));
+  return { root, dbPath: join(root, "memory.db") };
+}
+
+test("daemon queue 依序 commit，pending 在 commit 前可見", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const a = await connectDaemon({ dbPath });
+    const b = await connectDaemon({ dbPath });
+    clients.push(a, b);
+
+    daemon.pause();
+    const first = a.write("fact.write", {
+      scope: "project:a",
+      subject: "queue",
+      predicate: "order",
+      value: 1,
+    });
+    const second = b.write("fact.write", {
+      scope: "project:b",
+      subject: "queue",
+      predicate: "order",
+      value: 2,
+    });
+
+    const pending = await b.pending();
+    assert.equal(pending.result.length, 2);
+    assert.deepEqual(
+      pending.result.map((task) => task.state),
+      ["queued", "queued"],
+    );
+    assert.equal(pending.result[0].submitSeq < pending.result[1].submitSeq, true);
+
+    daemon.resume();
+    const [firstResponse, secondResponse] = await Promise.all([first, second]);
+    assert.equal(firstResponse.status, "committed");
+    assert.equal(secondResponse.status, "committed");
+    assert.equal(firstResponse.commitSeq < secondResponse.commitSeq, true);
+    assert.equal(firstResponse.result.value, 1);
+    assert.equal(secondResponse.result.value, 2);
+
+    const status = await a.status();
+    assert.equal(status.result.degraded, false);
+    assert.equal(status.result.queue.committed, 2);
+    assert.equal(status.result.commit.seq, 2);
+    assert.equal(status.result.daemon.instanceId, daemon.instanceId);
+
+    assert.equal((await a.pending()).result.length, 0);
+    assert.equal(existsSync(daemonStatePath(dbPath)), true);
+    const state = JSON.parse(readFileSync(daemonStatePath(dbPath), "utf8"));
+    assert.equal(state.instanceId, daemon.instanceId);
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("第二個 daemon 啟動會被 singleton 拒絕", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    await assert.rejects(
+      () => startDaemon({ dbPath }),
+      DaemonAlreadyRunningError,
+    );
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("queue 滿時回 QUEUE_FULL，不丟棄第一個寫入", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath, queueLimit: 1 });
+    const client = await connectDaemon({ dbPath });
+    clients.push(client);
+
+    daemon.pause();
+    const first = client.write("fact.write", {
+      scope: "project:a",
+      subject: "queue",
+      predicate: "full",
+      value: 1,
+    });
+    await assert.rejects(
+      () =>
+        client.write("fact.write", {
+          scope: "project:a",
+          subject: "queue",
+          predicate: "full",
+          value: 2,
+        }),
+      (error) => error.code === "QUEUE_FULL",
+    );
+
+    daemon.resume();
+    const response = await first;
+    assert.equal(response.status, "committed");
+    assert.equal(response.result.value, 1);
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("未知 op 會失敗並從 pending 移除", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const client = await connectDaemon({ dbPath });
+    clients.push(client);
+
+    await assert.rejects(
+      () => client.write("unknown.operation", { scope: "project:a" }),
+      (error) => error.code === "UNKNOWN_OPERATION",
+    );
+    assert.equal((await client.pending()).result.length, 0);
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("shutdown 後狀態檔移除，client 無法再連線", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const client = await connectDaemon({ dbPath });
+    await client.shutdown();
+    client.close();
+    await daemon.close();
+    assert.equal(existsSync(daemonStatePath(dbPath)), false);
+    await assert.rejects(() => connectDaemon({ dbPath, timeoutMs: 200 }));
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
