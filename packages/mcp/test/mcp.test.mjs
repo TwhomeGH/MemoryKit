@@ -517,3 +517,43 @@ test("兩個 MCP server 同時 auto-start 共用同一個 daemon", async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("daemon 重啟後 MCP 自動重連，不需重啟 host", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-reconnect-"));
+  const db = join(root, "memory.db");
+  let client;
+  let control;
+
+  try {
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    const before = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.ok(before.daemon?.instanceId);
+
+    control = await connectDaemon({ dbPath: db });
+    await control.shutdown();
+    control.close();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const written = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: { subject: "daemon", predicate: "reconnect", value: "ok" },
+      }),
+    );
+    assert.equal(written.value, "ok");
+
+    const after = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.notEqual(after.daemon.instanceId, before.daemon.instanceId);
+
+    control = await connectDaemon({ dbPath: db });
+    await control.shutdown();
+  } finally {
+    control?.close();
+    if (client) await client.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

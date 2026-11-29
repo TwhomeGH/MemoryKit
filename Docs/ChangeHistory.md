@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:15 Daemon client 自動重連
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/client.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - daemon 重啟後 MCP 持有已斷線 socket，必須重啟 host 才能恢復
+
+### 修改
+
+- `connectDaemon()` 新增 `isConnected()`，並在 request 記錄 `sent` 狀態。
+- MCP 每次 request 前檢查 socket；斷線時丟棄舊 client 並重新 `ensureDaemon()`。
+- `DAEMON_UNAVAILABLE` 且 `sent: false` 才自動重試一次；`sent: true` 不重試，避免重複寫入。
+- `SERVICE_PAUSED` 仍 fail closed。
+
+### 驗證
+
+- 新測試：daemon shutdown 後，同一個 MCP client 重新寫入成功，daemon instanceId 改變。
+- `npm test`：core 31、cli 23、daemon 5、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:10 Phase 1c 實機驗證（Codex／OpenCode）
 
 **類型**: 驗證 · **檔案**: host 設定（repo 外）、`scripts/codex-*.cmd`

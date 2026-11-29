@@ -16,9 +16,10 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
     let buffer = "";
     let closed = false;
 
-    const failAll = (error) => {
+    const failAll = (error, sent = true) => {
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
+        error.sent = sent;
         entry.reject(error);
       }
       pending.clear();
@@ -29,21 +30,24 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
       socket,
       request(type, op, payload = {}, options = {}) {
         if (closed) {
-          return Promise.reject(
-            new DaemonUnavailableError(endpoint, new Error("socket closed")),
+          const error = new DaemonUnavailableError(
+            endpoint,
+            new Error("socket closed"),
           );
+          error.sent = false;
+          return Promise.reject(error);
         }
         const id = `req_${randomUUID()}`;
         const timeout = options.timeoutMs ?? timeoutMs;
         return new Promise((resolveRequest, rejectRequest) => {
           const timer = setTimeout(() => {
             pending.delete(id);
-            rejectRequest(
-              new DaemonUnavailableError(
-                endpoint,
-                new Error(`request timed out: ${id}`),
-              ),
+            const error = new DaemonUnavailableError(
+              endpoint,
+              new Error(`request timed out: ${id}`),
             );
+            error.sent = true;
+            rejectRequest(error);
           }, timeout);
           pending.set(id, {
             resolve: resolveRequest,
@@ -64,7 +68,9 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
           } catch (error) {
             pending.delete(id);
             clearTimeout(timer);
-            rejectRequest(new DaemonUnavailableError(endpoint, error));
+            const unavailable = new DaemonUnavailableError(endpoint, error);
+            unavailable.sent = false;
+            rejectRequest(unavailable);
           }
         });
       },
@@ -90,8 +96,14 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
         if (!closed) {
           closed = true;
           socket.destroy();
-          failAll(new DaemonUnavailableError(endpoint, new Error("client closed")));
+          failAll(
+            new DaemonUnavailableError(endpoint, new Error("client closed")),
+            true,
+          );
         }
+      },
+      isConnected() {
+        return !closed && !socket.destroyed;
       },
     };
 
@@ -105,7 +117,10 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
     });
     socket.on("close", () => {
       closed = true;
-      failAll(new DaemonUnavailableError(endpoint, new Error("daemon disconnected")));
+      failAll(
+        new DaemonUnavailableError(endpoint, new Error("daemon disconnected")),
+        true,
+      );
     });
     socket.on("data", (chunk) => {
       buffer += chunk;

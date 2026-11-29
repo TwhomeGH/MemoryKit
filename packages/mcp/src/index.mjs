@@ -97,7 +97,13 @@ const store = new Proxy(
 let daemonClient = null;
 async function ensureDaemonClient() {
   if (!daemonEnabled) return null;
-  if (daemonClient !== null) return daemonClient;
+  if (daemonClient !== null && daemonClient.isConnected()) {
+    return daemonClient;
+  }
+  if (daemonClient !== null) {
+    daemonClient.close();
+    daemonClient = null;
+  }
   if (isServicePaused(dbPath())) {
     const error = new Error("MemoryKit service is paused");
     error.code = "SERVICE_PAUSED";
@@ -114,8 +120,24 @@ async function ensureDaemonClient() {
 async function writeThrough(op, payload, direct) {
   if (!daemonEnabled) return direct();
   const client = await ensureDaemonClient();
-  const response = await client.write(op, payload);
-  return response.result;
+  try {
+    const response = await client.write(op, payload);
+    return response.result;
+  } catch (error) {
+    // 只有「尚未送出」的請求可以安全重試；已送出但斷線的寫入狀態未知。
+    if (error.code === "DAEMON_UNAVAILABLE" && error.sent === false) {
+      daemonClient?.close();
+      daemonClient = null;
+      const retry = await ensureDaemonClient();
+      const response = await retry.write(op, payload);
+      return response.result;
+    }
+    if (error.code === "DAEMON_UNAVAILABLE") {
+      daemonClient?.close();
+      daemonClient = null;
+    }
+    throw error;
+  }
 }
 
 if (daemonEnabled) {

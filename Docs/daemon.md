@@ -298,6 +298,18 @@ daemon 啟動失敗時不清除暫停，避免留下「看似啟動、實際不�
 - 要完全停止 MCP，需停掉 host session，或從 host 設定移除 MCP entry
 - 中央 supervisor 不可行，因為 host 必須自己 spawn stdio server
 
+## 重連與重試
+
+MCP client 在每次 request 前檢查 socket：
+
+- 已斷線 → 丟棄舊 client，重新 `ensureDaemon()`（必要時 auto-start）
+- `DAEMON_UNAVAILABLE` 且 `sent: false` → 安全重試一次
+- `DAEMON_UNAVAILABLE` 且 `sent: true` → 不重試；該次結果未知，下一次 request 會重連
+- `SERVICE_PAUSED` → 不重連、不重試，直接回錯
+
+不重試已送出的寫入是刻意設計：daemon 可能已經 commit，只是 response 遺失。
+要完全消除這個歧義需要 `opId` 冪等表，屬於後續階段。
+
 ## Backpressure
 
 Minimal：
@@ -362,6 +374,8 @@ Minimal：
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`
 - `ensureDaemon()`：daemon 不在時可自動啟動
+- daemon client 斷線後自動重連（下一次 request）
+- 只有 `sent: false` 的寫入會自動重試；已送出但斷線的寫入不重試，避免重複寫入
 - `memorykit service start|stop|status|restart`
 - `service.json` 暫停旗標；MCP write fail closed、hooks／plugin 跳過
 - MCP `MEMORYKIT_DAEMON=auto`：write 走 daemon；daemon 不在時自動啟動或失敗
@@ -370,6 +384,5 @@ Minimal：
 尚未完成：
 
 - MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
-- daemon client 尚未自動重連
 - spool／dead-letter
 - HTTP／SSE
