@@ -355,6 +355,30 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_rollup",
+  {
+    description:
+      "Build a read-only project digest from recent episodes and current facts. Use when asked what this project has been doing.",
+    inputSchema: {
+      scope: z.string().optional(),
+      days: z.number().int().min(1).max(3650).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+      timeZone: z.string().optional(),
+      includeFacts: z.boolean().optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.buildProjectRollup({
+      scope: scopeFrom(args),
+      days: args.days || 30,
+      limit: args.limit || 20,
+      timeZone: args.timeZone ?? null,
+      includeFacts: args.includeFacts !== false,
+    });
+  }),
+);
+
+server.registerTool(
   "memory_status",
   {
     description: "Show MemoryKit database path, default scope and table counts.",

@@ -913,3 +913,98 @@ test("recordArchive 記錄最近一次備份，缺少 hash 時不沿用舊值", 
   });
   store.close();
 });
+
+test("buildProjectRollup 只納入期間內 episode，並可限制長度", () => {
+  const store = new MemoryStore();
+  const scope = "project:rollup";
+  const make = (title, startedAt) =>
+    store.createEpisode({
+      scope,
+      title,
+      summary: `${title} summary`,
+      startedAt,
+      endedAt: startedAt,
+    });
+  make("Old", "2026-01-01T00:00:00.000Z");
+  make("A", "2026-11-20T00:00:00.000Z");
+  make("B", "2026-11-28T00:00:00.000Z");
+  store.writeFact({
+    scope,
+    subject: "storage",
+    predicate: "engine",
+    value: "x".repeat(300),
+  });
+
+  const rollup = store.buildProjectRollup({
+    scope,
+    now: "2026-11-29T12:00:00.000Z",
+    days: 30,
+    timeZone: "UTC",
+  });
+  assert.equal(rollup.episodeCount, 2);
+  assert.deepEqual(
+    rollup.episodes.map((episode) => episode.title),
+    ["B", "A"],
+  );
+  assert.equal(rollup.facts.length, 1);
+  assert.match(rollup.text, /B summary/);
+  assert.doesNotMatch(rollup.text, /Old summary/);
+  assert.match(rollup.text, /2026-10-30 → 2026-11-29/);
+  assert.equal(rollup.truncated, false);
+
+  const limited = store.buildProjectRollup({
+    scope,
+    now: "2026-11-29T12:00:00.000Z",
+    days: 30,
+    limit: 1,
+    includeFacts: false,
+  });
+  assert.equal(limited.episodeCount, 1);
+  assert.equal(limited.facts.length, 0);
+
+  const truncated = store.buildProjectRollup({
+    scope,
+    now: "2026-11-29T12:00:00.000Z",
+    days: 30,
+    maxChars: 200,
+  });
+  assert.equal(truncated.truncated, true);
+  assert.ok(truncated.text.length <= 200);
+  store.close();
+});
+
+test("renderResume 可用 rollupDays 補上近期專案摘要", () => {
+  const store = new MemoryStore();
+  const scope = "project:resume-rollup";
+  for (const [title, day] of [
+    ["E20", "20"],
+    ["E21", "21"],
+    ["E22", "22"],
+    ["E23", "23"],
+  ]) {
+    store.createEpisode({
+      scope,
+      title,
+      summary: `${title} summary`,
+      startedAt: `2026-11-${day}T00:00:00.000Z`,
+      endedAt: `2026-11-${day}T00:00:00.000Z`,
+    });
+  }
+
+  const plain = store.renderResume({
+    scope,
+    now: "2026-11-29T12:00:00.000Z",
+    timeZone: "UTC",
+  });
+  assert.doesNotMatch(plain, /專案摘要/);
+
+  const withRollup = store.renderResume({
+    scope,
+    now: "2026-11-29T12:00:00.000Z",
+    timeZone: "UTC",
+    rollupDays: 30,
+  });
+  assert.match(withRollup, /## 專案摘要（近 30 天）/);
+  assert.match(withRollup, /E20 summary/);
+  store.close();
+});

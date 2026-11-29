@@ -472,3 +472,63 @@ test("consolidate 遇到重疊 episode 預設不寫，--force 才寫", () => {
     assert.equal(JSON.parse(forced.stdout).sessionId, "ses_overlap");
   });
 });
+
+test("rollup 印出期間摘要，--json 可供腳本使用", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const scope = "project:test";
+    const at = new Date().toISOString();
+    store.writeFact({
+      scope,
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    store.createEpisode({
+      scope,
+      title: "Rollup A",
+      summary: "first",
+      startedAt: at,
+      endedAt: at,
+    });
+    store.createEpisode({
+      scope,
+      title: "Rollup B",
+      summary: "second",
+      startedAt: at,
+      endedAt: at,
+    });
+    store.close();
+
+    const text = run([
+      "rollup",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--days",
+      "30",
+      "--time-zone",
+      "UTC",
+    ]);
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /# 專案摘要/);
+    assert.match(text.stdout, /Rollup A/);
+    assert.match(text.stdout, /Rollup B/);
+
+    const json = run([
+      "rollup",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--days",
+      "30",
+      "--json",
+    ]);
+    const parsed = JSON.parse(json.stdout);
+    assert.equal(parsed.episodeCount, 2);
+    assert.equal(parsed.facts.length, 1);
+    assert.match(parsed.text, /Rollup A/);
+  });
+});

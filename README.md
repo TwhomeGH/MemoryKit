@@ -77,7 +77,7 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
 `memory_consolidate`、`memory_session_end`、`memory_search`、`memory_projects`、
-`memory_link`、`memory_status`。
+`memory_rollup`、`memory_link`、`memory_status`。
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
@@ -160,6 +160,7 @@ node packages\cli\src\index.mjs resume --scope project:MemoryKit
 node packages\cli\src\index.mjs status
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
+node packages\cli\src\index.mjs rollup --days 30
 node packages\cli\src\index.mjs archive --output data\archives
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
@@ -185,6 +186,10 @@ Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` �
 截斷、列出來源 event 數）。預設只印草稿；加上 `--write` 才建立 episode，並以
 `sessionId` 去重，重跑會回 `alreadyConsolidated`。若同 scope 已有時間重疊的 episode，
 `--write` 會拒絕；`--force` 才寫入。
+
+`rollup` 產生專案層級的近期摘要（預設 30 天）：目前事實＋期間內 episodes，輸出長度
+有上限。`--json` 給腳本用，`--no-facts` 只列工作。`resume --rollup-days <n>` 可選擇
+把近期專案摘要補進 resume，預設關閉。
 
 host hook 建議加上 `--omit-if-empty --best-effort`：前者避免空 scope 注入噪音，後者讓
 DB 損壞時仍以 0 結束。

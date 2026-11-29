@@ -26,6 +26,7 @@ Commands:
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
+  rollup   Print a project digest from recent episodes (read-only)
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
@@ -35,6 +36,10 @@ Options:
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
+  --days <n>          Lookback window for rollup (default: 30)
+  --limit <n>         Max episodes in rollup (default: 20)
+  --rollup-days <n>   Append a recent-project section to resume (default: off)
+  --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
   --json              Machine-readable output for doctor
   --session <id>      Session id for consolidate
@@ -86,6 +91,10 @@ function parseOptions(args) {
       options.force = true;
       continue;
     }
+    if (arg === "--no-facts") {
+      options["no-facts"] = true;
+      continue;
+    }
     if (!arg.startsWith("--")) {
       options._ ??= [];
       options._.push(arg);
@@ -113,15 +122,16 @@ function parseOptions(args) {
  * @param {unknown} value
  * @param {string} flag
  * @param {number} fallback
+ * @param {number} [max]
  * @returns {number}
  */
-function integerOption(value, flag, fallback) {
+function integerOption(value, flag, fallback, max = 100) {
   if (value === undefined) {
     return fallback;
   }
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
-    throw new Error(`--${flag} must be an integer between 1 and 100`);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
+    throw new Error(`--${flag} must be an integer between 1 and ${max}`);
   }
   return parsed;
 }
@@ -218,6 +228,12 @@ try {
         factLimit: integerOption(options.facts, "facts", 10),
         episodeLimit: integerOption(options.episodes, "episodes", 3),
         omitIfEmpty: options["omit-if-empty"] === true,
+        rollupDays: integerOption(
+          options["rollup-days"],
+          "rollup-days",
+          0,
+          3650,
+        ),
       }),
     );
   } else if (command === "status") {
@@ -235,6 +251,19 @@ try {
         null,
         2,
       )}\n`,
+    );
+  } else if (command === "rollup") {
+    const rollup = store.buildProjectRollup({
+      scope,
+      days: integerOption(options.days, "days", 30, 3650),
+      limit: integerOption(options.limit, "limit", 20),
+      timeZone: options["time-zone"],
+      includeFacts: options["no-facts"] !== true,
+    });
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(rollup, null, 2)}\n`
+        : rollup.text,
     );
   } else if (command === "export") {
     const json = `${JSON.stringify(store.exportJson(), null, 2)}\n`;

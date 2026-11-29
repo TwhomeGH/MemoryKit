@@ -83,6 +83,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_consolidate"));
     assert.ok(names.includes("memory_search"));
     assert.ok(names.includes("memory_projects"));
+    assert.ok(names.includes("memory_rollup"));
 
     const event = parse(
       await client.callTool({
@@ -227,6 +228,16 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     );
     assert.equal(projects.currentScope, "project:test");
     assert.ok(projects.projects.some((entry) => entry.id === "project:other"));
+
+    const rollup = parse(
+      await client.callTool({
+        name: "memory_rollup",
+        arguments: { days: 30, timeZone: "UTC" },
+      }),
+    );
+    assert.equal(rollup.scope, "project:test");
+    assert.ok(rollup.episodeCount >= 1);
+    assert.match(rollup.text, /MCP consolidation/);
   } finally {
     if (client) {
       await client.close();

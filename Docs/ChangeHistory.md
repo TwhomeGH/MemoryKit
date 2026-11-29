@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 11:47 跨 session rollup
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - resume 只帶 3 個近期 episode，沒有「這個專案最近在做什麼」的專案層級視圖
+
+### 修改
+
+- `buildProjectRollup()`：唯讀，回顧 N 天（預設 30），輸出目前事實＋期間內 episodes，有 `maxChars` 上限。
+- CLI `rollup --days --limit --no-facts --json`。
+- MCP `memory_rollup`。
+- `resume --rollup-days <n>` 可選擇補上近期專案摘要；預設關閉，且不重複已顯示的 episodes。
+- 全域 instruction 補「問專案近況用 memory_rollup」。
+
+### 驗證
+
+- 真實 DB 執行 `rollup --days 30 --time-zone Asia/Taipei`：1 個 episode、1 筆事實。
+- `npm test`：core 21、cli 16、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 11:35 memorykit archive：可驗證快照與備份新鮮度
 
 **類型**: 功能 · **檔案**: `packages/cli/src/archive.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/doctor.mjs`

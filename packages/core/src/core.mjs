@@ -826,6 +826,112 @@ export class MemoryStore {
   }
 
   /**
+   * 產生專案層級的近期摘要（derived view，不寫 DB）。
+   *
+   * 以 episode 為單位，預設回顧 30 天；可用 `maxChars` 限制輸出長度。
+   *
+   * @param {{
+   *   scope: string,
+   *   now?: Date | string,
+   *   days?: number,
+   *   limit?: number,
+   *   timeZone?: string | null,
+   *   includeFacts?: boolean,
+   *   factLimit?: number,
+   *   maxChars?: number,
+   * }} input
+   */
+  buildProjectRollup({
+    scope,
+    now = new Date(),
+    days = 30,
+    limit = 20,
+    timeZone = null,
+    includeFacts = true,
+    factLimit = 5,
+    maxChars = 4000,
+  }) {
+    requireText(scope, "scope");
+    const instant =
+      now instanceof Date ? now : new Date(requireTimestamp(now, "now"));
+    if (Number.isNaN(instant.getTime())) {
+      throw new ValidationError("now must be a valid date");
+    }
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      throw new ValidationError("days must be an integer between 1 and 3650");
+    }
+    if (!Number.isInteger(maxChars) || maxChars < 200 || maxChars > 20_000) {
+      throw new ValidationError(
+        "maxChars must be an integer between 200 and 20000",
+      );
+    }
+
+    const zone = timeZone === null ? null : requireTimeZone(timeZone);
+    const to = instant.toISOString();
+    const from = new Date(instant.getTime() - days * 86_400_000).toISOString();
+    const episodes = this.listEpisodes({ scope, from, to, limit });
+    const facts = includeFacts
+      ? this.recall({ scope, limit: normalizeLimit(factLimit, 5) })
+      : [];
+    const dateOf = (iso) =>
+      zone ? dateInTimeZone(new Date(iso), zone) : iso.slice(0, 10);
+
+    const lines = [
+      "# 專案摘要",
+      "",
+      `scope: ${scope}`,
+      `期間: ${dateOf(from)} → ${dateOf(to)}（${days} 天）`,
+      `Episode: ${episodes.length}`,
+      "",
+    ];
+
+    if (facts.length > 0) {
+      lines.push("## 目前事實", "");
+      for (const fact of facts) {
+        lines.push(
+          `- ${fact.subject}/${fact.predicate}: ${summarizeValue(fact.value)}`,
+        );
+      }
+      lines.push("");
+    }
+
+    lines.push("## 近期工作", "");
+    if (episodes.length === 0) {
+      lines.push("（期間內沒有 episode）", "");
+    } else {
+      for (const episode of episodes) {
+        const summary = summarizeValue(episode.summary, 200);
+        lines.push(
+          `- ${dateOf(episode.startedAt)} · ${episode.title}` +
+            (summary ? `：${summary}` : ""),
+        );
+      }
+      lines.push("");
+    }
+
+    let text = lines.join("\n");
+    let truncated = false;
+    if (text.length > maxChars) {
+      text = `${text.slice(0, maxChars - 1)}…`;
+      truncated = true;
+    }
+
+    return {
+      scope,
+      from,
+      to,
+      days,
+      timeZone: zone,
+      generatedAt: to,
+      episodeCount: episodes.length,
+      episodes,
+      facts,
+      text,
+      truncated,
+    };
+  }
+
+  /**
    * 產生 session 開始時可注入的精簡 context：目前事實與當日／最近工作。
    *
    * 這是 derived view，不寫入任何資料；host 可把它當成 `additionalContext`
@@ -838,6 +944,7 @@ export class MemoryStore {
    *   factLimit?: number,
    *   episodeLimit?: number,
    *   omitIfEmpty?: boolean,
+   *   rollupDays?: number,
    * }} input
    * @returns {string}
    */
@@ -848,8 +955,14 @@ export class MemoryStore {
     factLimit = 10,
     episodeLimit = 3,
     omitIfEmpty = false,
+    rollupDays = 0,
   }) {
     requireText(scope, "scope");
+    if (!Number.isInteger(rollupDays) || rollupDays < 0 || rollupDays > 3650) {
+      throw new ValidationError(
+        "rollupDays must be an integer between 0 and 3650",
+      );
+    }
     const zone = requireTimeZone(timeZone);
     const facts = this.recall({ scope, limit: factLimit });
     const today = this.journalToday({
@@ -908,9 +1021,37 @@ export class MemoryStore {
       }
     }
 
+    if (rollupDays > 0) {
+      const rollup = this.buildProjectRollup({
+        scope,
+        now,
+        days: rollupDays,
+        limit: Math.min(episodeLimit + 3, 100),
+        timeZone: zone,
+        includeFacts: false,
+        maxChars: 1200,
+      });
+      const shown = new Set(
+        [...today.episodes, ...recent].map((episode) => episode.id),
+      );
+      const extra = rollup.episodes
+        .filter((episode) => !shown.has(episode.id))
+        .slice(0, 3);
+      if (extra.length > 0) {
+        lines.push(`## 專案摘要（近 ${rollupDays} 天）`, "");
+        for (const episode of extra) {
+          const summary = summarizeValue(episode.summary, 120);
+          lines.push(
+            `- ${episode.startedAt.slice(0, 10)} · ${episode.title}` +
+              (summary ? `：${summary}` : ""),
+          );
+        }
+        lines.push("");
+      }
+    }
+
     if (facts.length === 0 && today.episodes.length === 0 && recent.length === 0) {
-      const scopes = this.listScopes();
-      const known = scopes.some((entry) => entry.id === scope);
+      const scopes = this.listScopes();      const known = scopes.some((entry) => entry.id === scope);
       lines.push("## 診斷", "");
       lines.push(
         known
