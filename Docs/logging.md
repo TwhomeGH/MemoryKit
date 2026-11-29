@@ -93,23 +93,29 @@ node packages\cli\src\index.mjs logs --json
 
 若未來要主動告警，應以 log level 與 code 為觸發條件，而不是掃描 DB 內容。
 
-## 錯誤回報包（規劃）
+## 錯誤回報包
 
-目標是產生一個可附在 bug report 的目錄：
+```powershell
+node packages\cli\src\index.mjs report --db H:\MemoryKit\data\memory.db --output reports\case-1
+node packages\cli\src\index.mjs report --json
+```
+
+輸出：
 
 ```text
 memorykit-report-<UTC>/
-  manifest.json      # 版本、時間、DB path、schema
+  manifest.json      # 版本、時間、DB path、scope、每個檔案的 SHA-256
   status.json        # StatusSnapshot（不含 payload）
   doctor.json        # memorykit doctor --json
-  logs.jsonl         # 最近 N 筆 error／warn
-  spool.json         # spool 統計與 dead-letter 計數
+  logs.jsonl         # 最近 warn／error／fatal
+  spool.json         # spool 統計與不含 payload 的 entry 摘要；dead-letter 計數
   config.redacted.json
 ```
 
-- 預設不含 payload、event 內容、token
-- 由 CLI 產生，不經網路
-- 之後可加 `memorykit report --output <dir>`
+- 預設不含 payload、event／fact 內容、transcript、token
+- 由 CLI 在本機產生，不經網路
+- 目標目錄已存在時需 `--force`
+- `config.redacted.json` 只包含白名單的 `MEMORYKIT_*` 變數
 
 ## 管線
 

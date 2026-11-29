@@ -21,6 +21,7 @@ import { formatDoctor, runDoctor } from "./doctor.mjs";
 import { formatService, runServiceCommand } from "./service.mjs";
 import { formatSpool, runSpoolCommand } from "./spool.mjs";
 import { runLogsCommand } from "./logs.mjs";
+import { runReport } from "./report.mjs";
 import { collectStatus, formatStatusSnapshot, watchStatus } from "./observe.mjs";
 import { runTail } from "./tail.mjs";
 
@@ -37,6 +38,7 @@ Commands:
   service  Start, stop, restart or inspect the daemon + pause flag
   spool    List or replay daemon spool entries
   logs     Show recent daemon logs (--errors for warnings/errors)
+  report   Write a redacted diagnostic bundle for bug reports
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
@@ -371,6 +373,26 @@ if (command === "service") {
     });
     process.stdout.write(
       options.json ? `${JSON.stringify(result, null, 2)}\n` : formatService(result),
+    );
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (command === "report") {
+  try {
+    const result = await runReport({
+      dbPath: db,
+      scope,
+      output: options.output,
+      force: options.force === true,
+    });
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(result, null, 2)}\n`
+        : `report: ${result.output}\n`,
     );
     process.exit(0);
   } catch (error) {

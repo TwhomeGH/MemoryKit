@@ -1023,3 +1023,48 @@ test("logs 指令可讀取 daemon 結構化日誌", () => {
     }
   });
 });
+
+test("report 產生去識別化的診斷包", () => {
+  withDatabase((path, root) => {
+    const store = new MemoryStore({ path });
+    store.writeFact({
+      scope: "project:test",
+      subject: "report",
+      predicate: "marker",
+      value: "REPORT_MARKER",
+    });
+    store.close();
+
+    const output = join(root, "report");
+    const result = run([
+      "report",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--output",
+      output,
+      "--json",
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    const body = JSON.parse(result.stdout);
+    assert.equal(body.output, output);
+
+    for (const name of [
+      "manifest.json",
+      "status.json",
+      "doctor.json",
+      "logs.jsonl",
+      "spool.json",
+      "config.redacted.json",
+    ]) {
+      assert.equal(existsSync(join(output, name)), true, name);
+    }
+    const manifest = JSON.parse(
+      readFileSync(join(output, "manifest.json"), "utf8"),
+    );
+    assert.ok(manifest.files.status.sha256);
+    const config = readFileSync(join(output, "config.redacted.json"), "utf8");
+    assert.doesNotMatch(config, /sk-|ghp_|Bearer /);
+  });
+});

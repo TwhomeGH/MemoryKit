@@ -225,6 +225,7 @@ node packages\cli\src\index.mjs import backup.json
 node packages\cli\src\index.mjs spool list
 node packages\cli\src\index.mjs spool replay
 node packages\cli\src\index.mjs logs --errors
+node packages\cli\src\index.mjs report --output reports\case-1
 ```
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
@@ -254,6 +255,9 @@ spool；一般 write 仍回 `QUEUE_FULL`。`spool list` 列出待重放項目，
 
 `logs` 讀取 daemon 的操作日誌（`data/logs/daemon.jsonl`）；`--errors` 只看 error／fatal，
 `--json` 供腳本使用。操作日誌與記憶 events 分開，細節見 `Docs/logging.md`。
+
+`report` 產生本機診斷包：manifest、status、doctor、最近 warn／error／fatal、spool 摘要與
+去識別化 config。預設不含 payload／token，適合附在 bug report；目標已存在需 `--force`。
 
 `doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；

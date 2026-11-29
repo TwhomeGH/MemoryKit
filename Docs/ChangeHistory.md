@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:52 `memorykit report` 診斷包
+
+**類型**: 功能 · **檔案**: `packages/cli/src/report.mjs`
+
+### 問題 - 發生異常時只能口頭描述，沒有可附上的本機診斷資料
+
+### 修改
+
+- `memorykit report --output <dir>` 產生：
+  - `manifest.json`（含每個檔案 SHA-256）
+  - `status.json`
+  - `doctor.json`
+  - `logs.jsonl`（最近 warn／error／fatal）
+  - `spool.json`（不含 payload 的 entry 摘要）
+  - `config.redacted.json`（白名單 `MEMORYKIT_*`）
+- 不含 event／fact payload、transcript、token。
+- 目標目錄已存在時需 `--force`。
+
+### 驗證
+
+- CLI 測試：檔案齊全、manifest hash、config 不含 secret pattern。
+- 實機：真 DB 產生 6 個檔案，manifest 840 bytes、logs 空、spool 0。
+- `npm test`：core 31、cli 28、daemon 9、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:47 Spool 上限與結構化操作日誌
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/log.mjs`、`packages/cli/src/logs.mjs`

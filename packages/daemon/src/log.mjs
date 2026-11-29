@@ -117,9 +117,9 @@ export function createLogger({
  * 讀取目前與旋轉後的日誌，時間新到舊。
  *
  * @param {string} dbPath
- * @param {{ limit?: number, errorsOnly?: boolean }} [options]
+ * @param {{ limit?: number, errorsOnly?: boolean, levels?: string[] }} [options]
  */
-export function readLogEntries(dbPath, { limit = 50, errorsOnly = false } = {}) {
+export function readLogEntries(dbPath, { limit = 50, errorsOnly = false, levels = null } = {}) {
   const directory = logDirectory(dbPath);
   const base = logPath(dbPath);
   const candidates = [base];
@@ -139,6 +139,9 @@ export function readLogEntries(dbPath, { limit = 50, errorsOnly = false } = {}) 
             entry.level !== "error" &&
             entry.level !== "fatal"
           ) {
+            continue;
+          }
+          if (Array.isArray(levels) && !levels.includes(entry.level)) {
             continue;
           }
           entries.push(entry);
