@@ -134,6 +134,13 @@ function formatDuration(ms) {
   return `${Math.floor(minutes / 60)}h${minutes % 60}m`;
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "unknown";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 /** @param {Awaited<ReturnType<typeof collectStatus>>} snapshot */
 export function formatStatusSnapshot(snapshot) {
   const daemon = snapshot.daemon
@@ -145,6 +152,12 @@ export function formatStatusSnapshot(snapshot) {
   const writes = snapshot.writes
     ? `total ${snapshot.writes.total}, busy ${snapshot.writes.busy}, failed ${snapshot.writes.failed}`
     : "unavailable";
+  const spool = snapshot.spool
+    ? `${formatBytes(snapshot.spool.bytes)} / ${formatBytes(snapshot.spool.limit)}, files ${snapshot.spool.files}, dead ${snapshot.spool.deadLetters}`
+    : "unavailable";
+  const logs = snapshot.logs
+    ? `${formatBytes(snapshot.logs.bytes)}, ${snapshot.logs.files} files`
+    : "unavailable";
   const service = readServiceState(snapshot.db.path);
   const lines = [
     `MemoryKit status · ${snapshot.generatedAt ?? new Date().toISOString()}`,
@@ -154,6 +167,8 @@ export function formatStatusSnapshot(snapshot) {
     `db: ${snapshot.db.path} · schema ${snapshot.db.schemaVersion ?? "?"} · ${snapshot.db.bytes === null ? "size unknown" : `${(snapshot.db.bytes / 1024 / 1024).toFixed(2)} MB`}`,
     `queue: ${queue}`,
     `writes: ${writes}`,
+    `spool: ${spool}`,
+    `logs: ${logs}`,
     `data: ${snapshot.stats.scopes} scopes · ${snapshot.stats.events} events · ${snapshot.stats.facts} facts · ${snapshot.stats.episodes} episodes`,
     `scope: ${snapshot.projectScope}${snapshot.scopeExists ? "" : " (empty)"}`,
   ];
