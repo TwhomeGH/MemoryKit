@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:57 MCP daemon proxy Phase 1b
+
+**類型**: 功能 · **檔案**: `packages/mcp/src/index.mjs`、`packages/core/src/db.mjs`
+
+### 問題 - daemon core 完成，但 Codex／OpenCode 仍直接寫 SQLite
+
+### 修改
+
+- 新增 `MemoryStore({ readOnly: true })` 與 `openDatabaseReadOnly()`；不跑 migration、不寫 WAL。
+- MCP `MEMORYKIT_DAEMON=auto`：write 走 daemon；daemon 不在時 write 失敗，不默默 direct。
+- MCP 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon。
+- 新增 `memory_pending` MCP tool。
+- daemon `fact.supersede` 保留舊 fact 的 confidence／visibility。
+
+### 驗證
+
+- MCP 測試：daemon 模式寫入 commit、status 顯示 live queue、pending 空；daemon 不在時 write 回 `DAEMON_UNAVAILABLE`。
+- `npm test`：core 31、cli 20、daemon 5、mcp 4、plugin 2。
+
+### 尚未完成
+
+- MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq`。
+- daemon auto-start／自動重連。
+
+---
+
 ## 2026.11.30 01:50 Daemon core Phase 1a
 
 **類型**: 功能 · **檔案**: `packages/daemon/`

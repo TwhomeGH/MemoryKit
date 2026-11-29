@@ -68,7 +68,10 @@
 - [x] core StatusSnapshot 產生器（DB／scopes／archive／intents）
 - [ ] daemon 唯讀 status API：status／tasks／scopes／events
 - [x] daemon core：singleton、JSON Lines IPC、queue、pending overlay（Phase 1a）
-- [ ] MCP proxy 到 daemon（Phase 1b）
+- [x] MCP proxy 到 daemon（Phase 1b）：write／status／pending
+- [ ] MCP 讀取全部走 daemon／`includePending`／`minCommitSeq`
+- [ ] daemon auto-start／自動重連
+- [ ] 壓測：Codex／OpenCode 多 session 同時寫，確認無 `SQLITE_BUSY`
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
 - [ ] Web dashboard（預設 127.0.0.1:19322；LAN 需 token；唯讀）

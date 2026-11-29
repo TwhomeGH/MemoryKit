@@ -7,13 +7,15 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+import { startDaemon } from "@memorykit/daemon";
+
 const serverPath = join(import.meta.dirname, "..", "src", "index.mjs");
 
 function parse(result) {
   return JSON.parse(result.content[0].text);
 }
 
-async function connect(db) {
+async function connect(db, extraEnv = {}) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverPath],
@@ -21,6 +23,7 @@ async function connect(db) {
       ...process.env,
       MEMORYKIT_DB: db,
       MEMORYKIT_PROJECT: "project:test",
+      ...extraEnv,
     },
     stderr: "pipe",
   });
@@ -84,6 +87,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_search"));
     assert.ok(names.includes("memory_related"));
     assert.ok(names.includes("memory_audit"));
+    assert.ok(names.includes("memory_pending"));
     assert.ok(names.includes("memory_projects"));
     assert.ok(names.includes("memory_rollup"));
 
@@ -323,6 +327,80 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     if (client) {
       await client.close();
     }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MCP daemon mode 把寫入送到 daemon，status 顯示 live queue", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-daemon-"));
+  const db = join(root, "memory.db");
+  let daemon;
+  let client;
+
+  try {
+    daemon = await startDaemon({ dbPath: db });
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+
+    const fact = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          subject: "daemon",
+          predicate: "mode",
+          value: "write-through",
+        },
+      }),
+    );
+    assert.equal(fact.scope, "project:test");
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.degraded, false);
+    assert.equal(status.daemon.instanceId, daemon.instanceId);
+    assert.equal(status.queue.committed, 1);
+    assert.equal(status.commit.seq, 1);
+
+    const pending = parse(
+      await client.callTool({ name: "memory_pending", arguments: {} }),
+    );
+    assert.deepEqual(pending, []);
+  } finally {
+    if (client) await client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-no-daemon-"));
+  const db = join(root, "memory.db");
+  let client;
+
+  try {
+    // 先建立 DB，讓唯讀 store 可以開啟。
+    const { MemoryStore } = await import("@memorykit/core");
+    new MemoryStore({ path: db }).close();
+
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    const result = await client.callTool({
+      name: "memory_fact_write",
+      arguments: {
+        subject: "daemon",
+        predicate: "mode",
+        value: "should-fail",
+      },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /DAEMON_UNAVAILABLE/);
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.degraded, true);
+    assert.equal(status.daemon, null);
+  } finally {
+    if (client) await client.close();
     rmSync(root, { recursive: true, force: true });
   }
 });

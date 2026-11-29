@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { openDatabase } from "./db.mjs";
+import { openDatabase, openDatabaseReadOnly } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
 import { importJson as importJsonData } from "./import.mjs";
 import { SCHEMA_VERSION } from "./schema.mjs";
@@ -185,8 +185,11 @@ export class MemoryStore {
   /**
    * @param {{ path?: string }} [options]
    */
-  constructor({ path = ":memory:", busyTimeoutMs = 5000 } = {}) {
-    this.db = openDatabase(path, { busyTimeoutMs });
+  constructor({ path = ":memory:", busyTimeoutMs = 5000, readOnly = false } = {}) {
+    this.readOnly = readOnly;
+    this.db = readOnly
+      ? openDatabaseReadOnly(path, { busyTimeoutMs })
+      : openDatabase(path, { busyTimeoutMs });
   }
 
   close() {

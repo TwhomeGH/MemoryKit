@@ -107,9 +107,9 @@ export async function startDaemon({
           predicate: current.predicate,
           value: payload.value,
           sourceEventId: payload.sourceEventId ?? null,
-          confidence: payload.confidence,
+          confidence: payload.confidence ?? current.confidence,
           validFrom: payload.validFrom,
-          visibility: payload.visibility,
+          visibility: payload.visibility ?? current.visibility,
           supersedes: current.id,
         });
       }

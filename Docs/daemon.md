@@ -304,7 +304,7 @@ Minimal：
 6. CLI `status --watch`／`tail`
 7. Web dashboard
 
-## 目前實作（Phase 1a）
+## 目前實作（Phase 1a＋1b）
 
 已完成：
 
@@ -317,11 +317,14 @@ Minimal：
 - read ops：`status`、`pending`、`recall`、`fact.get`
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`
+- MCP `MEMORYKIT_DAEMON=auto`：write 走 daemon；daemon 不在時 write 失敗
+- MCP 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon
 
 尚未完成：
 
-- MCP proxy（Codex／OpenCode 仍 direct）
-- `minCommitSeq`／`includePending` read 模式
+- MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
+- MCP 尚未自動啟動 daemon；需先 `memorykit-daemon start`
+- daemon client 尚未自動重連
 - spool／dead-letter
 - HTTP／SSE
 - 自動啟動

@@ -81,14 +81,26 @@ node packages\mcp\src\index.mjs
 | --- | --- | --- |
 | `MEMORYKIT_DB` | `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
 | `MEMORYKIT_PROJECT` | `project:<repo root>` | 選填；覆寫自動推導的 scope |
+| `MEMORYKIT_DAEMON` | `off` | `off`／`auto`；`auto` 時寫入走 daemon |
 
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 
+daemon 模式（Phase 1b）：
+
+```powershell
+node packages\daemon\src\cli.mjs start --db H:\MemoryKit\data\memory.db
+# MCP env: MEMORYKIT_DAEMON=auto
+```
+
+- `auto` 時 write 走 daemon；daemon 不在時 **write 失敗**，不默默 direct。
+- 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon。
+- 尚不自動啟動 daemon；需先執行 `start`。
+
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
 `memory_consolidate`、`memory_session_end`、`memory_search`、`memory_related`、
-`memory_projects`、`memory_rollup`、`memory_audit`、`memory_link`、`memory_status`。
+`memory_projects`、`memory_rollup`、`memory_audit`、`memory_pending`、`memory_link`、`memory_status`。
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 

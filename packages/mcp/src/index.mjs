@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import { MemoryStore, NotFoundError, resolveScope } from "@memorykit/core";
+import { connectDaemon } from "@memorykit/daemon";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -65,9 +66,59 @@ function tool(handler) {
   };
 }
 
-const store = new MemoryStore({ path: dbPath() });
-const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+const DAEMON_MODE = process.env.MEMORYKIT_DAEMON ?? "off";
+const daemonEnabled = !["off", "0", "false"].includes(
+  String(DAEMON_MODE).toLowerCase(),
+);
 
+let realStore = null;
+function getStore() {
+  if (realStore === null) {
+    realStore = new MemoryStore({
+      path: dbPath(),
+      readOnly: daemonEnabled,
+    });
+  }
+  return realStore;
+}
+
+// 延遲開啟：daemon 模式下只用唯讀連線，避免第二個 writer。
+const store = new Proxy(
+  {},
+  {
+    get(_target, property) {
+      const instance = getStore();
+      const value = instance[property];
+      return typeof value === "function" ? value.bind(instance) : value;
+    },
+  },
+);
+
+let daemonClient = null;
+async function ensureDaemon() {
+  if (!daemonEnabled) return null;
+  if (daemonClient !== null) return daemonClient;
+  daemonClient = await connectDaemon({ dbPath: dbPath() });
+  log(`connected to daemon (${daemonClient.endpoint})`);
+  return daemonClient;
+}
+
+async function writeThrough(op, payload, direct) {
+  if (!daemonEnabled) return direct();
+  const client = await ensureDaemon();
+  const response = await client.write(op, payload);
+  return response.result;
+}
+
+if (daemonEnabled) {
+  try {
+    await ensureDaemon();
+  } catch (error) {
+    log(`daemon unavailable: ${error.message}; writes will fail until it starts`);
+  }
+}
+
+const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
 server.registerTool(
   "memory_recall",
   {
@@ -152,7 +203,7 @@ server.registerTool(
     },
   },
   tool(async (args) => {
-    return store.appendEvent({
+    const payload = {
       scope: scopeFrom(args),
       kind: args.kind,
       source: args.source || "mcp",
@@ -160,7 +211,10 @@ server.registerTool(
       visibility: args.visibility || "private",
       payload: args.payload ?? {},
       metadata: args.metadata ?? {},
-    });
+    };
+    return writeThrough("event.append", payload, () =>
+      store.appendEvent(payload),
+    );
   }),
 );
 
@@ -182,7 +236,7 @@ server.registerTool(
     },
   },
   tool(async (args) => {
-    return store.writeFact({
+    const payload = {
       scope: scopeFrom(args),
       subject: args.subject,
       predicate: args.predicate,
@@ -192,7 +246,8 @@ server.registerTool(
       validFrom: args.validFrom,
       visibility: args.visibility || "private",
       supersedes: args.supersedes || null,
-    });
+    };
+    return writeThrough("fact.write", payload, () => store.writeFact(payload));
   }),
 );
 
@@ -209,19 +264,28 @@ server.registerTool(
     },
   },
   tool(async (args) => {
-    const old = store.getFact(args.id);
-    if (!old) {
-      throw new NotFoundError(`fact not found: ${args.id}`);
-    }
-    return store.writeFact({
-      scope: old.scope,
-      subject: old.subject,
-      predicate: old.predicate,
+    const payload = {
+      id: args.id,
       value: args.value,
       sourceEventId: args.sourceEventId || null,
-      confidence: args.confidence ?? old.confidence,
-      visibility: args.visibility || old.visibility,
-      supersedes: old.id,
+      confidence: args.confidence,
+      visibility: args.visibility,
+    };
+    return writeThrough("fact.supersede", payload, () => {
+      const old = store.getFact(args.id);
+      if (!old) {
+        throw new NotFoundError(`fact not found: ${args.id}`);
+      }
+      return store.writeFact({
+        scope: old.scope,
+        subject: old.subject,
+        predicate: old.predicate,
+        value: args.value,
+        sourceEventId: args.sourceEventId || null,
+        confidence: args.confidence ?? old.confidence,
+        visibility: args.visibility || old.visibility,
+        supersedes: old.id,
+      });
     });
   }),
 );
@@ -332,7 +396,7 @@ server.registerTool(
       }
     }
     const endedAt = args.endedAt || new Date().toISOString();
-    return store.createEpisode({
+    const payload = {
       scope,
       title: args.title,
       summary: args.summary || "",
@@ -341,7 +405,10 @@ server.registerTool(
       eventIds: args.eventIds || [],
       sessionId: args.sessionId || null,
       visibility: args.visibility || "private",
-    });
+    };
+    return writeThrough("episode.create", payload, () =>
+      store.createEpisode(payload),
+    );
   }),
 );
 
@@ -357,7 +424,9 @@ server.registerTool(
       relation: z.string().optional(),
     },
   },
-  tool(async (args) => store.link(args)),
+  tool(async (args) =>
+    writeThrough("link.create", args, () => store.link(args)),
+  ),
 );
 
 server.registerTool(
@@ -413,39 +482,80 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_pending",
+  {
+    description:
+      "Show queued or writing operations from the MemoryKit daemon. Pending entries are not committed facts.",
+    inputSchema: {
+      scope: z.string().optional(),
+    },
+  },
+  tool(async (args) => {
+    if (!daemonEnabled) {
+      const error = new Error("daemon mode is disabled; pending queue is unavailable");
+      error.code = "DAEMON_UNAVAILABLE";
+      throw error;
+    }
+    const client = await ensureDaemon();
+    const response = await client.pending(args.scope || null);
+    return response.result;
+  }),
+);
+
+server.registerTool(
   "memory_status",
   {
     description: "Show MemoryKit database path, default scope and table counts.",
     inputSchema: {},
   },
   tool(async () => {
-    const snapshot = store.statusSnapshot();
+    const scope = defaultScope();
+    let snapshot = null;
+    if (daemonEnabled) {
+      try {
+        const client = await ensureDaemon();
+        const response = await client.status();
+        snapshot = response.result;
+      } catch {
+        snapshot = null;
+      }
+    }
+    if (snapshot === null) {
+      const direct = store.statusSnapshot();
+      snapshot = {
+        ...direct,
+        degraded: true,
+        daemon: null,
+        queue: null,
+        spool: null,
+        commit: null,
+        writes: null,
+      };
+    }
+    const scopes = Array.isArray(snapshot.scopes) ? snapshot.scopes : [];
     return {
       ...snapshot,
-      degraded: true,
       db: {
         ...snapshot.db,
         path: dbPath(),
         bytes: null,
         wal: true,
       },
-      projectScope: defaultScope(),
+      projectScope: scope,
+      scopeExists: scopes.some((entry) => entry.id === scope),
       schemaVersion: store.schemaVersion,
-      daemon: null,
-      queue: null,
-      spool: null,
-      commit: null,
-      writes: null,
     };
   }),
 );
 
 process.on("SIGINT", () => {
-  store.close();
+  daemonClient?.close();
+  realStore?.close();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
-  store.close();
+  daemonClient?.close();
+  realStore?.close();
   process.exit(0);
 });
 

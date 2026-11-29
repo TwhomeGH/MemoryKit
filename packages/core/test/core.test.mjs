@@ -1585,3 +1585,37 @@ test("busy_timeout 讓同時寫入有界等待，BEGIN IMMEDIATE 不會立刻升
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("readOnly store 可讀取既有資料但不可寫入", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-readonly-"));
+  const path = join(root, "memory.db");
+  try {
+    const writer = new MemoryStore({ path });
+    writer.writeFact({
+      scope: "project:readonly",
+      subject: "storage",
+      predicate: "engine",
+      value: "sqlite",
+    });
+    writer.close();
+
+    const reader = new MemoryStore({ path, readOnly: true });
+    assert.equal(
+      reader.recall({ scope: "project:readonly" })[0].value,
+      "sqlite",
+    );
+    assert.throws(
+      () =>
+        reader.writeFact({
+          scope: "project:readonly",
+          subject: "storage",
+          predicate: "mode",
+          value: "wal",
+        }),
+      /readonly|read-only|attempt to write/i,
+    );
+    reader.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

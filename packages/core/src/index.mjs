@@ -1,5 +1,5 @@
 export { MemoryStore, STATUS_API_VERSION } from "./core.mjs";
-export { openDatabase } from "./db.mjs";
+export { openDatabase, openDatabaseReadOnly } from "./db.mjs";
 export { migrate } from "./migrate.mjs";
 export { MIGRATIONS, SCHEMA_VERSION } from "./schema.mjs";
 export {

@@ -39,3 +39,29 @@ export function openDatabase(path = ":memory:", { busyTimeoutMs = 5000 } = {}) {
     throw error;
   }
 }
+
+/**
+ * 以唯讀模式開啟既有 DB；不執行 migration、不設定 WAL。
+ *
+ * 供 daemon 模式的 MCP server 讀取已 commit 的資料；寫入一律走 daemon。
+ *
+ * @param {string} path
+ * @param {{ busyTimeoutMs?: number }} [options]
+ * @returns {DatabaseSync}
+ */
+export function openDatabaseReadOnly(path, { busyTimeoutMs = 5000 } = {}) {
+  const timeout = Number(busyTimeoutMs);
+  if (!Number.isInteger(timeout) || timeout < 0 || timeout > 60_000) {
+    throw new Error("busyTimeoutMs must be an integer between 0 and 60000");
+  }
+
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    db.exec(`PRAGMA busy_timeout = ${timeout}`);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
