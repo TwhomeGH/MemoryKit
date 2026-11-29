@@ -1201,11 +1201,12 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
   const store = new MemoryStore();
   const scope = "project:stream";
   store.ensureScope("project:Oryx");
+  store.ensureScope("domain:media");
   const fact = store.writeFact({
     scope,
     subject: "push.encoder",
     predicate: "idr_per_gop_boundary",
-    value: "2 commit cb1280f7 docs/pushdiag.md project:Oryx project:MissingScope https://example.com/?token=secret",
+    value: "2 commit cb1280f7 docs/pushdiag.md project:Oryx domain:media project:MissingScope domain:MissingDomain https://example.com/?token=secret",
   });
   const factLinks = store.db
     .prepare("SELECT to_type, to_id FROM links WHERE from_type = 'fact' AND from_id = ?")
@@ -1226,12 +1227,21 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
       (link) => link.to_type === "project" && link.to_id === "project:Oryx",
     ),
   );
+  assert.ok(
+    factLinks.some(
+      (link) => link.to_type === "domain" && link.to_id === "domain:media",
+    ),
+  );
   assert.equal(
     factLinks.some((link) => link.to_type === "url"),
     false,
   );
   assert.equal(
     factLinks.some((link) => link.to_id === "project:MissingScope"),
+    false,
+  );
+  assert.equal(
+    factLinks.some((link) => link.to_id === "domain:MissingDomain"),
     false,
   );
 
@@ -1273,6 +1283,14 @@ test("writeFact 與 createEpisode 會自動建立精確引用 link", () => {
       (item) =>
         item.type === "project" &&
         item.id === "project:Oryx" &&
+        item.relation === "explicit",
+    ),
+  );
+  assert.ok(
+    related.related.some(
+      (item) =>
+        item.type === "domain" &&
+        item.id === "domain:media" &&
         item.relation === "explicit",
     ),
   );

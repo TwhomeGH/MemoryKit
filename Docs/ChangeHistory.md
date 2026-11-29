@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 16:14 domain scope 支援與領域基礎事實
+
+**類型**: 功能 · **資料** · **檔案**: `packages/core/src/core.mjs`
+
+### 問題 - 跨專案共通知識（PTS/DTS、B-frame、GOP）沒有合適的歸屬；`domain:` 也無法自動關聯
+
+### 修改
+
+- `domain:` 納入精確引用與自動 link（scope 必須已存在）。
+- `memory_related` 將 `domain` 視為 scope 類型。
+- `listScopes()` 的 `lastActivityAt` 納入事實的 `recorded_at`；只有 facts 的 domain scope 不再顯示為無活動。
+- 寫入 `domain:media`：PTS/DTS、B-frame、IDR、GOP 基礎事實。
+- 寫入 `domain:rtmp`：keyframe 觸發來源、每個 GOP 邊界 1 顆 IDR。
+
+### 驗證
+
+- 真實 DB：5 scopes、7 facts；domain scopes 的 `lastActivityAt` 正確。
+- `npm test`：core 24、cli 18、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 13:19 寫入時自動建立精確引用 link
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`

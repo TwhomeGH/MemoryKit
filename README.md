@@ -26,7 +26,7 @@ npm test
 
 ## 目前範圍（Phase 1）
 
-- `scopes`：`personal`／`workspace`／`project`／`session`
+- `scopes`：`project`／`domain`（領域知識與專案記憶分層）
 - `events`：append-only，唯一的事件來源
 - `facts`：用 `supersedes` 版本化，支援 `asOf` 歷史查詢
 - `links`：memory ↔ 檔案／commit／URL／task
@@ -47,6 +47,16 @@ npm test
 - worktree 會回推 main checkout，與主 repo 共用同一個 scope。
 - scope 是精確字串；大小寫或拼字不同就是不同 scope。
 - 空結果時 `resume` 會列出 DB 內現有 scopes 並提示相近名稱，但**不會自動採用**。
+
+## 領域與專案記憶
+
+- `project:<repo>`：專案自己的實作、設定與觀測。
+- `domain:<name>`：拿掉任何單一專案仍成立的領域知識，例如 `domain:media`、`domain:rtmp`。
+- 判斷方式：拿掉 Oryx／SRS／ReplyKit 後還成立嗎？成立就放 domain，否則放 project。
+- 同一個概念在 domain 與 project 要用同一組 `subject/predicate`，`memory_related` 會用
+  `same-key` 自動關聯；不要複製整段內容。
+- domain scope 不會自動注入 resume；需要時用 `memory_search`／`memory_related` 取得。
+- 不要為每個技術名詞開新 domain；先用 `media.*`、`rtmp.*` 這類 subject 前綴細分。
 
 ## 設計邊界
 
@@ -89,8 +99,8 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 subject/predicate、以及共用的 commit／路徑／URL／scope 名稱；不需要手動建立 link。
 全部是精確比對，不做模糊猜測。
 
-寫入 fact／episode 時，內容中的 commit、檔案路徑與已存在的 `project:<scope>` 會自動
-建立 `mentions` link；URL 不會自動寫入，未存在的 project scope 也不會自動連結。
+寫入 fact／episode 時，內容中的 commit、檔案路徑與已存在的 `project:`／`domain:` scope 會
+自動建立 `mentions` link；URL 不會自動寫入，未存在的 scope 也不會自動連結。
 
 MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
 開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。

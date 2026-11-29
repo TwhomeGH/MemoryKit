@@ -53,6 +53,7 @@ const REFERENCE_PATTERNS = [
   /\b(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[A-Za-z0-9_.-]+[\\/])+[A-Za-z0-9_.-]+\.(?:md|mjs|js|ts|tsx|jsx|json|py|rs|go|kt|java|yml|yaml|toml|sql|sh|ps1|cmd|txt|html|css|pdf)\b/gi,
   /\bhttps?:\/\/[^\s<>"')]+/gi,
   /\bproject:[A-Za-z0-9_.-]+\b/g,
+  /\bdomain:[A-Za-z0-9_.-]+\b/g,
 ];
 
 /**
@@ -94,8 +95,11 @@ const RELATION_PRIORITY = {
  * @returns {{ type: string, id: string } | null}
  */
 function classifyReferenceToken(token) {
-  if (/^project:/i.test(token)) {
-    return { type: "project", id: token };
+  if (/^(project|domain):/i.test(token)) {
+    return {
+      type: token.slice(0, token.indexOf(":")).toLowerCase(),
+      id: token,
+    };
   }
   if (/^https?:\/\//i.test(token)) {
     return null;
@@ -700,7 +704,7 @@ export class MemoryStore {
     for (const token of tokens) {
       const target = classifyReferenceToken(token);
       if (!target) continue;
-      if (target.type === "project") {
+      if (target.type === "project" || target.type === "domain") {
         if (target.id === scope) continue;
         const exists = this.db
           .prepare("SELECT 1 FROM scopes WHERE id = ?")
@@ -835,7 +839,11 @@ export class MemoryStore {
       } else if (otherType === "event") {
         const event = this.getEvent(otherId);
         if (event) add(eventEntry(event, "explicit", link.relation));
-      } else if (otherType === "scope" || otherType === "project") {
+      } else if (
+        otherType === "scope" ||
+        otherType === "project" ||
+        otherType === "domain"
+      ) {
         add({
           type: otherType,
           id: otherId,
@@ -1644,6 +1652,7 @@ export class MemoryStore {
            (SELECT COUNT(*) FROM events ev WHERE ev.scope_id = s.id) AS event_count,
            (SELECT MAX(ev2.occurred_at) FROM events ev2 WHERE ev2.scope_id = s.id) AS last_event_at,
            (SELECT MAX(e2.started_at) FROM episodes e2 WHERE e2.scope_id = s.id) AS last_episode_at,
+           (SELECT MAX(f2.recorded_at) FROM facts f2 WHERE f2.scope_id = s.id) AS last_fact_at,
            (SELECT e3.title FROM episodes e3
              WHERE e3.scope_id = s.id
              ORDER BY e3.started_at DESC LIMIT 1) AS last_episode_title
@@ -1660,9 +1669,10 @@ export class MemoryStore {
         events: row.event_count,
         lastEventAt: row.last_event_at ?? null,
         lastEpisodeAt: row.last_episode_at ?? null,
+        lastFactAt: row.last_fact_at ?? null,
         lastEpisodeTitle: row.last_episode_title ?? null,
         lastActivityAt:
-          [row.last_event_at, row.last_episode_at]
+          [row.last_event_at, row.last_episode_at, row.last_fact_at]
             .filter(Boolean)
             .sort()
             .at(-1) ?? null,
