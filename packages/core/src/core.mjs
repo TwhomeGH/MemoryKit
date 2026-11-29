@@ -806,7 +806,8 @@ export class MemoryStore {
         `SELECT s.id, s.parent_id, s.created_at,
            (SELECT COUNT(*) FROM facts f
              WHERE f.scope_id = s.id AND f.superseded_by IS NULL) AS fact_count,
-           (SELECT COUNT(*) FROM episodes e WHERE e.scope_id = s.id) AS episode_count
+           (SELECT COUNT(*) FROM episodes e WHERE e.scope_id = s.id) AS episode_count,
+           (SELECT COUNT(*) FROM events ev WHERE ev.scope_id = s.id) AS event_count
          FROM scopes s
          ORDER BY s.id`,
       )
@@ -817,6 +818,7 @@ export class MemoryStore {
         createdAt: row.created_at,
         facts: row.fact_count,
         episodes: row.episode_count,
+        events: row.event_count,
       }));
   }
 

@@ -152,6 +152,7 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 ```powershell
 node packages\cli\src\index.mjs resume --scope project:MemoryKit
 node packages\cli\src\index.mjs status
+node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
 ```
@@ -162,6 +163,10 @@ episode 時改列最近工作。預設 scope 為 `project:<cwd 名稱>`，DB 讀
 `export` 輸出完整資料與 schema 版本；`import` 採 merge，相同 id 保留資料庫現值，
 不覆寫。匯入在同一個 transaction 內完成，參照錯誤會整批回滾；schema 比程式新的
 檔案會被拒絕。
+
+`doctor` 是唯讀檢查：DB／schema、解析後的 scope、resume 大小、Codex 的 MCP／hooks／
+scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；`--json` 可供
+腳本使用。
 
 host hook 建議加上 `--omit-if-empty --best-effort`：前者避免空 scope 注入噪音，後者讓
 DB 損壞時仍以 0 結束。

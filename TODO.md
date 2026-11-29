@@ -44,6 +44,7 @@
 - [x] Codex `SessionStart` hook 自動注入
 - [x] OpenCode plugin 自動注入
 - [x] 跨專案 scope：MCP 由 cwd 的 repo root 推導（移除硬編碼 MEMORYKIT_PROJECT）
+- [x] `memorykit doctor`：DB／scope／MCP／hook 唯讀檢查（`--json`）
 - [ ] session 結束自動 session_end（依 host 能力）
 - [x] Codex Stop／SessionEnd 事件擷取（不自動寫 episode）
 

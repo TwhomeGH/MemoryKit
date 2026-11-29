@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { MemoryStore, resolveScope } from "@memorykit/core";
 
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
+import { formatDoctor, runDoctor } from "./doctor.mjs";
 
 const USAGE = `memorykit <command> [options]
 
@@ -21,6 +22,7 @@ Commands:
   status   Print DB path, scope, schema version and table counts
   export   Write the full database as JSON (--output <file>, default stdout)
   import   Merge an exported JSON file into the database
+  doctor   Check DB, scope, MCP and hook wiring (read-only)
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
@@ -31,6 +33,7 @@ Options:
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
   --output <path>     File path for export
+  --json              Machine-readable output for doctor
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
   --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
   -h, --help          Show this help
@@ -62,6 +65,10 @@ function parseOptions(args) {
     }
     if (arg === "--omit-if-empty") {
       options["omit-if-empty"] = true;
+      continue;
+    }
+    if (arg === "--json") {
+      options.json = true;
       continue;
     }
     if (!arg.startsWith("--")) {
@@ -148,6 +155,20 @@ const scope = options.scope || defaultScope();
 if (command !== "import" && options._?.length > 0) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
   process.exit(1);
+}
+
+if (command === "doctor") {
+  const report = runDoctor({
+    dbPath: db,
+    scope: options.scope || null,
+    cwd: process.cwd(),
+    env: process.env,
+    timeZone: options["time-zone"],
+  });
+  process.stdout.write(
+    options.json ? `${JSON.stringify(report, null, 2)}\n` : formatDoctor(report),
+  );
+  process.exit(report.ok ? 0 : 1);
 }
 
 let store;

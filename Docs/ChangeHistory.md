@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 08:06 memorykit doctor（read-only）
+
+**類型**: 功能 · **檔案**: `packages/cli/src/doctor.mjs`、`packages/cli/src/index.mjs`
+
+### 問題 - 接線錯誤（固定 scope、DB 不一致、hook 缺失）只能靠人工翻設定
+
+### 修改
+
+- 新增 `memorykit doctor`：DB 存在／schema、scope 與筆數、resume 大小、Codex MCP／hooks／DB、OpenCode MCP／plugin／scope。
+- `--json` 輸出；有 `fail` 時 exit code 1，`warn` 不影響。
+- 唯讀：不建立 DB、不改 host 設定。
+- 修正 hook 偵測：排除 runlog handler，只認 `codex-session-start`／`codex-hook`。
+
+### 驗證
+
+- 對真實環境執行：13 ok、0 warn、0 fail、2 info。
+- 測試涵蓋健康設定、固定 scope、缺少 DB、runlog handler 共存。
+- `npm test`：core 16、cli 12、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 07:55 跨專案 scope：移除硬編碼 MEMORYKIT_PROJECT
 
 **類型**: 修正 · **檔案**: `~/.codex/config.toml`、`~/.config/opencode/opencode.jsonc`、`packages/mcp/test/mcp.test.mjs`

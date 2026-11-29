@@ -1,0 +1,342 @@
+/**
+ * `memorykit doctor`：唯讀檢查 MemoryKit 與 host 的接線狀態。
+ *
+ * 不修改任何設定、不建立缺漏的資料庫。輸出可給人或 `--json` 給程式，
+ * 有 `fail` 時 CLI exit code 為 1。
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, normalize } from "node:path";
+
+import { findProjectRoot, MemoryStore, resolveScope, SCHEMA_VERSION } from "@memorykit/core";
+
+function check(checks, id, status, message, hint) {
+  checks.push({ id, status, message, ...(hint ? { hint } : {}) });
+}
+
+function readText(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** 取出 TOML 的單一 section；到下一個 table header 為止。 */
+function tomlSection(text, name) {
+  const header = `[${name}]`;
+  const index = text.indexOf(header);
+  if (index < 0) {
+    return null;
+  }
+  const rest = text.slice(index + header.length);
+  const next = rest.search(/\n\s*\[/);
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
+function normalizePath(path) {
+  const normalized = normalize(path).replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+function samePath(a, b) {
+  return normalizePath(a) === normalizePath(b);
+}
+
+function quotedPaths(text) {
+  return [...text.matchAll(/['"]([^'"]+\.(?:exe|mjs|cmd))['"]/gi)].map(
+    (match) => match[1],
+  );
+}
+
+function checkCodex({ checks, codexHome, dbPath }) {
+  const configPath = join(codexHome, "config.toml");
+  const config = readText(configPath);
+  if (config === null) {
+    check(checks, "codex.config", "warn", `not found: ${configPath}`);
+  } else {
+    const mcp = tomlSection(config, "mcp_servers.memorykit");
+    if (mcp === null) {
+      check(checks, "codex.mcp", "warn", "memorykit MCP entry not found");
+    } else {
+      check(checks, "codex.mcp", "ok", "memorykit MCP entry found");
+      for (const path of quotedPaths(mcp)) {
+        if (isAbsolute(path) && !existsSync(path)) {
+          check(checks, "codex.mcp.path", "warn", `referenced path missing: ${path}`);
+        }
+      }
+    }
+
+    const env = tomlSection(config, "mcp_servers.memorykit.env");
+    if (env?.includes("MEMORYKIT_PROJECT")) {
+      check(
+        checks,
+        "codex.scope",
+        "warn",
+        "MEMORYKIT_PROJECT is pinned in the MCP env",
+        "Remove it so scope follows the session repo root.",
+      );
+    } else {
+      check(checks, "codex.scope", "ok", "no pinned MEMORYKIT_PROJECT");
+    }
+
+    const configuredDb = /MEMORYKIT_DB\s*=\s*['"]([^'"]+)['"]/.exec(env ?? "")?.[1];
+    if (configuredDb && !samePath(configuredDb, dbPath)) {
+      check(
+        checks,
+        "codex.db",
+        "warn",
+        `Codex MCP DB differs: ${configuredDb}`,
+        `doctor is checking ${dbPath}.`,
+      );
+    } else if (configuredDb) {
+      check(checks, "codex.db", "ok", "Codex MCP DB matches");
+    }
+  }
+
+  const hooksPath = join(codexHome, "hooks.json");
+  const hooksText = readText(hooksPath);
+  if (hooksText === null) {
+    check(checks, "codex.hooks", "warn", `not found: ${hooksPath}`);
+    return;
+  }
+
+  let hooks;
+  try {
+    hooks = JSON.parse(hooksText);
+  } catch (error) {
+    check(checks, "codex.hooks", "fail", `invalid JSON: ${hooksPath}`, error.message);
+    return;
+  }
+
+  for (const event of ["SessionStart", "Stop", "SessionEnd"]) {
+    const groups = hooks.hooks?.[event];
+    const handlers = Array.isArray(groups)
+      ? groups.flatMap((group) => (Array.isArray(group.hooks) ? group.hooks : []))
+      : [];
+    const marker = event === "SessionStart" ? "codex-session-start" : "codex-hook";
+    const handler = handlers.find(
+      (entry) =>
+        typeof entry.command === "string" && entry.command.includes(marker),
+    );
+    if (!handler) {
+      check(checks, `codex.hook.${event}`, "warn", `no MemoryKit ${event} handler`);
+      continue;
+    }
+    const wrapper = /([A-Za-z]:\\[^"]+\.cmd)/.exec(handler.command)?.[1];
+    if (wrapper && !existsSync(wrapper)) {
+      check(checks, `codex.hook.${event}`, "warn", `wrapper missing: ${wrapper}`);
+    } else {
+      check(checks, `codex.hook.${event}`, "ok", "handler present");
+    }
+  }
+
+  check(
+    checks,
+    "codex.hookTrust",
+    "info",
+    "hook trust is hash-based; run /hooks if Codex reports untrusted hooks",
+  );
+}
+
+function checkOpencode({ checks, configPath }) {
+  const config = readText(configPath);
+  if (config === null) {
+    check(checks, "opencode.config", "warn", `not found: ${configPath}`);
+    return;
+  }
+
+  if (config.includes('"memorykit"')) {
+    check(checks, "opencode.mcp", "ok", "memorykit MCP entry found");
+  } else {
+    check(checks, "opencode.mcp", "warn", "memorykit MCP entry not found");
+  }
+
+  if (config.includes("MEMORYKIT_PROJECT")) {
+    check(
+      checks,
+      "opencode.scope",
+      "warn",
+      "MEMORYKIT_PROJECT appears in the OpenCode config",
+      "Remove it so scope follows the session repo root.",
+    );
+  } else {
+    check(checks, "opencode.scope", "ok", "no pinned MEMORYKIT_PROJECT");
+  }
+
+  const pluginPath = /"package"\s*:\s*"([^"]*opencode-plugin[^"]*)"/.exec(config)?.[1];
+  if (!pluginPath) {
+    check(checks, "opencode.plugin", "warn", "MemoryKit plugin entry not found");
+  } else if (!existsSync(pluginPath)) {
+    check(checks, "opencode.plugin", "warn", `plugin path missing: ${pluginPath}`);
+  } else {
+    check(checks, "opencode.plugin", "ok", "plugin path exists");
+  }
+}
+
+/**
+ * @param {{
+ *   dbPath: string,
+ *   scope?: string | null,
+ *   cwd?: string,
+ *   env?: Record<string, string | undefined>,
+ *   codexHome?: string,
+ *   opencodeConfig?: string,
+ *   now?: Date | string,
+ *   timeZone?: string,
+ * }} input
+ */
+export function runDoctor({
+  dbPath,
+  scope = null,
+  cwd = process.cwd(),
+  env = process.env,
+  codexHome = join(homedir(), ".codex"),
+  opencodeConfig = join(homedir(), ".config", "opencode", "opencode.jsonc"),
+  now = new Date(),
+  timeZone,
+} = {}) {
+  const checks = [];
+  const derivedScope = resolveScope({ env: {}, directory: cwd });
+  const effectiveScope = resolveScope({ scope, env, directory: cwd });
+  const repoRoot = findProjectRoot(cwd);
+  const pinned = typeof env.MEMORYKIT_PROJECT === "string" ? env.MEMORYKIT_PROJECT.trim() : "";
+
+  if (pinned) {
+    check(
+      checks,
+      "scope.override",
+      pinned === derivedScope ? "ok" : "warn",
+      `MEMORYKIT_PROJECT=${pinned}`,
+      pinned === derivedScope
+        ? undefined
+        : `Derived scope is ${derivedScope}; this override pins every project.`,
+    );
+  } else {
+    check(checks, "scope.override", "ok", "no scope override");
+  }
+  check(checks, "scope.resolved", "info", `scope ${effectiveScope} (repo ${repoRoot})`);
+
+  if (!existsSync(dbPath)) {
+    check(
+      checks,
+      "db.exists",
+      "fail",
+      `database not found: ${dbPath}`,
+      "Run a MemoryKit write once, or point --db at an existing database.",
+    );
+    return {
+      ok: false,
+      db: dbPath,
+      cwd,
+      repoRoot,
+      derivedScope,
+      scope: effectiveScope,
+      checks,
+    };
+  }
+
+  let store;
+  try {
+    store = new MemoryStore({ path: dbPath });
+  } catch (error) {
+    check(checks, "db.open", "fail", `cannot open database: ${dbPath}`, error.message);
+    return {
+      ok: false,
+      db: dbPath,
+      cwd,
+      repoRoot,
+      derivedScope,
+      scope: effectiveScope,
+      checks,
+    };
+  }
+
+  try {
+    check(
+      checks,
+      "db.schema",
+      store.schemaVersion === SCHEMA_VERSION ? "ok" : "warn",
+      `schema ${store.schemaVersion} (supported ${SCHEMA_VERSION})`,
+    );
+
+    const row = store.listScopes().find((entry) => entry.id === effectiveScope);
+    if (!row) {
+      check(
+        checks,
+        "scope.data",
+        "warn",
+        `scope ${effectiveScope} does not exist yet`,
+        "First write will create it; resume injection is empty until then.",
+      );
+    } else {
+      check(
+        checks,
+        "scope.data",
+        "ok",
+        `${row.facts} facts, ${row.episodes} episodes, ${row.events} events`,
+      );
+    }
+
+    const resume = store.renderResume({
+      scope: effectiveScope,
+      now,
+      timeZone,
+      omitIfEmpty: true,
+    });
+    if (resume === "") {
+      check(checks, "resume.size", "warn", "resume is empty; nothing will be injected");
+    } else {
+      const tokens = Math.ceil(resume.length / 4);
+      check(
+        checks,
+        "resume.size",
+        resume.length > 4000 ? "warn" : "ok",
+        `${resume.length} chars (~${tokens} tokens)`,
+        resume.length > 4000 ? "Consider lowering fact/episode limits." : undefined,
+      );
+    }
+  } finally {
+    store.close();
+  }
+
+  checkCodex({ checks, codexHome, dbPath });
+  checkOpencode({ checks, configPath: opencodeConfig });
+
+  return {
+    ok: !checks.some((entry) => entry.status === "fail"),
+    db: dbPath,
+    cwd,
+    repoRoot,
+    derivedScope,
+    scope: effectiveScope,
+    checks,
+  };
+}
+
+/** @param {ReturnType<typeof runDoctor>} report */
+export function formatDoctor(report) {
+  const lines = [
+    "MemoryKit doctor",
+    "",
+    `DB:    ${report.db}`,
+    `Scope: ${report.scope} (repo ${report.repoRoot})`,
+    "",
+  ];
+  for (const entry of report.checks) {
+    lines.push(`[${entry.status}] ${entry.id}: ${entry.message}`);
+    if (entry.hint) {
+      lines.push(`       ${entry.hint}`);
+    }
+  }
+  const counts = { ok: 0, warn: 0, fail: 0, info: 0 };
+  for (const entry of report.checks) {
+    counts[entry.status] += 1;
+  }
+  lines.push(
+    "",
+    `Result: ${counts.ok} ok, ${counts.warn} warn, ${counts.fail} fail, ${counts.info} info`,
+  );
+  return `${lines.join("\n")}\n`;
+}

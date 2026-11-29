@@ -137,3 +137,21 @@ H:\MemoryKit\data\memory.db
 - **不要**在 MCP env 固定 `MEMORYKIT_PROJECT`，否則所有專案會共用同一個 scope。
 - 只有需要讓多個 repo 共用同一段記憶時，才在單一 host 明確覆寫。
 - 已驗證 OpenCode 在獨立 repo 回報 `project:<repo>`；DB 中已出現 `project:OpenBuildNet`，顯示 Codex hook 也在其他專案運作。
+
+## 診斷
+
+```powershell
+node packages\cli\src\index.mjs doctor
+node packages\cli\src\index.mjs doctor --json
+```
+
+`doctor` 只讀，不修改設定。它會檢查：
+
+- DB 是否存在、schema 版本、scope 的 facts／episodes／events 筆數
+- `MEMORYKIT_PROJECT` 是否被固定，且和 cwd 推導出的 scope 不一致
+- resume 輸出大小（避免注入過長）
+- Codex 的 MCP 條目、DB 路徑是否一致、SessionStart／Stop／SessionEnd wrapper 是否存在
+- OpenCode 的 MCP 條目、plugin 路徑、是否有固定 scope
+
+有 `fail` 時 exit code 為 1；`warn` 不影響 exit code。hook 信任是 hash 機制，doctor
+只能提示，實際仍要在 Codex 執行 `/hooks` 確認。
