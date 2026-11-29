@@ -558,6 +558,7 @@ export class MemoryStore {
         scope: row.scope_id,
         appliedAt: row.applied_at,
       }));
+    const eligible = rows.filter((row) => !protect.has(row.op_id)).length;
 
     if (!dryRun && candidates.length > 0) {
       const remove = this.db.prepare("DELETE FROM applied_ops WHERE op_id = ?");
@@ -572,7 +573,9 @@ export class MemoryStore {
       before: cutoff,
       dryRun,
       total: rows.length,
-      protected: rows.length - candidates.length,
+      eligible,
+      protected: rows.length - eligible,
+      remaining: eligible - candidates.length,
       deleted: dryRun ? 0 : candidates.length,
       candidates,
     };

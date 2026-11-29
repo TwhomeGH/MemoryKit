@@ -44,8 +44,10 @@ export function formatAppliedOpsPrune(result) {
     `before: ${result.before}`,
     `dryRun: ${result.dryRun}`,
     `total older rows: ${result.total}`,
+    `eligible: ${result.eligible}`,
     `protected by spool: ${result.protected}`,
     `candidates: ${result.candidates.length}`,
+    `remaining after limit: ${result.remaining}`,
     `deleted: ${result.deleted}`,
   ];
   for (const candidate of result.candidates) {
