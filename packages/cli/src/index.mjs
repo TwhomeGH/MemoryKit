@@ -6,7 +6,7 @@
  * 也讓使用者可以直接檢查同一個 SQLite。
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -26,6 +26,7 @@ Commands:
   archive  Write a verified snapshot + manifest to a directory (--output <dir>)
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
+  audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
@@ -164,6 +165,84 @@ function integerOption(value, flag, fallback, max = 100) {
     throw new Error(`--${flag} must be an integer between 1 and ${max}`);
   }
   return parsed;
+}
+
+/** @param {ReturnType<import("@memorykit/core").MemoryStore["auditMemory"]> & { db: { path: string, bytes: number } }} report */
+function formatAudit(report) {
+  const lines = [
+    "# MemoryKit audit",
+    "",
+    `DB: ${report.db.path} (${(report.db.bytes / 1024 / 1024).toFixed(2)} MB)`,
+    `Scope inventory: ${report.stats.scopes} scopes, ${report.stats.facts} facts, ${report.stats.episodes} episodes, ${report.stats.events} events`,
+  ];
+  if (report.archive) {
+    lines.push(`Last archive: ${report.archive.at} (${report.archive.path ?? "unknown"})`);
+  } else {
+    lines.push("Last archive: none");
+  }
+  if (report.aliases.length > 0) {
+    lines.push(
+      `Aliases: ${report.aliases
+        .map((entry) => `${entry.alias} -> ${entry.scope}`)
+        .join("、")}`,
+    );
+  }
+
+  lines.push("", "## Same-key across scopes", "");
+  if (report.sameKey.length === 0) {
+    lines.push("（沒有）", "");
+  } else {
+    for (const group of report.sameKey) {
+      lines.push(
+        `- ${group.subject}/${group.predicate}（${group.scopeCount} scopes）`,
+      );
+      for (const fact of group.facts) {
+        lines.push(
+          `  - ${fact.scope}: ${JSON.stringify(fact.value).slice(0, 160)}`,
+        );
+      }
+    }
+    lines.push("");
+  }
+
+  lines.push("## Cross-scope links（請確認是否為刻意關聯）", "");
+  if (report.crossScopeLinks.length === 0) {
+    lines.push("（沒有）", "");
+  } else {
+    for (const link of report.crossScopeLinks) {
+      lines.push(
+        `- ${link.fromScope} · ${link.fromLabel} -> ${link.toType}:${link.toId}（${link.relation}）`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push("## Episodes without events", "");
+  if (report.episodesWithoutEvents.length === 0) {
+    lines.push("（沒有）", "");
+  } else {
+    for (const episode of report.episodesWithoutEvents) {
+      lines.push(
+        `- ${episode.scope} · ${episode.title}（${episode.source}, ${episode.startedAt}）`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push("## Unconsolidated sessions", "");
+  if (report.unconsolidatedSessions.length === 0) {
+    lines.push("（沒有）", "");
+  } else {
+    for (const session of report.unconsolidatedSessions) {
+      lines.push(
+        `- ${session.scope} · ${session.sessionId}（${session.turns} turns, last ${session.lastAt}）`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(`Archived payloads: ${report.archivedPayloads}`);
+  return `${lines.join("\n")}\n`;
 }
 
 /** @param {ReturnType<import("@memorykit/core").MemoryStore["getRelated"]>} result */
@@ -407,6 +486,15 @@ try {
       archivePath: options.archive,
     });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else if (command === "audit") {
+    const report = store.auditMemory();
+    const withDb = {
+      ...report,
+      db: { path: db, bytes: statSync(db).size },
+    };
+    process.stdout.write(
+      options.json ? `${JSON.stringify(withDb, null, 2)}\n` : formatAudit(withDb),
+    );
   } else if (command === "export") {
     const json = `${JSON.stringify(store.exportJson(), null, 2)}\n`;
     if (options.output) {

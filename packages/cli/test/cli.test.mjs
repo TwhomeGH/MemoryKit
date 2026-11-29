@@ -722,3 +722,48 @@ test("scope-alias 新增、列出、移除並解析到 canonical scope", () => {
     assert.equal(JSON.parse(removed.stdout).removed, true);
   });
 });
+
+test("audit 列出 same-key 與未整併 session", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const at = "2026-11-29T00:00:00.000Z";
+    store.writeFact({
+      scope: "project:a",
+      subject: "rtmp.gop",
+      predicate: "idr_per_boundary",
+      value: 2,
+    });
+    store.writeFact({
+      scope: "project:b",
+      subject: "rtmp.gop",
+      predicate: "idr_per_boundary",
+      value: 1,
+    });
+    store.createEpisode({
+      scope: "project:a",
+      title: "Manual note",
+      summary: "no events",
+      startedAt: at,
+      endedAt: at,
+    });
+    store.appendEvent({
+      scope: "project:a",
+      kind: "turn.summary",
+      occurredAt: at,
+      payload: { sessionId: "ses_audit", message: "open" },
+    });
+    store.close();
+
+    const json = run(["audit", "--db", path, "--json"]);
+    assert.equal(json.status, 0, json.stderr);
+    const report = JSON.parse(json.stdout);
+    assert.equal(report.sameKey[0].scopeCount, 2);
+    assert.equal(report.episodesWithoutEvents.length, 1);
+    assert.equal(report.unconsolidatedSessions[0].sessionId, "ses_audit");
+    assert.ok(report.db.bytes > 0);
+
+    const text = run(["audit", "--db", path]);
+    assert.match(text.stdout, /## Same-key across scopes/);
+    assert.match(text.stdout, /ses_audit/);
+  });
+});

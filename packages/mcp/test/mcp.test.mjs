@@ -83,6 +83,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_consolidate"));
     assert.ok(names.includes("memory_search"));
     assert.ok(names.includes("memory_related"));
+    assert.ok(names.includes("memory_audit"));
     assert.ok(names.includes("memory_projects"));
     assert.ok(names.includes("memory_rollup"));
 
@@ -250,6 +251,16 @@ test("MCP tools write, recall and resume across process restarts", async () => {
         (item) => item.id === otherFact.id && item.relation === "same-key",
       ),
     );
+
+    const audit = parse(
+      await client.callTool({ name: "memory_audit", arguments: {} }),
+    );
+    assert.ok(
+      audit.sameKey.some(
+        (group) => group.subject === "shared" && group.predicate === "key",
+      ),
+    );
+    assert.ok(Array.isArray(audit.unconsolidatedSessions));
 
     const linkedFact = parse(
       await client.callTool({

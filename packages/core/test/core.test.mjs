@@ -1426,3 +1426,67 @@ test("v5 migration 遇到大小寫碰撞時拒絕並回滾", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("auditMemory 找出 same-key、跨 scope link 與未整併項目", () => {
+  const store = new MemoryStore();
+  const at = "2026-11-29T00:00:00.000Z";
+  const fact = store.writeFact({
+    scope: "project:a",
+    subject: "rtmp.gop",
+    predicate: "idr_per_boundary",
+    value: 2,
+  });
+  store.writeFact({
+    scope: "project:b",
+    subject: "rtmp.gop",
+    predicate: "idr_per_boundary",
+    value: 1,
+  });
+  store.link({
+    fromType: "fact",
+    fromId: fact.id,
+    toType: "project",
+    toId: "project:b",
+    relation: "related",
+  });
+  store.createEpisode({
+    scope: "project:a",
+    title: "No source events",
+    summary: "manual",
+    startedAt: at,
+    endedAt: at,
+  });
+  store.appendEvent({
+    scope: "project:a",
+    kind: "turn.summary",
+    occurredAt: at,
+    payload: { sessionId: "ses_open", message: "not consolidated" },
+  });
+
+  const report = store.auditMemory();
+  const group = report.sameKey.find(
+    (entry) =>
+      entry.subject === "rtmp.gop" && entry.predicate === "idr_per_boundary",
+  );
+  assert.equal(group.scopeCount, 2);
+  assert.equal(group.facts.length, 2);
+  assert.ok(
+    report.crossScopeLinks.some(
+      (entry) =>
+        entry.fromScope === "project:a" &&
+        entry.toType === "project" &&
+        entry.toId === "project:b",
+    ),
+  );
+  assert.ok(
+    report.episodesWithoutEvents.some(
+      (entry) => entry.title === "No source events",
+    ),
+  );
+  assert.ok(
+    report.unconsolidatedSessions.some(
+      (entry) => entry.sessionId === "ses_open" && entry.turns === 1,
+    ),
+  );
+  store.close();
+});

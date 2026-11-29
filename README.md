@@ -88,7 +88,7 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
 `memory_consolidate`、`memory_session_end`、`memory_search`、`memory_related`、
-`memory_projects`、`memory_rollup`、`memory_link`、`memory_status`。
+`memory_projects`、`memory_rollup`、`memory_audit`、`memory_link`、`memory_status`。
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
@@ -177,6 +177,7 @@ Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_sessi
 ```powershell
 node packages\cli\src\index.mjs resume --scope project:memorykit
 node packages\cli\src\index.mjs status
+node packages\cli\src\index.mjs audit
 node packages\cli\src\index.mjs scope-alias --alias project:legacy --scope project:app
 node packages\cli\src\index.mjs scope-alias --list
 node packages\cli\src\index.mjs doctor
@@ -214,6 +215,9 @@ episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload �
 `doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；
 `--json` 可供腳本使用。
+
+`audit` 是唯讀資料審核：跨 scope 的同 key 事實、可疑的跨 scope link、沒有來源 events 的
+episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` 可供腳本使用。
 
 `scope-alias` 管理別名：`--alias <id> --scope <target>` 新增或改指向；`--list` 列出；
 `--remove --alias <id>` 移除。alias 與 target 都會正規化為小寫；alias 不可與現有 scope 同名。

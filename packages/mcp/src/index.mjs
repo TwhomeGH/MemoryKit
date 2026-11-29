@@ -403,6 +403,16 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_audit",
+  {
+    description:
+      "Read-only audit: cross-scope same-key facts, cross-scope links, episodes without events, unconsolidated sessions and archive state.",
+    inputSchema: {},
+  },
+  tool(async () => store.auditMemory()),
+);
+
+server.registerTool(
   "memory_status",
   {
     description: "Show MemoryKit database path, default scope and table counts.",

@@ -1941,6 +1941,140 @@ export class MemoryStore {
     };
   }
 
+  /**
+   * 唯讀資料審核：找出跨 scope 的同 key 事實、可疑的跨 scope 引用、
+   * 沒有來源 event 的 episode，以及尚未 consolidate 的 session。
+   *
+   * @returns {Record<string, unknown>}
+   */
+  auditMemory() {
+    const sameKeyRows = this.db
+      .prepare(
+        `SELECT subject, predicate, COUNT(*) AS count,
+           COUNT(DISTINCT scope_id) AS scope_count
+         FROM facts
+         WHERE superseded_by IS NULL
+         GROUP BY subject, predicate
+         HAVING count > 1
+         ORDER BY scope_count DESC, count DESC
+         LIMIT 50`,
+      )
+      .all();
+    const sameKey = sameKeyRows.map((group) => ({
+      subject: group.subject,
+      predicate: group.predicate,
+      scopeCount: group.scope_count,
+      facts: this.db
+        .prepare(
+          `SELECT * FROM facts
+           WHERE subject = ? AND predicate = ? AND superseded_by IS NULL
+           ORDER BY recorded_at DESC`,
+        )
+        .all(group.subject, group.predicate)
+        .map(factFromRow),
+    }));
+
+    const crossScopeLinks = [];
+    const links = this.db
+      .prepare(
+        `SELECT * FROM links
+         WHERE to_type IN ('project', 'domain')
+         ORDER BY created_at DESC
+         LIMIT 200`,
+      )
+      .all();
+    for (const link of links) {
+      let source = null;
+      if (link.from_type === "fact") {
+        const fact = this.getFact(link.from_id);
+        if (fact) {
+          source = {
+            scope: fact.scope,
+            label: `${fact.subject}/${fact.predicate}`,
+          };
+        }
+      } else if (link.from_type === "episode") {
+        const episode = this.getEpisode(link.from_id);
+        if (episode) {
+          source = { scope: episode.scope, label: episode.title };
+        }
+      }
+      if (!source) continue;
+      const target = normalizeScopeId(link.to_id);
+      if (source.scope === target) continue;
+      crossScopeLinks.push({
+        fromType: link.from_type,
+        fromId: link.from_id,
+        fromScope: source.scope,
+        fromLabel: source.label,
+        toType: link.to_type,
+        toId: target,
+        relation: link.relation,
+      });
+    }
+
+    const episodesWithoutEvents = this.db
+      .prepare(
+        `SELECT e.id, e.scope_id, e.title, e.started_at, e.source
+         FROM episodes e
+         WHERE NOT EXISTS (
+           SELECT 1 FROM episode_events ee WHERE ee.episode_id = e.id
+         )
+         ORDER BY e.started_at DESC
+         LIMIT 50`,
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        scope: row.scope_id,
+        title: row.title,
+        startedAt: row.started_at,
+        source: row.source,
+      }));
+
+    const unconsolidatedSessions = this.db
+      .prepare(
+        `SELECT scope_id, session_id, COUNT(*) AS turns,
+           MAX(occurred_at) AS last_at
+         FROM events
+         WHERE kind = 'turn.summary' AND session_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM episodes e
+             WHERE e.scope_id = events.scope_id
+               AND e.session_id = events.session_id
+           )
+         GROUP BY scope_id, session_id
+         ORDER BY last_at DESC
+         LIMIT 50`,
+      )
+      .all()
+      .map((row) => ({
+        scope: row.scope_id,
+        sessionId: row.session_id,
+        turns: row.turns,
+        lastAt: row.last_at,
+      }));
+
+    const archived = this.db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM events WHERE payload_archived_at IS NOT NULL",
+      )
+      .get();
+
+    return {
+      generatedAt: now(),
+      stats: this.stats(),
+      scopes: this.listScopes(),
+      aliases: this.listScopeAliases(),
+      sameKey,
+      crossScopeLinks,
+      episodesWithoutEvents,
+      unconsolidatedSessions,
+      archivedPayloads: archived.count,
+      archive: this.getArchiveInfo(),
+    };
+  }
+
   /** 資料庫目前的 schema 版本。 */
   get schemaVersion() {
     const row = this.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get();

@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 00:52 唯讀 audit
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - 有跨 scope、domain/project 與 alias 後，需要一個不改資料的整體檢查入口
+
+### 修改
+
+- `auditMemory()`：回傳 scopes、aliases、跨 scope 同 key 事實、跨 scope links、沒有來源 events 的 episodes、尚未 consolidate 的 sessions、archived payload 數與 archive 狀態。
+- CLI `memorykit audit`（`--json`）。
+- MCP `memory_audit`。
+- 只讀；不做 scope move、不改任何資料。
+
+### 驗證
+
+- 真實 DB：`rtmp.gop/idr_per_boundary` 在 `domain:rtmp` 與 `project:oryx` 各一筆；OpenBuildNet 6 turns、MemoryKit 1 turn 尚未 consolidate。
+- `npm test`：core 28、cli 20、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 16:24 scope 小寫 canonical 與 alias
 
 **類型**: 行為變更 · **檔案**: `packages/core/src/scope.mjs`、`packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/index.mjs`
