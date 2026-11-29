@@ -14,6 +14,7 @@ import { MemoryStore, resolveScope } from "@memorykit/core";
 
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
 import { createArchive } from "./archive.mjs";
+import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
 
 const USAGE = `memorykit <command> [options]
@@ -27,6 +28,8 @@ Commands:
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
+  prune    Offload old event payloads to a cold archive (dry-run by default)
+  restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event only
 
@@ -41,10 +44,14 @@ Options:
   --rollup-days <n>   Append a recent-project section to resume (default: off)
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
+  --before <iso>      Cutoff timestamp for prune (required)
+  --apply             Actually offload payloads (prune)
+  --include-unconsolidated  Include events without an episode link
+  --archive <dir>     Payload archive directory for restore-payloads
   --json              Machine-readable output for doctor
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
-  --force             Write even if another episode overlaps
+  --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
   --omit-if-empty    Print nothing when the scope has no facts or episodes (for host hooks)
@@ -93,6 +100,14 @@ function parseOptions(args) {
     }
     if (arg === "--no-facts") {
       options["no-facts"] = true;
+      continue;
+    }
+    if (arg === "--apply") {
+      options.apply = true;
+      continue;
+    }
+    if (arg === "--include-unconsolidated") {
+      options["include-unconsolidated"] = true;
       continue;
     }
     if (!arg.startsWith("--")) {
@@ -265,6 +280,48 @@ try {
         ? `${JSON.stringify(rollup, null, 2)}\n`
         : rollup.text,
     );
+  } else if (command === "prune") {
+    const before = options.before;
+    if (!before) {
+      throw new Error("prune requires --before <ISO timestamp>");
+    }
+    const cutoff = Date.parse(before);
+    if (Number.isNaN(cutoff)) {
+      throw new Error("--before must be a valid timestamp");
+    }
+    if (!options.force && cutoff > Date.now() - 7 * 86_400_000) {
+      throw new Error(
+        "--before must be at least 7 days ago; pass --force to override",
+      );
+    }
+
+    const includeUnconsolidated = options["include-unconsolidated"] === true;
+    if (!options.apply) {
+      const plan = store.planPayloadPrune({ before, includeUnconsolidated });
+      process.stdout.write(
+        `${JSON.stringify({ dryRun: true, ...summarizePlan(plan) }, null, 2)}\n`,
+      );
+    } else {
+      if (!options.output) {
+        throw new Error("prune --apply requires --output <dir>");
+      }
+      const result = applyPayloadPrune({
+        store,
+        outputDir: options.output,
+        before,
+        includeUnconsolidated,
+      });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    }
+  } else if (command === "restore-payloads") {
+    if (!options.archive) {
+      throw new Error("restore-payloads requires --archive <dir>");
+    }
+    const result = restorePayloadArchive({
+      store,
+      archivePath: options.archive,
+    });
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else if (command === "export") {
     const json = `${JSON.stringify(store.exportJson(), null, 2)}\n`;
     if (options.output) {

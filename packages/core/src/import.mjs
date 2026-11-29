@@ -27,6 +27,21 @@ function scalar(value, fallback = null) {
   return value === undefined ? fallback : value;
 }
 
+/** 從舊版 export 的 payload_json 補出 session_id。 */
+function sessionIdOf(row) {
+  if (row.session_id !== undefined && row.session_id !== null) {
+    return row.session_id;
+  }
+  try {
+    const payload = JSON.parse(row.payload_json ?? "{}");
+    return payload && typeof payload.sessionId === "string"
+      ? payload.sessionId
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {Record<string, unknown>} data
@@ -91,8 +106,9 @@ export function importJson(db, data) {
     const insertEvent = db.prepare(
       `INSERT OR IGNORE INTO events(
         id, scope_id, kind, source, occurred_at, recorded_at,
-        visibility, payload_json, metadata_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visibility, payload_json, metadata_json, session_id,
+        payload_archived_at, payload_archive_ref, payload_sha256
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const row of events) {
       const result = insertEvent.run(
@@ -105,6 +121,10 @@ export function importJson(db, data) {
         row.visibility,
         scalar(row.payload_json, "{}"),
         scalar(row.metadata_json, "{}"),
+        sessionIdOf(row),
+        scalar(row.payload_archived_at, null),
+        scalar(row.payload_archive_ref, null),
+        scalar(row.payload_sha256, null),
       );
       if (result.changes === 1) {
         inserted.events += 1;

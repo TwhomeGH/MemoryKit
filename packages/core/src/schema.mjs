@@ -103,6 +103,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS episodes_session
 `;
 
 /**
+ * 版本 4：事件的 session 身分與 payload 冷儲存欄位。
+ *
+ * `session_id` 從 payload 抽出，讓 session 查詢不必依賴 payload；
+ * payload offload 後 event header 與 provenance 仍保留。
+ */
+export const EVENT_ARCHIVE_SCHEMA = `
+ALTER TABLE events ADD COLUMN session_id TEXT;
+ALTER TABLE events ADD COLUMN payload_archived_at TEXT;
+ALTER TABLE events ADD COLUMN payload_archive_ref TEXT;
+ALTER TABLE events ADD COLUMN payload_sha256 TEXT;
+
+UPDATE events
+SET session_id = json_extract(payload_json, '$.sessionId')
+WHERE session_id IS NULL;
+
+CREATE INDEX IF NOT EXISTS events_session
+  ON events(scope_id, session_id);
+`;
+
+/**
  * @typedef {{
  *   version: number,
  *   name: string,
@@ -125,6 +145,11 @@ export const MIGRATIONS = [
     version: 3,
     name: "episode-session",
     up: (db) => db.exec(EPISODE_SESSION_SCHEMA),
+  },
+  {
+    version: 4,
+    name: "event-archive",
+    up: (db) => db.exec(EVENT_ARCHIVE_SCHEMA),
   },
 ];
 

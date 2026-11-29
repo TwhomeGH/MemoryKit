@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 12:47 schema v4：payload offload 與 prune
+
+**類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/core/src/import.mjs`、`packages/cli/src/prune.mjs`
+
+### 問題 - events 會無限成長，但直接刪除會破壞 episode_events 與 facts 的 provenance
+
+### 修改
+
+- schema v4：`events.session_id`（從 payload 抽出）、`payload_archived_at`、`payload_archive_ref`、`payload_sha256`。
+- `planPayloadPrune()`：預設只選已連結 episode 且 `recorded_at < before` 的 events；未 consolidate 的 payload 保留。
+- CLI `prune`：預設 dry-run；`--apply` 先寫 `payloads.jsonl`＋manifest、驗證 hash 與筆數，再用 transaction 把 payload 換成 `{}`。
+- `restore-payloads`：驗證 archive 後把 payload 寫回，清除 archive 欄位。
+- `--before` 需至少 7 天前，`--force` 可覆寫；`--include-unconsolidated` 需明確指定。
+- export/import 保留新欄位；舊版 export 會從 `payload_json` 補 `session_id`。
+
+### 驗證
+
+- 真實 DB 升至 schema 4；dry-run：15 candidates、1 eligible、14 protected（未 consolidate 保留）。
+- `npm test`：core 22、cli 17、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 11:47 跨 session rollup
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`

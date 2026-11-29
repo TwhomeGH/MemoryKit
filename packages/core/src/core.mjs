@@ -54,6 +54,8 @@ function clipText(value, limit) {
 }
 
 function eventFromRow(row) {
+  const archived = Boolean(row.payload_archived_at);
+  const payload = archived ? null : parseJson(row.payload_json, {});
   return {
     id: row.id,
     scope: row.scope_id,
@@ -62,7 +64,15 @@ function eventFromRow(row) {
     occurredAt: row.occurred_at,
     recordedAt: row.recorded_at,
     visibility: row.visibility,
-    payload: parseJson(row.payload_json, {}),
+    sessionId:
+      row.session_id ??
+      (payload && typeof payload === "object" && typeof payload.sessionId === "string"
+        ? payload.sessionId
+        : null),
+    payload,
+    payloadArchived: archived,
+    archiveRef: row.payload_archive_ref ?? null,
+    payloadSha256: row.payload_sha256 ?? null,
     metadata: parseJson(row.metadata_json, {}),
   };
 }
@@ -161,6 +171,13 @@ export class MemoryStore {
     const visible = requireText(visibility, "visibility");
     const recordedAt = now();
     const happenedAt = requireTimestamp(occurredAt ?? recordedAt, "occurredAt");
+    const sessionId =
+      payload &&
+      typeof payload === "object" &&
+      !Array.isArray(payload) &&
+      typeof payload.sessionId === "string"
+        ? payload.sessionId
+        : null;
     this.ensureScope(scope);
 
     const id = randomUUID();
@@ -168,8 +185,8 @@ export class MemoryStore {
       .prepare(
         `INSERT INTO events(
           id, scope_id, kind, source, occurred_at, recorded_at,
-          visibility, payload_json, metadata_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          visibility, payload_json, metadata_json, session_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -181,6 +198,7 @@ export class MemoryStore {
         visible,
         asJson(payload),
         asJson(metadata),
+        sessionId,
       );
 
     return this.getEvent(id);
@@ -190,6 +208,148 @@ export class MemoryStore {
   getEvent(id) {
     const row = this.db.prepare("SELECT * FROM events WHERE id = ?").get(id);
     return row ? eventFromRow(row) : null;
+  }
+
+  /**
+   * 規劃 payload 冷儲存：回傳可 offload 的 events，不寫入任何資料。
+   *
+   * 預設只納入已連結到 episode 的 events；未 consolidate 的 payload 是唯一內容，
+   * 必須明確傳 `includeUnconsolidated` 才會納入。
+   *
+   * @param {{
+   *   before: string,
+   *   includeUnconsolidated?: boolean,
+   * }} input
+   */
+  planPayloadPrune({ before, includeUnconsolidated = false }) {
+    const cutoff = requireTimestamp(before, "before");
+    if (Date.parse(cutoff) > Date.now()) {
+      throw new ValidationError("before must be in the past");
+    }
+
+    const rows = this.db
+      .prepare(
+        `SELECT e.*,
+           (SELECT COUNT(*) FROM episode_events ee WHERE ee.event_id = e.id)
+             AS episode_links
+         FROM events e
+         WHERE e.recorded_at < ?
+           AND e.payload_archived_at IS NULL
+           AND e.payload_json NOT IN ('{}', '')
+         ORDER BY e.recorded_at ASC`,
+      )
+      .all(cutoff);
+
+    const packets = rows.map((row) => ({
+      ...eventFromRow(row),
+      episodeLinks: row.episode_links,
+    }));
+    const eligible = includeUnconsolidated
+      ? packets
+      : packets.filter((event) => event.episodeLinks > 0);
+    const protectedCount = includeUnconsolidated
+      ? 0
+      : packets.length - eligible.length;
+
+    return {
+      before: cutoff,
+      includeUnconsolidated,
+      totalCandidates: packets.length,
+      eligibleCount: eligible.length,
+      protectedCount,
+      bytes: eligible.reduce(
+        (sum, event) => sum + Buffer.byteLength(JSON.stringify(event.payload)),
+        0,
+      ),
+      events: eligible,
+    };
+  }
+
+  /**
+   * 把已寫入冷儲存的 payload 從 events 移除，保留 event header 與 provenance。
+   *
+   * @param {{
+   *   events: Array<{ id: string, sha256: string }>,
+   *   archiveRef: string,
+   * }} input
+   */
+  markEventPayloadsArchived({ events, archiveRef }) {
+    const ref = requireText(archiveRef, "archiveRef");
+    if (!Array.isArray(events)) {
+      throw new ValidationError("events must be an array");
+    }
+    if (events.length === 0) {
+      return { archived: 0, archivedAt: null, archiveRef: ref };
+    }
+
+    const archivedAt = now();
+    const update = this.db.prepare(
+      `UPDATE events
+       SET payload_json = '{}', payload_archived_at = ?,
+           payload_archive_ref = ?, payload_sha256 = ?
+       WHERE id = ? AND payload_archived_at IS NULL`,
+    );
+
+    this.db.exec("BEGIN");
+    try {
+      for (const event of events) {
+        const id = requireText(event?.id, "event id");
+        const sha256 = requireText(event?.sha256, "event sha256");
+        const result = update.run(archivedAt, ref, sha256, id);
+        if (result.changes !== 1) {
+          throw new ConflictError(`event payload already archived or missing: ${id}`);
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+
+    return { archived: events.length, archivedAt, archiveRef: ref };
+  }
+
+  /**
+   * 從冷儲存還原 payload；已還原的 event 會跳過。
+   *
+   * @param {{ events: Array<{ id: string, payload: unknown }> }} input
+   */
+  restoreEventPayloads({ events }) {
+    if (!Array.isArray(events)) {
+      throw new ValidationError("events must be an array");
+    }
+
+    const update = this.db.prepare(
+      `UPDATE events
+       SET payload_json = ?, payload_archived_at = NULL,
+           payload_archive_ref = NULL, payload_sha256 = NULL
+       WHERE id = ? AND payload_archived_at IS NOT NULL`,
+    );
+
+    let restored = 0;
+    let skipped = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const event of events) {
+        const id = requireText(event?.id, "event id");
+        requireJsonValue(event?.payload, "payload");
+        const result = update.run(asJson(event.payload), id);
+        if (result.changes === 1) {
+          restored += 1;
+        } else {
+          if (!this.getEvent(id)) {
+            throw new NotFoundError(`event not found: ${id}`);
+          }
+          skipped += 1;
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+
+    return { restored, skipped };
   }
 
   /**
@@ -212,7 +372,7 @@ export class MemoryStore {
       params.push(requireText(kind, "kind"));
     }
     if (sessionId !== null) {
-      clauses.push("json_extract(payload_json, '$.sessionId') = ?");
+      clauses.push("session_id = ?");
       params.push(requireText(sessionId, "sessionId"));
     }
     params.push(maxRows);
@@ -701,15 +861,15 @@ export class MemoryStore {
     requireText(scope, "scope");
     const row = this.db
       .prepare(
-        `SELECT json_extract(payload_json, '$.sessionId') AS session_id
+        `SELECT session_id
          FROM events
          WHERE scope_id = ?
            AND kind = 'turn.summary'
-           AND json_extract(payload_json, '$.sessionId') IS NOT NULL
+           AND session_id IS NOT NULL
            AND NOT EXISTS (
              SELECT 1 FROM episodes e
              WHERE e.scope_id = events.scope_id
-               AND e.session_id = json_extract(events.payload_json, '$.sessionId')
+               AND e.session_id = events.session_id
            )
          ORDER BY occurred_at DESC
          LIMIT 1`,
@@ -730,6 +890,11 @@ export class MemoryStore {
     const events = this.listEvents({ scope, sessionId, limit: 1000 }).reverse();
     if (events.length === 0) {
       throw new NotFoundError(`no events found for session: ${sessionId}`);
+    }
+    if (events.some((event) => event.payloadArchived)) {
+      throw new ConflictError(
+        `session ${sessionId} has archived payloads; restore them before consolidating`,
+      );
     }
 
     const first = events[0].occurredAt;

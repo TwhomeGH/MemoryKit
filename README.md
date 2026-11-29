@@ -162,6 +162,9 @@ node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
 node packages\cli\src\index.mjs rollup --days 30
 node packages\cli\src\index.mjs archive --output data\archives
+node packages\cli\src\index.mjs prune --before 2026-09-01
+node packages\cli\src\index.mjs prune --before 2026-09-01 --output data\payloads --apply
+node packages\cli\src\index.mjs restore-payloads --archive data\payloads\memorykit-payload-archive-...
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
 ```
@@ -173,6 +176,14 @@ episode 時改列最近工作。預設 scope 由 repo root 推導，DB 讀 `MEMO
 `manifest.json`（筆數、SHA-256、DB 路徑、schema）。寫入後會重讀並驗證 hash 與筆數；
 通過後在 DB 記錄時間與路徑，供 `doctor` 判斷備份新鮮度。它不刪除任何資料；還原用
 `import <dir>\memory.json`。
+
+`prune` 預設 dry-run，只列出符合條件的 events；`--apply` 才 offload。預設只處理**已連結
+episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload 是唯一內容，
+需明確加 `--include-unconsolidated`。`--before` 需至少 7 天前，`--force` 可覆寫。
+
+`--apply` 會先寫 `payloads.jsonl` 與 manifest、驗證 hash 與筆數，再把 payload 換成
+`{}`，保留 event header、`session_id` 與 provenance；還原用 `restore-payloads`。
+這是 schema v4 的 event archive 欄位。
 
 `export` 輸出完整資料與 schema 版本；`import` 採 merge，相同 id 保留資料庫現值，
 不覆寫。匯入在同一個 transaction 內完成，參照錯誤會整批回滾；schema 比程式新的

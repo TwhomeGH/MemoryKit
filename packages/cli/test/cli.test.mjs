@@ -532,3 +532,85 @@ test("rollup 印出期間摘要，--json 可供腳本使用", () => {
     assert.match(parsed.text, /Rollup A/);
   });
 });
+
+test("prune 先寫冷儲存再移除 payload，restore-payloads 可還原", () => {
+  withDatabase((path, root) => {
+    const store = new MemoryStore({ path });
+    const scope = "project:test";
+    const at = "2026-01-01T00:00:00.000Z";
+    const event = store.appendEvent({
+      scope,
+      kind: "turn.summary",
+      occurredAt: at,
+      payload: { sessionId: "ses_prune", message: "payload text" },
+    });
+    store.createEpisode({
+      scope,
+      title: "Prune",
+      summary: "done",
+      startedAt: at,
+      endedAt: at,
+      sessionId: "ses_prune",
+      eventIds: [event.id],
+    });
+    store.db
+      .prepare("UPDATE events SET recorded_at = ? WHERE scope_id = ?")
+      .run(at, scope);
+    store.close();
+
+    const output = join(root, "payloads");
+    const dryRun = run([
+      "prune",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--before",
+      "2026-02-01T00:00:00.000Z",
+    ]);
+    assert.equal(dryRun.status, 0, dryRun.stderr);
+    const plan = JSON.parse(dryRun.stdout);
+    assert.equal(plan.dryRun, true);
+    assert.equal(plan.eligible, 1);
+    assert.equal(plan.protected, 0);
+
+    const applied = run([
+      "prune",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--before",
+      "2026-02-01T00:00:00.000Z",
+      "--output",
+      output,
+      "--apply",
+    ]);
+    assert.equal(applied.status, 0, applied.stderr);
+    const summary = JSON.parse(applied.stdout);
+    assert.equal(summary.skipped, false);
+    assert.equal(summary.manifest.eventCount, 1);
+
+    const pruned = new MemoryStore({ path });
+    assert.equal(pruned.getEvent(event.id).payloadArchived, true);
+    assert.equal(pruned.getEvent(event.id).payload, null);
+    pruned.close();
+
+    const restored = run([
+      "restore-payloads",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--archive",
+      summary.directory,
+    ]);
+    assert.equal(restored.status, 0, restored.stderr);
+    assert.equal(JSON.parse(restored.stdout).restored, 1);
+
+    const reopened = new MemoryStore({ path });
+    assert.equal(reopened.getEvent(event.id).payloadArchived, false);
+    assert.equal(reopened.getEvent(event.id).payload.message, "payload text");
+    reopened.close();
+  });
+});

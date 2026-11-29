@@ -368,7 +368,7 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     legacy.exec(SCHEMA);
     legacy
       .prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)")
-      .run(String(SCHEMA_VERSION - 1));
+      .run(String(SCHEMA_VERSION - 2));
     legacy.close();
 
     const store = new MemoryStore({ path });
@@ -403,7 +403,7 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
     );
     assert.deepEqual(
       rows.map((row) => row.note),
-      ["baseline", "baseline", ""],
+      ["baseline", "baseline", "", ""],
     );
     check.close();
   } finally {
@@ -1006,5 +1006,98 @@ test("renderResume 可用 rollupDays 補上近期專案摘要", () => {
   });
   assert.match(withRollup, /## 專案摘要（近 30 天）/);
   assert.match(withRollup, /E20 summary/);
+  store.close();
+});
+
+test("payload prune 預設只處理已 consolidate 的 events，還原後 payload 回來", () => {
+  const store = new MemoryStore();
+  const scope = "project:prune";
+  const at = "2026-01-01T00:00:00.000Z";
+
+  const consolidated = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    occurredAt: at,
+    payload: { sessionId: "ses_prune", message: "keep payload" },
+  });
+  const unconsolidated = store.appendEvent({
+    scope,
+    kind: "note",
+    occurredAt: at,
+    payload: { text: "only content" },
+  });
+  store.createEpisode({
+    scope,
+    title: "Prune session",
+    summary: "done",
+    startedAt: at,
+    endedAt: at,
+    sessionId: "ses_prune",
+    eventIds: [consolidated.id],
+  });
+  store.db
+    .prepare("UPDATE events SET recorded_at = ? WHERE scope_id = ?")
+    .run(at, scope);
+
+  const cutoff = "2026-02-01T00:00:00.000Z";
+  const plan = store.planPayloadPrune({ before: cutoff });
+  assert.equal(plan.eligibleCount, 1);
+  assert.equal(plan.protectedCount, 1);
+  assert.equal(plan.events[0].id, consolidated.id);
+
+  const all = store.planPayloadPrune({
+    before: cutoff,
+    includeUnconsolidated: true,
+  });
+  assert.equal(all.eligibleCount, 2);
+
+  store.markEventPayloadsArchived({
+    events: [{ id: consolidated.id, sha256: "abc123" }],
+    archiveRef: "payloads.jsonl",
+  });
+  const archived = store.getEvent(consolidated.id);
+  assert.equal(archived.payload, null);
+  assert.equal(archived.payloadArchived, true);
+  assert.equal(archived.archiveRef, "payloads.jsonl");
+  assert.equal(archived.sessionId, "ses_prune");
+  assert.equal(
+    store.listEvents({ scope, sessionId: "ses_prune" })[0].id,
+    consolidated.id,
+  );
+  assert.throws(
+    () => store.buildSessionDraft({ scope, sessionId: "ses_prune" }),
+    ConflictError,
+  );
+  assert.equal(store.planPayloadPrune({ before: cutoff }).eligibleCount, 0);
+
+  const copy = new MemoryStore();
+  copy.importJson(store.exportJson());
+  const copied = copy.getEvent(consolidated.id);
+  assert.equal(copied.payloadArchived, true);
+  assert.equal(copied.sessionId, "ses_prune");
+  assert.equal(copied.archiveRef, "payloads.jsonl");
+  copy.close();
+
+  const restored = store.restoreEventPayloads({
+    events: [
+      {
+        id: consolidated.id,
+        payload: { sessionId: "ses_prune", message: "keep payload" },
+      },
+    ],
+  });
+  assert.equal(restored.restored, 1);
+  assert.equal(restored.skipped, 0);
+  assert.equal(store.getEvent(consolidated.id).payload.message, "keep payload");
+  assert.equal(store.getEvent(consolidated.id).payloadArchived, false);
+  assert.equal(
+    store.buildSessionDraft({ scope, sessionId: "ses_prune" }).summary,
+    "keep payload",
+  );
+  assert.equal(
+    store.planPayloadPrune({ before: cutoff }).eligibleCount,
+    1,
+  );
+  assert.equal(unconsolidated.id.length > 0, true);
   store.close();
 });
