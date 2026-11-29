@@ -82,6 +82,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_journal_today"));
     assert.ok(names.includes("memory_consolidate"));
     assert.ok(names.includes("memory_search"));
+    assert.ok(names.includes("memory_related"));
     assert.ok(names.includes("memory_projects"));
     assert.ok(names.includes("memory_rollup"));
 
@@ -216,6 +217,40 @@ test("MCP tools write, recall and resume across process restarts", async () => {
       }),
     );
     assert.equal(scoped.results.length, 0);
+    assert.equal(scoped.suggestedScopes[0].scope, "project:other");
+    const current = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          subject: "shared",
+          predicate: "key",
+          value: "current",
+        },
+      }),
+    );
+    const otherFact = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          scope: "project:other",
+          subject: "shared",
+          predicate: "key",
+          value: "other",
+        },
+      }),
+    );
+    const related = parse(
+      await client.callTool({
+        name: "memory_related",
+        arguments: { type: "fact", id: current.id },
+      }),
+    );
+    assert.ok(
+      related.related.some(
+        (item) => item.id === otherFact.id && item.relation === "same-key",
+      ),
+    );
+
     const cross = parse(
       await client.callTool({
         name: "memory_search",

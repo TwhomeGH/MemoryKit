@@ -1101,3 +1101,98 @@ test("payload prune 預設只處理已 consolidate 的 events，還原後 payloa
   assert.equal(unconsolidated.id.length > 0, true);
   store.close();
 });
+
+test("getRelated 自動串起 same-key、共用引用與 provenance，不依賴手動 link", () => {
+  const store = new MemoryStore();
+  const at = "2026-11-29T00:00:00.000Z";
+  const streamScope = "project:stream";
+  const oryxScope = "project:oryx";
+
+  const event = store.appendEvent({
+    scope: streamScope,
+    kind: "note",
+    occurredAt: at,
+    payload: { text: "IDR observation" },
+  });
+  const fact = store.writeFact({
+    scope: streamScope,
+    subject: "push.encoder",
+    predicate: "idr_per_gop_boundary",
+    value: "2 (commit cb1280f7, docs/pushdiag.md)",
+    sourceEventId: event.id,
+  });
+  store.createEpisode({
+    scope: streamScope,
+    title: "Push diagnostics",
+    summary: "double IDR finding",
+    startedAt: at,
+    endedAt: at,
+    eventIds: [event.id],
+  });
+  const oryxFact = store.writeFact({
+    scope: oryxScope,
+    subject: "push.encoder",
+    predicate: "idr_per_gop_boundary",
+    value: "1",
+  });
+  store.createEpisode({
+    scope: oryxScope,
+    title: "Oryx finding",
+    summary: "see cb1280f7 and docs/pushdiag.md",
+    startedAt: at,
+    endedAt: at,
+  });
+  store.link({
+    fromType: "fact",
+    fromId: fact.id,
+    toType: "artifact",
+    toId: "docs/pushdiag.md",
+    relation: "documented_in",
+  });
+  store.writeFact({
+    scope: oryxScope,
+    subject: "debug",
+    predicate: "marker",
+    value: "ONLY-B-TOKEN",
+  });
+
+  const related = store.getRelated({ type: "fact", id: fact.id });
+  const find = (type, id) =>
+    related.related.find((item) => item.type === type && item.id === id);
+
+  assert.equal(find("fact", oryxFact.id).relation, "same-key");
+  assert.ok(
+    related.related.some(
+      (item) => item.type === "artifact" && item.id === "docs/pushdiag.md",
+    ),
+  );
+  assert.ok(
+    related.related.some(
+      (item) =>
+        item.type === "episode" &&
+        item.scope === streamScope &&
+        item.relation === "provenance",
+    ),
+  );
+  assert.ok(
+    related.related.some(
+      (item) =>
+        item.type === "episode" &&
+        item.scope === oryxScope &&
+        item.relation === "shared-token",
+    ),
+  );
+  assert.ok(
+    related.relatedScopes.some((entry) => entry.scope === oryxScope),
+  );
+
+  const suggestions = store.searchMemory({
+    scope: streamScope,
+    query: "ONLY-B-TOKEN",
+  });
+  assert.equal(suggestions.results.length, 0);
+  assert.equal(suggestions.suggestedScopes[0].scope, oryxScope);
+  assert.equal(suggestions.suggestedScopes[0].facts, 1);
+
+  store.close();
+});

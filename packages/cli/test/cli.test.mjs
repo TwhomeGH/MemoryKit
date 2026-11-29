@@ -614,3 +614,59 @@ test("prune 先寫冷儲存再移除 payload，restore-payloads 可還原", () =
     reopened.close();
   });
 });
+
+test("related 找出跨 scope 的 same-key 事實", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const local = store.writeFact({
+      scope: "project:test",
+      subject: "push.encoder",
+      predicate: "idr_per_gop_boundary",
+      value: "2",
+    });
+    const other = store.writeFact({
+      scope: "project:other",
+      subject: "push.encoder",
+      predicate: "idr_per_gop_boundary",
+      value: "1",
+    });
+    store.close();
+
+    const text = run([
+      "related",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--type",
+      "fact",
+      "--id",
+      local.id,
+    ]);
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /project:other/);
+    assert.match(text.stdout, /same-key/);
+
+    const json = run([
+      "related",
+      "--db",
+      path,
+      "--scope",
+      "project:test",
+      "--type",
+      "fact",
+      "--id",
+      local.id,
+      "--json",
+    ]);
+    const parsed = JSON.parse(json.stdout);
+    assert.ok(
+      parsed.related.some(
+        (item) => item.id === other.id && item.relation === "same-key",
+      ),
+    );
+    assert.ok(
+      parsed.relatedScopes.some((entry) => entry.scope === "project:other"),
+    );
+  });
+});

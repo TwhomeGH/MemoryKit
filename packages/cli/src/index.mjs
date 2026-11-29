@@ -28,6 +28,7 @@ Commands:
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
+  related  Show related objects for a fact, episode or event (read-only)
   prune    Offload old event payloads to a cold archive (dry-run by default)
   restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
@@ -40,7 +41,9 @@ Options:
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
   --days <n>          Lookback window for rollup (default: 30)
-  --limit <n>         Max episodes in rollup (default: 20)
+  --limit <n>         Max episodes in rollup, or results in related (default: 20)
+  --type <kind>       Object type for related: fact, episode or event
+  --id <id>           Object id for related
   --rollup-days <n>   Append a recent-project section to resume (default: off)
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
@@ -149,6 +152,34 @@ function integerOption(value, flag, fallback, max = 100) {
     throw new Error(`--${flag} must be an integer between 1 and ${max}`);
   }
   return parsed;
+}
+
+/** @param {ReturnType<import("@memorykit/core").MemoryStore["getRelated"]>} result */
+function formatRelated(result) {
+  const lines = [
+    `${result.subject.type}: ${result.subject.label} (${result.subject.scope})`,
+    "",
+  ];
+  if (result.related.length === 0) {
+    lines.push("（沒有相關項目）", "");
+  } else {
+    for (const item of result.related) {
+      const evidence = item.evidence ? `: ${item.evidence}` : "";
+      lines.push(
+        `- [${item.relation}${evidence}] ${item.type} · ${item.scope ?? "-"} · ${item.label}` +
+          (item.snippet ? ` — ${item.snippet}` : ""),
+      );
+    }
+    lines.push("");
+  }
+  if (result.relatedScopes.length > 0) {
+    lines.push(
+      `Scopes: ${result.relatedScopes
+        .map((entry) => `${entry.scope} (${entry.count})`)
+        .join("、")}`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 /** @param {unknown} error */
@@ -279,6 +310,18 @@ try {
       options.json
         ? `${JSON.stringify(rollup, null, 2)}\n`
         : rollup.text,
+    );
+  } else if (command === "related") {
+    if (!options.type || !options.id) {
+      throw new Error("related requires --type <fact|episode|event> --id <id>");
+    }
+    const result = store.getRelated({
+      type: options.type,
+      id: options.id,
+      limit: integerOption(options.limit, "limit", 20),
+    });
+    process.stdout.write(
+      options.json ? `${JSON.stringify(result, null, 2)}\n` : formatRelated(result),
     );
   } else if (command === "prune") {
     const before = options.before;

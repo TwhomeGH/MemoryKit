@@ -113,6 +113,26 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_related",
+  {
+    description:
+      "Find objects related to a fact, episode or event via links, provenance, same subject/predicate, and exact shared references (commit, path, URL, scope). Works without manual links.",
+    inputSchema: {
+      type: z.enum(["fact", "episode", "event"]),
+      id: z.string().min(1),
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.getRelated({
+      type: args.type,
+      id: args.id,
+      limit: args.limit || 20,
+    });
+  }),
+);
+
+server.registerTool(
   "memory_observe",
   {
     description:

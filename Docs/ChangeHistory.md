@@ -1,5 +1,30 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 13:02 關聯讀取：memory_related 與 suggestedScopes
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`
+
+### 問題 - `links` 只能寫不能讀；跨專案知識存在但沒有被感知，且不能依賴人工補 link
+
+### 修改
+
+- `getRelated()`：以 fact／episode／event 為起點，自動串起：
+  - 明確 `links`
+  - provenance（source event、`episode_events`、`facts.source_event_id`）
+  - 相同 `subject`/`predicate`
+  - 共用的精確引用（commit、檔案路徑、URL、`project:` scope）
+- `memory_search` 在當前 scope 沒有結果時回 `suggestedScopes`（只列 scope 與筆數，不含內容）。
+- MCP `memory_related`；CLI `related --type --id`。
+- 全域 instruction 補「先看 suggestedScopes，再用 memory_related」。
+- 全部精確比對，不做模糊比對。
+
+### 驗證
+
+- core 23：same-key、共用 commit/path、provenance、跨 scope suggestion。
+- cli 18、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 12:47 schema v4：payload offload 與 prune
 
 **類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/core/src/import.mjs`、`packages/cli/src/prune.mjs`

@@ -47,6 +47,46 @@ function summarizeValue(value, limit = 200) {
   return oneLine.length > limit ? `${oneLine.slice(0, limit - 1)}…` : oneLine;
 }
 
+/** 高訊號引用：commit、檔案路徑、URL、scope 名稱。 */
+const REFERENCE_PATTERNS = [
+  /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi,
+  /\b(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[A-Za-z0-9_.-]+[\\/])+[A-Za-z0-9_.-]+\.(?:md|mjs|js|ts|tsx|jsx|json|py|rs|go|kt|java|yml|yaml|toml|sql|sh|ps1|cmd|txt|html|css|pdf)\b/gi,
+  /\bhttps?:\/\/[^\s<>"')]+/gi,
+  /\bproject:[A-Za-z0-9_.-]+\b/g,
+];
+
+/**
+ * 抽出可用於跨 scope 關聯的精確引用；不做模糊比對。
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function extractReferenceTokens(text) {
+  const seen = new Set();
+  const tokens = [];
+  for (const pattern of REFERENCE_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      const value = match[0];
+      const key = value.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        tokens.push(value);
+      }
+      if (tokens.length >= 8) {
+        return tokens;
+      }
+    }
+  }
+  return tokens;
+}
+
+const RELATION_PRIORITY = {
+  explicit: 0,
+  provenance: 1,
+  "same-key": 2,
+  "shared-token": 3,
+};
+
 /** 保留換行的截斷，供 session 草稿摘要使用。 */
 function clipText(value, limit) {
   const trimmed = value.trim();
@@ -616,6 +656,278 @@ export class MemoryStore {
           createdAt: row.created_at,
         }
       : null;
+  }
+
+  /**
+   * 找出與某個 fact／episode／event 相關的項目。
+   *
+   * 關聯來源依序為：明確 links、provenance（source event／episode）、
+   * 相同 subject/predicate、以及共用的高訊號引用（commit、路徑、URL、scope）。
+   * 全部是精確比對，不做模糊猜測。
+   *
+   * @param {{ type: string, id: string, limit?: number }} input
+   */
+  getRelated({ type, id, limit = 20 }) {
+    const kind = requireText(type, "type");
+    const targetId = requireText(id, "id");
+    const maxRows = normalizeLimit(limit, 20);
+
+    let subject;
+    if (kind === "fact") {
+      subject = this.getFact(targetId);
+    } else if (kind === "episode") {
+      subject = this.getEpisode(targetId);
+    } else if (kind === "event") {
+      subject = this.getEvent(targetId);
+    } else {
+      throw new ValidationError("type must be fact, episode or event");
+    }
+    if (!subject) {
+      throw new NotFoundError(`${kind} not found: ${targetId}`);
+    }
+
+    const related = [];
+    const seen = new Set([`${kind}:${targetId}`]);
+    const add = (entry) => {
+      if (!entry) return;
+      const key = `${entry.type}:${entry.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      related.push(entry);
+    };
+
+    const factEntry = (fact, relation, evidence = null) => ({
+      type: "fact",
+      id: fact.id,
+      scope: fact.scope,
+      label: `${fact.subject}/${fact.predicate}`,
+      snippet: summarizeValue(fact.value, 200),
+      relation,
+      evidence,
+      recordedAt: fact.recordedAt,
+    });
+    const episodeEntry = (episode, relation, evidence = null) => ({
+      type: "episode",
+      id: episode.id,
+      scope: episode.scope,
+      label: episode.title,
+      snippet: summarizeValue(episode.summary, 200),
+      relation,
+      evidence,
+      recordedAt: episode.recordedAt,
+    });
+    const eventEntry = (event, relation, evidence = null) => ({
+      type: "event",
+      id: event.id,
+      scope: event.scope,
+      label: `${event.kind}${event.sessionId ? ` · ${event.sessionId}` : ""}`,
+      snippet: event.payloadArchived
+        ? "(payload archived)"
+        : summarizeValue(event.payload, 160),
+      relation,
+      evidence,
+      recordedAt: event.occurredAt,
+    });
+
+    const episodesForEvent = (eventId) =>
+      this.db
+        .prepare(
+          `SELECT e.* FROM episodes e
+           JOIN episode_events ee ON ee.episode_id = e.id
+           WHERE ee.event_id = ?`,
+        )
+        .all(eventId)
+        .map((row) => this.getEpisode(row.id));
+
+    const factsForEvents = (eventIds) => {
+      if (eventIds.length === 0) return [];
+      const placeholders = eventIds.map(() => "?").join(", ");
+      return this.db
+        .prepare(
+          `SELECT * FROM facts
+           WHERE source_event_id IN (${placeholders})
+           ORDER BY recorded_at DESC`,
+        )
+        .all(...eventIds)
+        .map(factFromRow);
+    };
+
+    // 1. 明確 links（可連到其他 scope、檔案、commit、URL、service）。
+    const links = this.db
+      .prepare(
+        `SELECT * FROM links
+         WHERE (from_type = ? AND from_id = ?) OR (to_type = ? AND to_id = ?)`,
+      )
+      .all(kind, targetId, kind, targetId);
+    for (const link of links) {
+      const isFrom = link.from_type === kind && link.from_id === targetId;
+      const otherType = isFrom ? link.to_type : link.from_type;
+      const otherId = isFrom ? link.to_id : link.from_id;
+      if (otherType === "fact") {
+        const fact = this.getFact(otherId);
+        if (fact) add(factEntry(fact, "explicit", link.relation));
+      } else if (otherType === "episode") {
+        const episode = this.getEpisode(otherId);
+        if (episode) add(episodeEntry(episode, "explicit", link.relation));
+      } else if (otherType === "event") {
+        const event = this.getEvent(otherId);
+        if (event) add(eventEntry(event, "explicit", link.relation));
+      } else if (otherType === "scope" || otherType === "project") {
+        add({
+          type: "scope",
+          id: otherId,
+          scope: otherId,
+          label: otherId,
+          snippet: null,
+          relation: "explicit",
+          evidence: link.relation,
+          recordedAt: null,
+        });
+      } else {
+        add({
+          type: otherType,
+          id: otherId,
+          scope: null,
+          label: otherId,
+          snippet: null,
+          relation: "explicit",
+          evidence: link.relation,
+          recordedAt: null,
+        });
+      }
+    }
+
+    // 2. Provenance：source event、episode_events 與 facts.source_event_id。
+    if (kind === "fact" && subject.sourceEventId) {
+      const event = this.getEvent(subject.sourceEventId);
+      if (event) {
+        add(eventEntry(event, "provenance", "source_event"));
+        for (const episode of episodesForEvent(event.id)) {
+          add(episodeEntry(episode, "provenance", "episode_events"));
+        }
+      }
+    } else if (kind === "episode") {
+      for (const eventId of subject.eventIds) {
+        const event = this.getEvent(eventId);
+        if (event) add(eventEntry(event, "provenance", "episode_events"));
+      }
+      for (const fact of factsForEvents(subject.eventIds)) {
+        add(factEntry(fact, "provenance", "source_event"));
+      }
+    } else if (kind === "event") {
+      for (const fact of factsForEvents([subject.id])) {
+        add(factEntry(fact, "provenance", "source_event"));
+      }
+      for (const episode of episodesForEvent(subject.id)) {
+        add(episodeEntry(episode, "provenance", "episode_events"));
+      }
+    }
+
+    // 3. 相同 subject/predicate：跨 scope 也可能描述同一件事。
+    if (kind === "fact") {
+      const rows = this.db
+        .prepare(
+          `SELECT * FROM facts
+           WHERE subject = ? AND predicate = ? AND id <> ?
+             AND superseded_by IS NULL AND valid_from <= ?
+           ORDER BY recorded_at DESC
+           LIMIT ?`,
+        )
+        .all(subject.subject, subject.predicate, targetId, now(), maxRows)
+        .map(factFromRow);
+      for (const fact of rows) {
+        add(
+          factEntry(
+            fact,
+            "same-key",
+            `${subject.subject}/${subject.predicate}`,
+          ),
+        );
+      }
+    }
+
+    // 4. 精確共用引用：commit、檔案路徑、URL、scope 名稱。
+    const text =
+      kind === "fact"
+        ? `${subject.subject} ${subject.predicate} ${summarizeValue(subject.value, 400)}`
+        : kind === "episode"
+          ? `${subject.title} ${subject.summary}`
+          : `${subject.kind} ${subject.sessionId ?? ""} ${
+              subject.payloadArchived ? "" : summarizeValue(subject.payload, 400)
+            }`;
+    const tokens = extractReferenceTokens(text);
+    for (const token of tokens) {
+      const like = `%${token}%`;
+      const facts = this.db
+        .prepare(
+          `SELECT * FROM facts
+           WHERE id <> ? AND superseded_by IS NULL
+             AND (subject LIKE ? OR predicate LIKE ? OR value_text LIKE ?)
+           ORDER BY recorded_at DESC
+           LIMIT 3`,
+        )
+        .all(targetId, like, like, like)
+        .map(factFromRow);
+      for (const fact of facts) {
+        add(factEntry(fact, "shared-token", token));
+      }
+
+      const episodes = this.db
+        .prepare(
+          `SELECT * FROM episodes
+           WHERE id <> ? AND (title LIKE ? OR summary LIKE ?)
+           ORDER BY recorded_at DESC
+           LIMIT 3`,
+        )
+        .all(targetId, like, like)
+        .map((row) => this.getEpisode(row.id));
+      for (const episode of episodes) {
+        add(episodeEntry(episode, "shared-token", token));
+      }
+    }
+
+    const sorted = related
+      .sort((a, b) => {
+        const byRelation =
+          (RELATION_PRIORITY[a.relation] ?? 9) -
+          (RELATION_PRIORITY[b.relation] ?? 9);
+        if (byRelation !== 0) return byRelation;
+        return (b.recordedAt ?? "").localeCompare(a.recordedAt ?? "");
+      })
+      .slice(0, maxRows);
+
+    const scopes = new Map();
+    for (const item of sorted) {
+      if (!item.scope) continue;
+      const entry = scopes.get(item.scope) ?? {
+        scope: item.scope,
+        count: 0,
+        reasons: new Set(),
+      };
+      entry.count += 1;
+      entry.reasons.add(item.relation);
+      scopes.set(item.scope, entry);
+    }
+
+    return {
+      subject: {
+        type: kind,
+        id: targetId,
+        scope: subject.scope,
+        label:
+          kind === "fact"
+            ? `${subject.subject}/${subject.predicate}`
+            : kind === "episode"
+              ? subject.title
+              : subject.kind,
+      },
+      related: sorted,
+      relatedScopes: [...scopes.values()].map((entry) => ({
+        scope: entry.scope,
+        count: entry.count,
+        reasons: [...entry.reasons],
+      })),
+    };
   }
 
   /**
@@ -1370,7 +1682,66 @@ export class MemoryStore {
       .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
       .slice(0, maxRows);
 
-    return { query: text, scopes: targets, results };
+    const suggestedScopes =
+      !allScopes && targets.length === 1 && results.length === 0
+        ? this.suggestScopesForQuery({ query: text, exclude: scope })
+        : [];
+
+    return { query: text, scopes: targets, results, suggestedScopes };
+  }
+
+  /**
+   * 在目前 scope 沒有結果時，找出其他有精確命中的 scopes。
+   *
+   * 只回傳 scope 與筆數，不回傳內容，避免把其他專案的資料自動注入。
+   *
+   * @param {{ query: string, exclude?: string | null, limit?: number }} input
+   */
+  suggestScopesForQuery({ query, exclude = null, limit = 10 }) {
+    requireText(query, "query");
+    const like = `%${query.trim()}%`;
+    const maxRows = normalizeLimit(limit, 10);
+
+    const factRows = this.db
+      .prepare(
+        `SELECT scope_id, COUNT(*) AS count FROM facts
+         WHERE superseded_by IS NULL
+           AND (subject LIKE ? OR predicate LIKE ? OR value_text LIKE ?)
+         GROUP BY scope_id`,
+      )
+      .all(like, like, like);
+    const episodeRows = this.db
+      .prepare(
+        `SELECT scope_id, COUNT(*) AS count FROM episodes
+         WHERE title LIKE ? OR summary LIKE ?
+         GROUP BY scope_id`,
+      )
+      .all(like, like);
+
+    const scopes = new Map();
+    for (const row of factRows) {
+      scopes.set(row.scope_id, {
+        scope: row.scope_id,
+        facts: row.count,
+        episodes: 0,
+      });
+    }
+    for (const row of episodeRows) {
+      const entry = scopes.get(row.scope_id) ?? {
+        scope: row.scope_id,
+        facts: 0,
+        episodes: 0,
+      };
+      entry.episodes = row.count;
+      scopes.set(row.scope_id, entry);
+    }
+    if (exclude !== null) {
+      scopes.delete(exclude);
+    }
+
+    return [...scopes.values()]
+      .sort((a, b) => b.facts + b.episodes - (a.facts + a.episodes))
+      .slice(0, maxRows);
   }
 
   /**

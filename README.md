@@ -76,13 +76,18 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、
-`memory_consolidate`、`memory_session_end`、`memory_search`、`memory_projects`、
-`memory_rollup`、`memory_link`、`memory_status`。
+`memory_consolidate`、`memory_session_end`、`memory_search`、`memory_related`、
+`memory_projects`、`memory_rollup`、`memory_link`、`memory_status`。
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
 `memory_projects` 只列 scope 與最後活動；`memory_search` 預設查當前 scope，跨專案需
-`allScopes` 或指定 `scopes`，結果會標明來源 scope，最多 50 筆。
+`allScopes` 或指定 `scopes`，結果會標明來源 scope，最多 50 筆。當前 scope 沒有結果時，
+回應會帶 `suggestedScopes`（只列 scope 與筆數，不含內容）。
+
+`memory_related` 以 fact／episode／event 為起點，自動串起 links、provenance、相同
+subject/predicate、以及共用的 commit／路徑／URL／scope 名稱；不需要手動建立 link。
+全部是精確比對，不做模糊猜測。
 
 MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
 開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。
@@ -161,6 +166,7 @@ node packages\cli\src\index.mjs status
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
 node packages\cli\src\index.mjs rollup --days 30
+node packages\cli\src\index.mjs related --type fact --id <id>
 node packages\cli\src\index.mjs archive --output data\archives
 node packages\cli\src\index.mjs prune --before 2026-09-01
 node packages\cli\src\index.mjs prune --before 2026-09-01 --output data\payloads --apply

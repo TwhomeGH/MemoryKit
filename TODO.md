@@ -60,6 +60,8 @@
 - [x] `memorykit archive`：快照＋manifest＋hash 驗證，不刪資料
 - [x] 跨 session rollup：`memory_rollup`／CLI `rollup`／`resume --rollup-days`
 - [x] Retention／prune：schema v4 payload offload＋`restore-payloads`
+- [x] 關聯讀取：`memory_related`（links／provenance／same-key／shared token）＋ search `suggestedScopes`
+- [ ] 寫入時自動建立跨 scope link（目前以讀取時推導為主）
 - [ ] 主題式長期 digest（跨多個 episode 歸納，不只是時間序列）
 - [ ] 自動排程 archive／prune（目前為明確指令）
 - [x] CLI 匯出／匯入（merge）
