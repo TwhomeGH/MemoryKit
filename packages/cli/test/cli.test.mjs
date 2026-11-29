@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import test from "node:test";
 
 import { MemoryStore, setServicePaused } from "@memorykit/core";
+import { createSpool } from "@memorykit/daemon";
 
 const cli = join(import.meta.dirname, "..", "src", "index.mjs");
 
@@ -958,5 +959,50 @@ test("tail 的初始 limit 不會在第二輪重印舊事件", () => {
     const lines = tail.stdout.trim().split("\n").filter(Boolean);
     assert.equal(lines.length, 1, tail.stdout);
     assert.ok(["b", "c"].includes(JSON.parse(lines[0]).kind), tail.stdout);
+  });
+});
+
+test("spool list/replay 可列出並重放 daemon spool", () => {
+  withDatabase((path) => {
+    try {
+      const started = run(["service", "start", "--db", path, "--json"]);
+      assert.equal(started.status, 0, started.stderr);
+
+      const spool = createSpool(path);
+      const entry = spool.append({
+        op: "fact.write",
+        payload: {
+          scope: "project:test",
+          subject: "spool",
+          predicate: "cli",
+          value: "replayed",
+        },
+      });
+      assert.ok(entry.opId);
+
+      const list = run(["spool", "list", "--db", path, "--json"]);
+      assert.equal(list.status, 0, list.stderr);
+      const entries = JSON.parse(list.stdout);
+      assert.equal(entries.length, 1);
+      assert.equal(entries[0].op, "fact.write");
+
+      const replay = run(["spool", "replay", "--db", path, "--json"]);
+      assert.equal(replay.status, 0, replay.stderr);
+      const result = JSON.parse(replay.stdout);
+      assert.equal(result.failed, 0);
+      assert.equal(result.replayed, 1);
+
+      const reader = new MemoryStore({ path, readOnly: true });
+      try {
+        assert.equal(
+          reader.recall({ scope: "project:test" })[0].value,
+          "replayed",
+        );
+      } finally {
+        reader.close();
+      }
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
   });
 });

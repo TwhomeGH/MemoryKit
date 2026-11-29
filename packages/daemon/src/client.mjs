@@ -63,6 +63,10 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
                 op,
                 payload,
                 client: options.client ?? null,
+                ...(options.acceptSpooled === true
+                  ? { acceptSpooled: true }
+                  : {}),
+                ...(options.action ? { action: options.action } : {}),
               })}\n`,
             );
           } catch (error) {
@@ -88,6 +92,12 @@ export function connectDaemon({ dbPath, timeoutMs = 5000 }) {
       },
       status(options) {
         return client.request("read", "status", {}, options);
+      },
+      spool(action, options) {
+        return client.request("spool", "spool", {}, {
+          ...options,
+          action,
+        });
       },
       shutdown(options) {
         return client.request("shutdown", "shutdown", {}, options);

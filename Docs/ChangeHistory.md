@@ -1,5 +1,32 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:33 Daemon spool 與 CLI spool
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/spool.mjs`、`packages/cli/src/spool.mjs`
+
+### 問題 - queue 滿時只能回 QUEUE_FULL，沒有 durable fallback
+
+### 修改
+
+- `acceptSpooled: true` 且 queue 滿時，寫入 `spool/<scope>/<session>.jsonl`，回應 `status: "spooled"`、`committed: false`。
+- 預設仍 fail closed：沒有 `acceptSpooled` 就回 `QUEUE_FULL`。
+- daemon 啟動與 queue 有空位時自動 replay；失敗進 `dead-letter.jsonl`。
+- `status.spool` 顯示 bytes／files／deadLetters／oldestMs。
+- CLI：`memorykit spool list`、`memorykit spool replay`。
+- MCP：`MEMORYKIT_ACCEPT_SPOOLED=1` 才會接受 spooled 回應，預設關閉。
+
+### 邊界
+
+- 尚未有 spool 大小上限與 `SPOOL_FULL`。
+- 尚未有 `opId` 冪等表：crash 在 commit 與移除 spool 行之間可能重複；要完全避免需後續 schema。
+
+### 驗證
+
+- daemon 測試：queue 滿 spool、自動 replay、啟動重放。
+- `npm test`：core 31、cli 25、daemon 7、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:26 CLI status --watch 與 tail
 
 **類型**: 功能 · **檔案**: `packages/cli/src/observe.mjs`、`packages/cli/src/tail.mjs`
@@ -44,7 +71,7 @@
 
 - `opencode run` 新 session 成功呼叫 `memory_status`：
   `degraded: false`、daemon pid 48576、queue committed 3、failed 0。
-- 原 `opencode` provider 仍需使用者到 OpenCode Console 更新 key。
+- 原 `opencode` provider 已重新登入，但回 `402 insufficient balance`；`opencode-go` 模型則回 `401 api_key_expired`；使用可用的 DeepSeek credential。
 
 ---
 

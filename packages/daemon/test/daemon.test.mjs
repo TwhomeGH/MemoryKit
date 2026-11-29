@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   connectDaemon,
+  createSpool,
   DaemonAlreadyRunningError,
   daemonStatePath,
   startDaemon,
@@ -158,6 +159,90 @@ test("shutdown 後狀態檔移除，client 無法再連線", async () => {
     await daemon.close();
     assert.equal(existsSync(daemonStatePath(dbPath)), false);
     await assert.rejects(() => connectDaemon({ dbPath, timeoutMs: 200 }));
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("queue 滿且 acceptSpooled 時寫入 spool，replay 後 commit", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+
+  try {
+    daemon = await startDaemon({ dbPath, queueLimit: 1 });
+    const client = await connectDaemon({ dbPath });
+    clients.push(client);
+    daemon.pause();
+
+    const first = client.write("fact.write", {
+      scope: "project:a",
+      subject: "spool",
+      predicate: "first",
+      value: 1,
+    });
+    const spooled = await client.write(
+      "fact.write",
+      {
+        scope: "project:a",
+        subject: "spool",
+        predicate: "second",
+        value: 2,
+      },
+      { acceptSpooled: true },
+    );
+    assert.equal(spooled.status, "spooled");
+    assert.equal(spooled.spooled, true);
+    assert.ok(spooled.opId.startsWith("spool_"));
+
+    const status = await client.status();
+    assert.equal(status.result.spool.files, 1);
+    assert.ok(status.result.spool.bytes > 0);
+
+    daemon.resume();
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const replayed = await client.spool("replay");
+    assert.ok([0, 1].includes(replayed.result.replayed));
+    assert.equal(replayed.result.failed, 0);
+
+    const facts = client.read("recall", { scope: "project:a" });
+    const result = await facts;
+    assert.equal(result.result.length, 2);
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("daemon 啟動時會自動重放既有 spool", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    const spool = createSpool(dbPath);
+    spool.append({
+      op: "fact.write",
+      payload: {
+        scope: "project:replay",
+        subject: "spool",
+        predicate: "startup",
+        value: "replayed",
+      },
+    });
+
+    daemon = await startDaemon({ dbPath });
+    const client = await connectDaemon({ dbPath });
+    try {
+      const recall = await client.read("recall", { scope: "project:replay" });
+      assert.equal(recall.result[0].value, "replayed");
+      const status = await client.status();
+      assert.equal(status.result.spool.bytes, 0);
+    } finally {
+      client.close();
+    }
   } finally {
     if (daemon) await daemon.close();
     rmSync(root, { recursive: true, force: true });

@@ -14,6 +14,7 @@ import {
   UnknownOperationError,
 } from "./errors.mjs";
 import { WriteQueue } from "./queue.mjs";
+import { createSpool } from "./spool.mjs";
 
 const SERVER_VERSION = "0.1.0";
 
@@ -123,6 +124,7 @@ export async function startDaemon({
   };
 
   const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
+  const spool = createSpool(dbPath);
 
   const buildStatus = () => {
     const snapshot = store.statusSnapshot();
@@ -139,11 +141,8 @@ export async function startDaemon({
       },
       queue: queue.stats(),
       spool: {
-        bytes: 0,
+        ...spool.stats(),
         limit: null,
-        files: 0,
-        deadLetters: 0,
-        oldestMs: null,
       },
       commit: {
         seq: queue.commitSeq,
@@ -181,6 +180,47 @@ export async function startDaemon({
 
   const sockets = new Set();
   let closing = false;
+  let replaying = false;
+
+  const replaySpool = async () => {
+    if (replaying) {
+      throw new Error("spool replay already running");
+    }
+    replaying = true;
+    try {
+      return await spool.replayAll({
+        enqueue: async (op, payload, entry) => {
+          for (;;) {
+            try {
+              const { promise } = queue.enqueue({
+                op,
+                payload,
+                client: entry.client ?? null,
+              });
+              return await promise;
+            } catch (error) {
+              if (error.code !== "QUEUE_FULL") throw error;
+              await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+          }
+        },
+      });
+    } finally {
+      replaying = false;
+    }
+  };
+
+  // queue 有空位時自動把 spool 排回去；避免 spool 永久卡住。
+  queue.subscribe((event) => {
+    if (
+      !replaying &&
+      event.type === "task" &&
+      event.task.state === "committed" &&
+      spool.stats().files > 0
+    ) {
+      void replaySpool().catch(() => {});
+    }
+  });
 
   /** @param {net.Socket} socket */
   const handleConnection = (socket) => {
@@ -257,11 +297,53 @@ export async function startDaemon({
         !Array.isArray(request.payload)
           ? request.payload
           : {};
-      const { task, promise } = queue.enqueue({
-        op,
-        payload,
-        client: request.client ?? null,
-      });
+      let task;
+      let promise;
+      try {
+        ({ task, promise } = queue.enqueue({
+          op,
+          payload,
+          client: request.client ?? null,
+        }));
+      } catch (error) {
+        if (error.code === "QUEUE_FULL" && request.acceptSpooled === true) {
+          try {
+            const entry = spool.append({
+              op,
+              payload,
+              client: request.client ?? null,
+            });
+            writeLine(socket, {
+              apiVersion: 1,
+              id,
+              ok: true,
+              status: "spooled",
+              spooled: true,
+              committed: false,
+              opId: entry.opId,
+              admission: queue.admission(),
+            });
+            return;
+          } catch (spoolError) {
+            writeLine(socket, {
+              apiVersion: 1,
+              id,
+              ok: false,
+              error: errorPayload(spoolError),
+              admission: queue.admission(),
+            });
+            return;
+          }
+        }
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: false,
+          error: errorPayload(error),
+          admission: queue.admission(),
+        });
+        return;
+      }
       try {
         const committed = await promise;
         writeLine(socket, {
@@ -297,6 +379,35 @@ export async function startDaemon({
           : {};
       try {
         const result = await dispatchRead(op, payload);
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: true,
+          result,
+          admission: queue.admission(),
+        });
+      } catch (error) {
+        writeLine(socket, {
+          apiVersion: 1,
+          id,
+          ok: false,
+          error: errorPayload(error),
+          admission: queue.admission(),
+        });
+      }
+      return;
+    }
+
+    if (request.type === "spool") {
+      try {
+        let result;
+        if (request.action === "list") {
+          result = spool.list();
+        } else if (request.action === "replay") {
+          result = await replaySpool();
+        } else {
+          throw new Error(`unknown spool action: ${request.action ?? ""}`);
+        }
         writeLine(socket, {
           apiVersion: 1,
           id,
@@ -397,6 +508,10 @@ export async function startDaemon({
     return closePromise;
   };
 
+  await replaySpool().catch(() => {
+    // 壞掉的 spool 已進 dead-letter；不應阻止 daemon 啟動。
+  });
+
   return {
     apiVersion: 1,
     endpoint,
@@ -406,10 +521,12 @@ export async function startDaemon({
     server,
     store,
     queue,
+    spool,
     pause: () => queue.pause(),
     resume: () => queue.resume(),
     waitForIdle: () => queue.waitForIdle(),
     status: buildStatus,
+    replaySpool,
     close,
     closing: () => closing,
   };

@@ -144,7 +144,7 @@ Unix:    <dataDir>/run/memorykit-<sha256(dbPath)[0..16]>.sock
 ```text
 submitted → queued → writing → committed
                     ↘ failed
-          ↘ spooled（後續階段）
+          ↘ spooled（acceptSpooled: true，queue 滿時）
 ```
 
 - `submitSeq`：送進 queue 時遞增，in-memory
@@ -316,15 +316,17 @@ Minimal：
 
 - queue 上限（預設 1000）
 - 滿了回 `QUEUE_FULL`＋`retryAfterMs`
+- `acceptSpooled: true` 時改寫入 per-scope／per-session 的 `spool/*.jsonl`
+- spool response 是 `status: "spooled"`、`committed: false`，**不是 commit**
+- daemon 啟動與 queue 有空位時自動 replay；失敗進 `dead-letter.jsonl`
 - 不丟棄、不假裝成功
 - `admission` 附在每個 write response
 
-後續：
+尚未：
 
-- spool 到 per-client 檔案
-- spool 滿回 `SPOOL_FULL`
-- `dead-letter.jsonl`
+- spool 全域大小上限與 `SPOOL_FULL`
 - `memory_wait_for_capacity`
+- `opId` 冪等表（crash 在 commit 與移除 spool 行之間可能重複）
 
 ## 安全
 
@@ -384,5 +386,5 @@ Minimal：
 尚未完成：
 
 - MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
-- spool／dead-letter
+- spool／dead-letter（基本 replay 已有；SPOOL_FULL 與冪等表尚未）
 - HTTP／SSE

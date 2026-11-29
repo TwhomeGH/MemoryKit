@@ -119,9 +119,18 @@ async function ensureDaemonClient() {
 
 async function writeThrough(op, payload, direct) {
   if (!daemonEnabled) return direct();
+  const acceptSpooled = process.env.MEMORYKIT_ACCEPT_SPOOLED === "1";
   const client = await ensureDaemonClient();
   try {
-    const response = await client.write(op, payload);
+    const response = await client.write(op, payload, { acceptSpooled });
+    if (response.status === "spooled") {
+      return {
+        spooled: true,
+        committed: false,
+        opId: response.opId,
+        message: "write is durable in daemon spool but not committed yet",
+      };
+    }
     return response.result;
   } catch (error) {
     // 只有「尚未送出」的請求可以安全重試；已送出但斷線的寫入狀態未知。
@@ -129,7 +138,15 @@ async function writeThrough(op, payload, direct) {
       daemonClient?.close();
       daemonClient = null;
       const retry = await ensureDaemonClient();
-      const response = await retry.write(op, payload);
+      const response = await retry.write(op, payload, { acceptSpooled });
+      if (response.status === "spooled") {
+        return {
+          spooled: true,
+          committed: false,
+          opId: response.opId,
+          message: "write is durable in daemon spool but not committed yet",
+        };
+      }
       return response.result;
     }
     if (error.code === "DAEMON_UNAVAILABLE") {

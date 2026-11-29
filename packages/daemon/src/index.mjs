@@ -13,4 +13,5 @@ export {
   UnknownOperationError,
 } from "./errors.mjs";
 export { WriteQueue } from "./queue.mjs";
+export { createSpool, spoolStats } from "./spool.mjs";
 export { probeDaemon, startDaemon } from "./server.mjs";

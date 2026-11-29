@@ -82,6 +82,7 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_DB` | `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
 | `MEMORYKIT_PROJECT` | `project:<repo root>` | 選填；覆寫自動推導的 scope |
 | `MEMORYKIT_DAEMON` | `off` | `off`／`auto`；`auto` 時寫入走 daemon |
+| `MEMORYKIT_ACCEPT_SPOOLED` | `0` | `1` 時 queue 滿可寫入 daemon spool（回應標 `spooled`） |
 
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
@@ -221,6 +222,8 @@ node packages\cli\src\index.mjs prune --before 2026-09-01 --output data\payloads
 node packages\cli\src\index.mjs restore-payloads --archive data\payloads\memorykit-payload-archive-...
 node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
+node packages\cli\src\index.mjs spool list
+node packages\cli\src\index.mjs spool replay
 ```
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
@@ -242,6 +245,11 @@ episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload �
 `export` 輸出完整資料與 schema 版本；`import` 採 merge，相同 id 保留資料庫現值，
 不覆寫。匯入在同一個 transaction 內完成，參照錯誤會整批回滾；schema 比程式新的
 檔案會被拒絕。
+
+`spool` 是 queue 滿時的 durable fallback：只有在請求帶 `acceptSpooled: true` 時才會寫入
+spool；一般 write 仍回 `QUEUE_FULL`。`spool list` 列出待重放項目，`spool replay` 手動
+重放；daemon 啟動與 queue 有空位時也會自動重放。spool 檔案在 DB 旁的 `spool/`，失敗
+寫入 `dead-letter.jsonl`。
 
 `doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；
