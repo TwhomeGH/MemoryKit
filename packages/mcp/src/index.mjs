@@ -418,13 +418,26 @@ server.registerTool(
     description: "Show MemoryKit database path, default scope and table counts.",
     inputSchema: {},
   },
-  tool(async () => ({
-    db: dbPath(),
-    projectScope: defaultScope(),
-    schemaVersion: store.schemaVersion,
-    stats: store.stats(),
-    scopes: store.listScopes(),
-  })),
+  tool(async () => {
+    const snapshot = store.statusSnapshot();
+    return {
+      ...snapshot,
+      degraded: true,
+      db: {
+        ...snapshot.db,
+        path: dbPath(),
+        bytes: null,
+        wal: true,
+      },
+      projectScope: defaultScope(),
+      schemaVersion: store.schemaVersion,
+      daemon: null,
+      queue: null,
+      spool: null,
+      commit: null,
+      writes: null,
+    };
+  }),
 );
 
 process.on("SIGINT", () => {

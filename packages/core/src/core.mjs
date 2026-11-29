@@ -17,6 +17,9 @@ import {
 
 const DEFAULT_LIMIT = 20;
 
+/** Status API 的版本；CLI 與 Web 共用。 */
+export const STATUS_API_VERSION = 1;
+
 function now() {
   return new Date().toISOString();
 }
@@ -2072,6 +2075,113 @@ export class MemoryStore {
       unconsolidatedSessions,
       archivedPayloads: archived.count,
       archive: this.getArchiveInfo(),
+    };
+  }
+
+  /**
+   * 產生 CLI／Web 共用的 StatusSnapshot（DB 部分）。
+   *
+   * daemon 上線後再補 queue／spool／commit／writes；目前只包含可直接從 DB
+   * 觀察的狀態，因此 `degraded` 由呼叫端依是否有 daemon 決定。
+   *
+   * @param {{ now?: Date | string, scopesLimit?: number }} [input]
+   */
+  statusSnapshot({ now = new Date(), scopesLimit = 200 } = {}) {
+    const instant =
+      now instanceof Date ? now : new Date(requireTimestamp(now, "now"));
+    if (Number.isNaN(instant.getTime())) {
+      throw new ValidationError("now must be a valid date");
+    }
+    const maxScopes = normalizeLimit(scopesLimit, 200);
+    const scopes = this.listScopes();
+    const archive = this.getArchiveInfo();
+    const warnings = [];
+
+    if (!archive) {
+      warnings.push({
+        code: "ARCHIVE_MISSING",
+        severity: "warning",
+        message: "no archive recorded",
+      });
+    } else {
+      const ageDays = (instant.getTime() - Date.parse(archive.at)) / 86_400_000;
+      if (!Number.isFinite(ageDays) || ageDays > 30) {
+        warnings.push({
+          code: "ARCHIVE_STALE",
+          severity: "warning",
+          message: `last archive is ${Number.isFinite(ageDays) ? ageDays.toFixed(1) : "unknown"} days old`,
+        });
+      }
+    }
+
+    const started = this.db
+      .prepare(
+        `SELECT * FROM events
+         WHERE kind = 'work.started'
+           AND payload_archived_at IS NULL
+         ORDER BY occurred_at DESC
+         LIMIT 100`,
+      )
+      .all();
+    const intents = [];
+    for (const row of started) {
+      const event = eventFromRow(row);
+      const task =
+        event.payload && typeof event.payload.task === "string"
+          ? event.payload.task
+          : null;
+      const finished = this.db
+        .prepare(
+          `SELECT 1 FROM events
+           WHERE scope_id = ? AND session_id = ?
+             AND kind = 'work.finished'
+             AND occurred_at >= ?
+             AND (? IS NULL OR json_extract(payload_json, '$.task') = ?)
+           LIMIT 1`,
+        )
+        .get(event.scope, event.sessionId, event.occurredAt, task, task);
+      if (finished) continue;
+
+      const lease =
+        event.payload && typeof event.payload.leaseUntil === "string"
+          ? event.payload.leaseUntil
+          : null;
+      const ageMs = instant.getTime() - Date.parse(event.occurredAt);
+      intents.push({
+        scope: event.scope,
+        sessionId: event.sessionId,
+        task,
+        startedAt: event.occurredAt,
+        leaseUntil: lease,
+        stale:
+          !Number.isFinite(ageMs) ||
+          ageMs > 86_400_000 ||
+          (lease !== null && Date.parse(lease) < instant.getTime()),
+      });
+    }
+
+    const staleIntents = intents.filter((intent) => intent.stale).length;
+    if (staleIntents > 0) {
+      warnings.push({
+        code: "INTENT_STALE",
+        severity: "warning",
+        message: `${staleIntents} work.started intent(s) have no recent finish`,
+      });
+    }
+
+    return {
+      apiVersion: STATUS_API_VERSION,
+      generatedAt: instant.toISOString(),
+      degraded: false,
+      db: {
+        schemaVersion: this.schemaVersion,
+        archive,
+      },
+      stats: this.stats(),
+      scopes: scopes.slice(0, maxScopes),
+      scopesTruncated: scopes.length > maxScopes,
+      intents: intents.slice(0, 50),
+      warnings,
     };
   }
 

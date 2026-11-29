@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:26 StatusSnapshot v1
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - `status` 只有零散欄位，CLI／Web 沒有共用的 API 版本與 warnings
+
+### 修改
+
+- `statusSnapshot()`：`apiVersion: 1`、`generatedAt`、db（schema／archive）、stats、scopes、intents、warnings。
+- `intents` 由 `work.started` 與 `work.finished` 推導；超過 24 小時或 lease 過期標 stale。
+- CLI `status` 輸出完整 snapshot；daemon 未上線時 `degraded: true`，queue／spool／commit／writes 為 `null`。
+- MCP `memory_status` 同樣回傳 snapshot 與 `projectScope`。
+
+### 驗證
+
+- 真實 DB：`apiVersion: 1`、schema 5、DB 126,976 bytes、warnings 只有 `DAEMON_UNAVAILABLE`。
+- `npm test`：core 29、cli 20、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.30 01:23 Status API 契約
 
 **類型**: 文件 · **檔案**: `Docs/status-api.md`

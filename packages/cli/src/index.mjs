@@ -378,16 +378,35 @@ try {
       }),
     );
   } else if (command === "status") {
-    const scopes = store.listScopes();
+    const snapshot = store.statusSnapshot();
+    const scopes = snapshot.scopes;
     process.stdout.write(
       `${JSON.stringify(
         {
-          db,
+          ...snapshot,
+          degraded: true,
           projectScope: scope,
           scopeExists: scopes.some((entry) => entry.id === scope),
           schemaVersion: store.schemaVersion,
-          stats: store.stats(),
-          scopes,
+          db: {
+            ...snapshot.db,
+            path: db,
+            bytes: statSync(db).size,
+            wal: true,
+          },
+          daemon: null,
+          queue: null,
+          spool: null,
+          commit: null,
+          writes: null,
+          warnings: [
+            ...snapshot.warnings,
+            {
+              code: "DAEMON_UNAVAILABLE",
+              severity: "info",
+              message: "live queue metrics unavailable; showing DB snapshot",
+            },
+          ],
         },
         null,
         2,

@@ -154,6 +154,9 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.equal(status.stats.episodes, 1);
     assert.equal(typeof status.schemaVersion, "number");
     assert.equal(status.projectScope, "project:test");
+    assert.equal(status.apiVersion, 1);
+    assert.equal(status.degraded, true);
+    assert.equal(status.queue, null);
     assert.equal(fact.scope, "project:test");
 
     const invalid = await client.callTool({

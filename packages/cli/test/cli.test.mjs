@@ -139,6 +139,10 @@ test("status 輸出 DB、scope、schema 版本與筆數", () => {
     assert.equal(status.projectScope, "project:test");
     assert.equal(status.stats.facts, 1);
     assert.equal(typeof status.schemaVersion, "number");
+    assert.equal(status.apiVersion, 1);
+    assert.equal(status.degraded, true);
+    assert.ok(status.db.bytes > 0);
+    assert.equal(status.queue, null);
   });
 });
 

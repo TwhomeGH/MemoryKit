@@ -1490,3 +1490,57 @@ test("auditMemory 找出 same-key、跨 scope link 與未整併項目", () => {
   );
   store.close();
 });
+
+test("statusSnapshot 回傳 API version、scope、archive 與 intent", () => {
+  const store = new MemoryStore();
+  const scope = "project:status";
+  store.writeFact({
+    scope,
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite",
+  });
+
+  const missingArchive = store.statusSnapshot();
+  assert.equal(missingArchive.apiVersion, 1);
+  assert.equal(missingArchive.db.schemaVersion, SCHEMA_VERSION);
+  assert.ok(
+    missingArchive.warnings.some((warning) => warning.code === "ARCHIVE_MISSING"),
+  );
+
+  store.recordArchive({
+    at: new Date().toISOString(),
+    path: "archive",
+    hash: "abc",
+  });
+  const at = new Date().toISOString();
+  store.appendEvent({
+    scope,
+    kind: "work.started",
+    occurredAt: at,
+    payload: {
+      sessionId: "ses_status",
+      task: "check status",
+      leaseUntil: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  });
+
+  const running = store.statusSnapshot();
+  assert.equal(running.degraded, false);
+  assert.equal(running.scopes[0].id, scope);
+  assert.equal(running.intents.length, 1);
+  assert.equal(running.intents[0].task, "check status");
+  assert.equal(running.intents[0].stale, false);
+  assert.ok(
+    running.warnings.every((warning) => warning.code !== "ARCHIVE_MISSING"),
+  );
+
+  store.appendEvent({
+    scope,
+    kind: "work.finished",
+    occurredAt: new Date().toISOString(),
+    payload: { sessionId: "ses_status", task: "check status" },
+  });
+  assert.equal(store.statusSnapshot().intents.length, 0);
+  store.close();
+});

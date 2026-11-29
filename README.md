@@ -216,6 +216,10 @@ episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload �
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；
 `--json` 可供腳本使用。
 
+`status` 輸出 `apiVersion: 1` 的 `StatusSnapshot`：db、stats、scopes、intents、warnings。
+目前沒有 daemon，因此 `degraded: true`、`queue`／`spool`／`commit`／`writes` 為 `null`；
+daemon 上線後會填這些欄位。
+
 `audit` 是唯讀資料審核：跨 scope 的同 key 事實、可疑的跨 scope link、沒有來源 events 的
 episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` 可供腳本使用。
 
