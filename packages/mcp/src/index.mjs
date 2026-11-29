@@ -9,8 +9,8 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-import { MemoryStore, NotFoundError, resolveScope } from "@memorykit/core";
-import { connectDaemon } from "@memorykit/daemon";
+import { MemoryStore, NotFoundError, resolveScope, isServicePaused } from "@memorykit/core";
+import { ensureDaemon as ensureDaemonProcess } from "@memorykit/daemon";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -95,24 +95,32 @@ const store = new Proxy(
 );
 
 let daemonClient = null;
-async function ensureDaemon() {
+async function ensureDaemonClient() {
   if (!daemonEnabled) return null;
   if (daemonClient !== null) return daemonClient;
-  daemonClient = await connectDaemon({ dbPath: dbPath() });
+  if (isServicePaused(dbPath())) {
+    const error = new Error("MemoryKit service is paused");
+    error.code = "SERVICE_PAUSED";
+    throw error;
+  }
+  daemonClient = await ensureDaemonProcess({
+    dbPath: dbPath(),
+    autoStart: process.env.MEMORYKIT_DAEMON_AUTOSTART !== "0",
+  });
   log(`connected to daemon (${daemonClient.endpoint})`);
   return daemonClient;
 }
 
 async function writeThrough(op, payload, direct) {
   if (!daemonEnabled) return direct();
-  const client = await ensureDaemon();
+  const client = await ensureDaemonClient();
   const response = await client.write(op, payload);
   return response.result;
 }
 
 if (daemonEnabled) {
   try {
-    await ensureDaemon();
+    await ensureDaemonClient();
   } catch (error) {
     log(`daemon unavailable: ${error.message}; writes will fail until it starts`);
   }
@@ -496,7 +504,7 @@ server.registerTool(
       error.code = "DAEMON_UNAVAILABLE";
       throw error;
     }
-    const client = await ensureDaemon();
+    const client = await ensureDaemonClient();
     const response = await client.pending(args.scope || null);
     return response.result;
   }),
@@ -513,7 +521,7 @@ server.registerTool(
     let snapshot = null;
     if (daemonEnabled) {
       try {
-        const client = await ensureDaemon();
+        const client = await ensureDaemonClient();
         const response = await client.status();
         snapshot = response.result;
       } catch {
@@ -535,6 +543,7 @@ server.registerTool(
     const scopes = Array.isArray(snapshot.scopes) ? snapshot.scopes : [];
     return {
       ...snapshot,
+      paused: isServicePaused(dbPath()),
       db: {
         ...snapshot.db,
         path: dbPath(),

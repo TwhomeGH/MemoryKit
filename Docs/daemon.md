@@ -210,24 +210,22 @@ MCP tool call
 ```
 
 - write tool：一定走 daemon
-- read tool：預設走 daemon
-- `memory_status`：走 daemon，回 StatusSnapshot
-- `memory_pending`：走 daemon
+- read tool：目前用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon
 - daemon 不在時：
   - `MEMORYKIT_DAEMON=off` → direct mode（現狀）
-  - `MEMORYKIT_DAEMON=auto|endpoint` → **write 失敗**，不默默 direct 雙寫
-  - read 可選 direct fallback，但回 `degraded: true`
+  - `MEMORYKIT_DAEMON=auto` → **write 失敗**，不默默 direct 雙寫；auto-start 開啟時會先嘗試啟動 daemon
+  - read 仍使用唯讀 SQLite，回 `degraded: true`
 
 ### 設定
 
 | 變數 | 值 |
 | --- | --- |
-| `MEMORYKIT_DAEMON` | `off`（預設）／`auto`／endpoint |
+| `MEMORYKIT_DAEMON` | `off`（預設）／`auto` |
+| `MEMORYKIT_DAEMON_AUTOSTART` | `0` 關閉自動啟動；預設開啟 |
 | `MEMORYKIT_DAEMON_QUEUE_LIMIT` | 預設 1000 |
-| `MEMORYKIT_DAEMON_IDLE_MS` | 可選；idle 後關閉，預設不關 |
 | `MEMORYKIT_DB` | 同現狀 |
 
-Phase 1 預設 `off`，避免還沒驗證就改掉所有 host。驗證後再改 `auto`。
+Phase 1 預設 `off`；驗證後 host 可改 `auto`。自動啟動只會在 `auto` 且 service 未暫停時發生。
 
 ## Lifecycle
 
@@ -253,6 +251,52 @@ Phase 1 預設 `off`，避免還沒驗證就改掉所有 host。驗證後再改 
 - 未 commit 的 queue 消失；client 沒收到 ack，必須重試
 - `daemon.json` 可能殘留；下一個 client 以 endpoint 連線失敗 + pid 檢查清理
 - `instanceId` 改變；client 的 seq 必須重新取得
+
+## Service 控制
+
+`memorykit service start|stop|status|restart` 是使用者的總入口。
+
+### 狀態檔
+
+`service.json` 與 DB 同層：
+
+```json
+{
+  "apiVersion": 1,
+  "paused": true,
+  "reason": "維護",
+  "by": "cli",
+  "updatedAt": "2026-11-30T02:04:00.000Z"
+}
+```
+
+- `paused: true` 時 MCP write 回 `SERVICE_PAUSED`
+- hooks／OpenCode plugin 跳過注入與 event 寫入
+- 讀取仍允許；`resume` CLI 暫停時輸出空字串
+
+### stop 順序
+
+1. 寫入 `paused: true`
+2. 連上 daemon，送出 `shutdown`
+3. daemon 排空 queue、關閉 endpoint、移除 `daemon.json`
+
+先寫暫停旗標是為了讓新寫入立刻 fail closed；已經被 daemon 接受的 queue 仍會完成。
+
+### start 順序
+
+1. `ensureDaemon()`：連上既有 daemon，沒有就啟動
+2. daemon 可用後清除 `paused`
+
+daemon 啟動失敗時不清除暫停，避免留下「看似啟動、實際不可寫」的狀態。
+
+### 程序邊界
+
+`service stop` **不是 process supervisor**：
+
+- MCP server 是 Codex／OpenCode 啟動的 stdio 子程序，不屬於 MemoryKit service
+- `service stop` 只讓它們 fail closed，不會殺掉它們
+- 要完全停止 MCP，需停掉 host session，或從 host 設定移除 MCP entry
+- 中央 supervisor 不可行，因為 host 必須自己 spawn stdio server
 
 ## Backpressure
 
@@ -317,14 +361,15 @@ Minimal：
 - read ops：`status`、`pending`、`recall`、`fact.get`
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`
-- MCP `MEMORYKIT_DAEMON=auto`：write 走 daemon；daemon 不在時 write 失敗
+- `ensureDaemon()`：daemon 不在時可自動啟動
+- `memorykit service start|stop|status|restart`
+- `service.json` 暫停旗標；MCP write fail closed、hooks／plugin 跳過
+- MCP `MEMORYKIT_DAEMON=auto`：write 走 daemon；daemon 不在時自動啟動或失敗
 - MCP 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon
 
 尚未完成：
 
 - MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
-- MCP 尚未自動啟動 daemon；需先 `memorykit-daemon start`
 - daemon client 尚未自動重連
 - spool／dead-letter
 - HTTP／SSE
-- 自動啟動

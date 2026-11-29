@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:04 Auto-start 與 service 總開關
+
+**類型**: 功能 · **檔案**: `packages/cli/src/service.mjs`、`packages/core/src/service.mjs`
+
+### 問題 - daemon 需要手動啟動；需要一個入口能暫時停止整組寫入與注入
+
+### 修改
+
+- `ensureDaemon()`：連不上時啟動 detached daemon，逾時回 `DAEMON_UNAVAILABLE`。
+- MCP `MEMORYKIT_DAEMON=auto` 預設自動啟動；`MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉。
+- `service.json` 暫停旗標；MCP write 回 `SERVICE_PAUSED`，hooks／plugin 跳過。
+- `memorykit service start|stop|status|restart`：先暫停再排空 daemon；啟動成功後才清除暫停。
+- `doctor` 新增 `service.state` 檢查。
+
+### 邊界
+
+- `service stop` 不是 process supervisor；host 啟動的 MCP 子程序不會被殺。
+
+### 驗證
+
+- CLI 測試：service start/stop/status、暫停時 hook 不寫 event。
+- MCP 測試：自動啟動、暫停時 fail closed、daemon 不在時拒絕寫入。
+- `npm test`：core 31、cli 22、daemon 5、mcp 6、plugin 3。
+
+---
+
 ## 2026.11.30 01:57 MCP daemon proxy Phase 1b
 
 **類型**: 功能 · **檔案**: `packages/mcp/src/index.mjs`、`packages/core/src/db.mjs`

@@ -7,7 +7,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-import { startDaemon } from "@memorykit/daemon";
+import { connectDaemon, startDaemon } from "@memorykit/daemon";
 
 const serverPath = join(import.meta.dirname, "..", "src", "index.mjs");
 
@@ -382,7 +382,10 @@ test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", asyn
     const { MemoryStore } = await import("@memorykit/core");
     new MemoryStore({ path: db }).close();
 
-    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    client = await connect(db, {
+      MEMORYKIT_DAEMON: "auto",
+      MEMORYKIT_DAEMON_AUTOSTART: "0",
+    });
     const result = await client.callTool({
       name: "memory_fact_write",
       arguments: {
@@ -401,6 +404,71 @@ test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", asyn
     assert.equal(status.daemon, null);
   } finally {
     if (client) await client.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MCP daemon mode 會自動啟動 daemon", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-autostart-"));
+  const db = join(root, "memory.db");
+  let client;
+  let daemonClient;
+
+  try {
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    const fact = parse(
+      await client.callTool({
+        name: "memory_fact_write",
+        arguments: {
+          subject: "daemon",
+          predicate: "autostart",
+          value: "yes",
+        },
+      }),
+    );
+    assert.equal(fact.value, "yes");
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.degraded, false);
+    assert.ok(status.daemon?.pid);
+
+    daemonClient = await connectDaemon({ dbPath: db });
+    await daemonClient.shutdown();
+  } finally {
+    daemonClient?.close();
+    if (client) await client.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("service 暫停時 MCP 不自動啟動 daemon，write 回 SERVICE_PAUSED", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-paused-"));
+  const db = join(root, "memory.db");
+  let client;
+
+  try {
+    const { MemoryStore, setServicePaused } = await import("@memorykit/core");
+    new MemoryStore({ path: db }).close();
+    setServicePaused(db, { paused: true, reason: "test", by: "test" });
+
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    const result = await client.callTool({
+      name: "memory_fact_write",
+      arguments: { subject: "daemon", predicate: "paused", value: true },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /SERVICE_PAUSED/);
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.paused, true);
+  } finally {
+    if (client) await client.close();
+    const { setServicePaused } = await import("@memorykit/core");
+    setServicePaused(db, { paused: false, by: "test" });
     rmSync(root, { recursive: true, force: true });
   }
 });

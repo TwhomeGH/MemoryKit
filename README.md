@@ -95,7 +95,23 @@ node packages\daemon\src\cli.mjs start --db H:\MemoryKit\data\memory.db
 
 - `auto` 時 write 走 daemon；daemon 不在時 **write 失敗**，不默默 direct。
 - 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon。
-- 尚不自動啟動 daemon；需先執行 `start`。
+- `auto` 會在 daemon 不在時自動啟動；`MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉自動啟動。
+
+總開關：
+
+```powershell
+memorykit service start
+memorykit service stop --reason "維護"
+memorykit service status
+memorykit service restart
+```
+
+`service stop` 會先寫入暫停旗標，再排空並關閉 daemon。之後 MCP write 回
+`SERVICE_PAUSED`，hooks／OpenCode plugin 不注入、不寫 event；讀取仍可進行。
+
+`service stop` **不會殺掉 host 啟動的 MCP server 子程序**：那些程序屬於 Codex／
+OpenCode，不是 MemoryKit 的 service。要完全停止 MCP，需停掉 host session 或從 host
+設定移除 MCP entry；MemoryKit 的總開關只保證「不再寫入、不再注入」。
 
 目前工具：`memory_recall`、`memory_observe`、`memory_fact_write`、
 `memory_fact_supersede`、`memory_journal`、`memory_journal_today`、

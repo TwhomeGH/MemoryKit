@@ -9,7 +9,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, dirname, join, normalize } from "node:path";
 
-import { findProjectRoot, MemoryStore, resolveScope, SCHEMA_VERSION } from "@memorykit/core";
+import { findProjectRoot, MemoryStore, readServiceState, resolveScope, SCHEMA_VERSION } from "@memorykit/core";
 
 function check(checks, id, status, message, hint) {
   checks.push({ id, status, message, ...(hint ? { hint } : {}) });
@@ -279,6 +279,19 @@ export function runDoctor({
     check(checks, "scope.override", "ok", "no scope override");
   }
   check(checks, "scope.resolved", "info", `scope ${effectiveScope} (repo ${repoRoot})`);
+
+  const service = readServiceState(dbPath);
+  check(
+    checks,
+    "service.state",
+    service?.paused === true ? "warn" : "ok",
+    service?.paused === true
+      ? `service paused: ${service.reason ?? "no reason"}`
+      : "service not paused",
+    service?.paused === true
+      ? "Run memorykit service start when you want writes again."
+      : undefined,
+  );
 
   if (!existsSync(dbPath)) {
     check(

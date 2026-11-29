@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 
-import { MemoryStore } from "@memorykit/core";
+import { MemoryStore, setServicePaused } from "@memorykit/core";
 
 import plugin from "../src/index.js";
 
@@ -89,6 +89,36 @@ test("沒有資料的 scope 不注入空 context", async () => {
 
     try {
       await fire("ses_empty");
+      assert.equal(puts.length, 0);
+    } finally {
+      await dispose();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("service 暫停時 plugin 不注入 resume", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-paused-"));
+  const repo = join(root, "paused-demo");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const dbPath = join(root, "memory.db");
+    const store = new MemoryStore({ path: dbPath });
+    store.writeFact({
+      scope: `project:${basename(repo)}`,
+      subject: "e2e",
+      predicate: "marker",
+      value: "SHOULD_NOT_APPEAR",
+    });
+    store.close();
+    setServicePaused(dbPath, { paused: true, reason: "test", by: "test" });
+
+    const { ctx, puts, fire } = fakeContext({ dbPath, directory: repo });
+    const dispose = await plugin.setup(ctx);
+    try {
+      await fire("ses_paused");
       assert.equal(puts.length, 0);
     } finally {
       await dispose();

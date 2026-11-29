@@ -8,7 +8,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { MemoryStore, resolveScope } from "@memorykit/core";
+import { MemoryStore, isServicePaused, resolveScope } from "@memorykit/core";
 
 const PLUGIN_ID = "memorykit";
 const CONTEXT_KEY = "memorykit-context";
@@ -43,6 +43,10 @@ export default {
 
     const seeded = new Set();
     const registration = await ctx.session.hook("prompt", async (event) => {
+      if (isServicePaused(path)) {
+        log("service paused; skip injection");
+        return;
+      }
       if (seeded.has(event.sessionID)) {
         return;
       }

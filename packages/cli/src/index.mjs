@@ -10,12 +10,13 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { MemoryStore, resolveScope } from "@memorykit/core";
+import { MemoryStore, isServicePaused, resolveScope } from "@memorykit/core";
 
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
 import { createArchive } from "./archive.mjs";
 import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
+import { formatService, runServiceCommand } from "./service.mjs";
 
 const USAGE = `memorykit <command> [options]
 
@@ -26,6 +27,7 @@ Commands:
   archive  Write a verified snapshot + manifest to a directory (--output <dir>)
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
+  service  Start, stop, restart or inspect the daemon + pause flag
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   rollup   Print a project digest from recent episodes (read-only)
@@ -57,6 +59,7 @@ Options:
   --include-unconsolidated  Include events without an episode link
   --archive <dir>     Payload archive directory for restore-payloads
   --json              Machine-readable output for doctor
+  --reason <text>     Reason recorded by service stop/restart
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
   --force             Override consolidate overlap or prune minimum age
@@ -72,6 +75,10 @@ function defaultScope() {
 
 function dbPath(value) {
   return value || process.env.MEMORYKIT_DB || join(homedir(), ".memorykit", "memory.db");
+}
+
+function isHookCommand(value) {
+  return value === "codex-hook" || value === "codex-session-start";
 }
 
 /**
@@ -318,9 +325,36 @@ const scope = resolveScope({
   directory: process.cwd(),
 });
 
-if (command !== "import" && options._?.length > 0) {
+if (command !== "import" && command !== "service" && options._?.length > 0) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
   process.exit(1);
+}
+
+if (command === "service") {
+  const action = options._?.[0] ?? "status";
+  try {
+    const result = await runServiceCommand({
+      action,
+      dbPath: db,
+      reason: options.reason || "user",
+    });
+    process.stdout.write(
+      options.json ? `${JSON.stringify(result, null, 2)}\n` : formatService(result),
+    );
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (isHookCommand(command) && isServicePaused(db)) {
+  process.stderr.write("[memorykit] service paused; hook skipped\n");
+  process.exit(0);
+}
+
+if (command === "resume" && isServicePaused(db)) {
+  process.exit(0);
 }
 
 if (command === "doctor") {

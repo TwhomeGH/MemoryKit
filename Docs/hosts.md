@@ -12,6 +12,10 @@ codex mcp add memorykit `
 
 - 入口檔案是 `packages/mcp/src/index.mjs`，不是 `index.js`。
 - `MEMORYKIT_DB` 必須是所有 host 共用的同一個 SQLite 檔案。
+- `MEMORYKIT_DAEMON=auto` 是選用：write 走 daemon，並在 daemon 不在時自動啟動；不設定時維持 direct。
+- `MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉自動啟動。
+- 總開關：`memorykit service start|stop|status|restart`；`stop` 會讓 MCP write 回 `SERVICE_PAUSED`
+  並跳過 hook／plugin 注入，但不會殺掉 host 啟動的 MCP 子程序。
 - scope 由 MCP server 的 cwd（session 的 repo root）自動推導並正規化為小寫；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時才設定。
 - 其他 repo 不需個別設定，會自動使用各自的 `project:<repo name>`（canonical 小寫）。
 - 用 `codex mcp get memorykit` 檢查設定；用 `codex mcp remove memorykit` 移除。

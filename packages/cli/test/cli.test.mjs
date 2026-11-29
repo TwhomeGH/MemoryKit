@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 
-import { MemoryStore } from "@memorykit/core";
+import { MemoryStore, setServicePaused } from "@memorykit/core";
 
 const cli = join(import.meta.dirname, "..", "src", "index.mjs");
 
@@ -769,5 +769,57 @@ test("audit 列出 same-key 與未整併 session", () => {
     const text = run(["audit", "--db", path]);
     assert.match(text.stdout, /## Same-key across scopes/);
     assert.match(text.stdout, /ses_audit/);
+  });
+});
+
+test("service start/stop/status 控制 daemon 與暫停旗標", () => {
+  withDatabase((path) => {
+    try {
+      const started = run(["service", "start", "--db", path, "--json"]);
+      assert.equal(started.status, 0, started.stderr);
+      const startBody = JSON.parse(started.stdout);
+      assert.equal(startBody.paused, false);
+      assert.ok(startBody.daemon?.pid);
+
+      const stopped = run(["service", "stop", "--db", path, "--json"]);
+      assert.equal(stopped.status, 0, stopped.stderr);
+      const stopBody = JSON.parse(stopped.stdout);
+      assert.equal(stopBody.paused, true);
+
+      const status = run(["service", "status", "--db", path, "--json"]);
+      assert.equal(status.status, 0, status.stderr);
+      const statusBody = JSON.parse(status.stdout);
+      assert.equal(statusBody.paused, true);
+      assert.equal(statusBody.daemon, null);
+
+      const resumed = run(["service", "start", "--db", path, "--json"]);
+      assert.equal(resumed.status, 0, resumed.stderr);
+      assert.equal(JSON.parse(resumed.stdout).paused, false);
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
+  });
+});
+
+test("service 暫停時 hook 不寫 event，session-start 不注入 resume", () => {
+  withDatabase((path) => {
+    setServicePaused(path, { paused: true, reason: "test", by: "test" });
+    const hook = runHook(["codex-hook", "--db", path], {
+      hook_event_name: "Stop",
+      session_id: "ses_paused",
+      turn_id: "turn_paused",
+      last_assistant_message: "should not be stored",
+    });
+    assert.equal(hook.status, 0, hook.stderr);
+    assert.match(hook.stderr, /service paused/);
+    assert.equal(existsSync(path), false);
+
+    const start = runHook(["codex-session-start", "--db", path], {
+      hook_event_name: "SessionStart",
+      session_id: "ses_paused",
+      source: "startup",
+    });
+    assert.equal(start.status, 0, start.stderr);
+    assert.equal(start.stdout, "");
   });
 });

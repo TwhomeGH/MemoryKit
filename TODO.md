@@ -70,7 +70,9 @@
 - [x] daemon core：singleton、JSON Lines IPC、queue、pending overlay（Phase 1a）
 - [x] MCP proxy 到 daemon（Phase 1b）：write／status／pending
 - [ ] MCP 讀取全部走 daemon／`includePending`／`minCommitSeq`
-- [ ] daemon auto-start／自動重連
+- [x] daemon auto-start（`ensureDaemon`）
+- [x] `memorykit service start|stop|status|restart` 總開關
+- [ ] daemon client 自動重連
 - [ ] 壓測：Codex／OpenCode 多 session 同時寫，確認無 `SQLITE_BUSY`
 - [ ] CLI `memorykit status --watch`（無 port、可腳本）
 - [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）

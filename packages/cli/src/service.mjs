@@ -1,0 +1,86 @@
+import { connectDaemon, ensureDaemon } from "@memorykit/daemon";
+import { readServiceState, setServicePaused } from "@memorykit/core";
+
+/**
+ * @param {string} dbPath
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+async function daemonStatus(dbPath) {
+  try {
+    const client = await connectDaemon({ dbPath, timeoutMs: 1000 });
+    try {
+      const response = await client.status();
+      return response.result;
+    } finally {
+      client.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {{ action: string, dbPath: string, reason?: string }} input
+ */
+export async function runServiceCommand({ action, dbPath, reason = "user" }) {
+  if (action === "start" || action === "restart") {
+    if (action === "restart") {
+      await runServiceCommand({ action: "stop", dbPath, reason });
+    }
+    const client = await ensureDaemon({ dbPath, autoStart: true });
+    try {
+      const response = await client.status();
+      setServicePaused(dbPath, { paused: false, by: "cli" });
+      return {
+        action,
+        paused: false,
+        daemon: response.result.daemon,
+        queue: response.result.queue,
+      };
+    } finally {
+      client.close();
+    }
+  }
+
+  if (action === "stop") {
+    // 先標記暫停，讓新的 MCP write 立刻 fail closed，再排空 daemon。
+    setServicePaused(dbPath, { paused: true, reason, by: "cli" });
+    try {
+      const client = await connectDaemon({ dbPath, timeoutMs: 1000 });
+      await client.shutdown();
+      client.close();
+    } catch {
+      // daemon 不在時仍算已暫停。
+    }
+    return { action: "stop", paused: true, reason, daemon: null };
+  }
+
+  if (action === "status") {
+    const state = readServiceState(dbPath);
+    return {
+      action: "status",
+      paused: state?.paused === true,
+      state,
+      daemon: await daemonStatus(dbPath),
+    };
+  }
+
+  throw new Error(`unknown service action: ${action}`);
+}
+
+/** @param {Awaited<ReturnType<typeof runServiceCommand>>} result */
+export function formatService(result) {
+  if (result.action === "stop") {
+    return `service: paused (${result.reason})\ndaemon: stopped\n`;
+  }
+  if (result.action === "status") {
+    const daemon = result.daemon
+      ? `running (pid ${result.daemon.pid}, uptime ${result.daemon.uptimeMs}ms)`
+      : "stopped";
+    return `service: ${result.paused ? "paused" : "running"}\ndaemon: ${daemon}\n`;
+  }
+  const daemon = result.daemon
+    ? `running (pid ${result.daemon.pid})`
+    : "unknown";
+  return `service: running\ndaemon: ${daemon}\n`;
+}

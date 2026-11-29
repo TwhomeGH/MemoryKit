@@ -1,4 +1,5 @@
 export { connectDaemon } from "./client.mjs";
+export { ensureDaemon } from "./ensure.mjs";
 export {
   canonicalDbPath,
   daemonEndpoint,
