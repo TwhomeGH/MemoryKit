@@ -25,6 +25,14 @@ function createFixture() {
 
   const codexHome = join(root, "codex");
   mkdirSync(codexHome, { recursive: true });
+  writeFileSync(
+    join(codexHome, "AGENTS.md"),
+    "## MemoryKit\n- call memory_session_end with a summary\n",
+  );
+  writeFileSync(
+    join(root, "AGENTS.md"),
+    "## MemoryKit\n- call memory_session_end with a summary\n",
+  );
   const mcpScript = join(root, "index.mjs");
   writeFileSync(mcpScript, "");
   const startWrapper = join(root, "codex-session-start.cmd");
@@ -151,8 +159,10 @@ test("doctor 對健康設定回報 no fail", () => {
     assert.equal(statusOf(report, "db.schema"), "ok");
     assert.equal(statusOf(report, "scope.data"), "ok");
     assert.equal(statusOf(report, "codex.mcp"), "ok");
+    assert.equal(statusOf(report, "codex.instructions"), "ok");
     assert.equal(statusOf(report, "codex.hook.Stop"), "ok");
     assert.equal(statusOf(report, "opencode.plugin"), "ok");
+    assert.equal(statusOf(report, "opencode.instructions"), "ok");
     assert.match(formatDoctor(report), /MemoryKit doctor/);
     assert.match(formatDoctor(report), /0 fail/);
   } finally {

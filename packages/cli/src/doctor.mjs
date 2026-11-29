@@ -7,7 +7,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, normalize } from "node:path";
+import { isAbsolute, dirname, join, normalize } from "node:path";
 
 import { findProjectRoot, MemoryStore, resolveScope, SCHEMA_VERSION } from "@memorykit/core";
 
@@ -95,6 +95,38 @@ function checkCodex({ checks, codexHome, dbPath }) {
     }
   }
 
+  const overridePath = join(codexHome, "AGENTS.override.md");
+  const globalPath = join(codexHome, "AGENTS.md");
+  const instructionPath = existsSync(overridePath)
+    ? overridePath
+    : existsSync(globalPath)
+      ? globalPath
+      : null;
+  if (!instructionPath) {
+    check(
+      checks,
+      "codex.instructions",
+      "warn",
+      "global AGENTS.md not found",
+      "Add a MemoryKit section so session_end is called in every project.",
+    );
+  } else {
+    const text = readText(instructionPath) ?? "";
+    const complete =
+      text.includes("MemoryKit") && text.includes("memory_session_end");
+    check(
+      checks,
+      "codex.instructions",
+      complete ? "ok" : "warn",
+      complete
+        ? `global instructions: ${instructionPath}`
+        : `MemoryKit guidance missing or incomplete: ${instructionPath}`,
+      complete
+        ? undefined
+        : "Mention memory_session_end and the no-secrets rule.",
+    );
+  }
+
   const hooksPath = join(codexHome, "hooks.json");
   const hooksText = readText(hooksPath);
   if (hooksText === null) {
@@ -163,6 +195,33 @@ function checkOpencode({ checks, configPath }) {
     );
   } else {
     check(checks, "opencode.scope", "ok", "no pinned MEMORYKIT_PROJECT");
+  }
+
+  const globalAgents = join(dirname(configPath), "AGENTS.md");
+  const instructions = readText(globalAgents);
+  if (instructions === null) {
+    check(
+      checks,
+      "opencode.instructions",
+      "warn",
+      `global AGENTS.md not found: ${globalAgents}`,
+      "Add a MemoryKit section so session_end is called in every project.",
+    );
+  } else {
+    const complete =
+      instructions.includes("MemoryKit") &&
+      instructions.includes("memory_session_end");
+    check(
+      checks,
+      "opencode.instructions",
+      complete ? "ok" : "warn",
+      complete
+        ? `global instructions: ${globalAgents}`
+        : `MemoryKit guidance missing or incomplete: ${globalAgents}`,
+      complete
+        ? undefined
+        : "Mention memory_session_end and the no-secrets rule.",
+    );
   }
 
   const pluginPath = /"package"\s*:\s*"([^"]*opencode-plugin[^"]*)"/.exec(config)?.[1];

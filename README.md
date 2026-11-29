@@ -82,6 +82,8 @@ scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJEC
 
 MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
 開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。
+各 host 的全域 instruction（Codex `~/.codex/AGENTS.md`、OpenCode
+`~/.config/opencode/AGENTS.md`）負責提醒模型在結束時寫 journal；`doctor` 會檢查。
 
 ### OpenCode
 

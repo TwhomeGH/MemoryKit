@@ -155,3 +155,17 @@ node packages\cli\src\index.mjs doctor --json
 
 有 `fail` 時 exit code 為 1；`warn` 不影響 exit code。hook 信任是 hash 機制，doctor
 只能提示，實際仍要在 Codex 執行 `/hooks` 確認。
+
+## 全域 instruction
+
+各專案的 journal 要靠模型呼叫 `memory_session_end`，但 MemoryKit 自己的 `AGENTS.md`
+只在這個 repo 生效。全域檔案要另外放：
+
+| Host | 位置 |
+| --- | --- |
+| Codex | `~/.codex/AGENTS.md`（或 `AGENTS.override.md`） |
+| OpenCode | `~/.config/opencode/AGENTS.md` |
+
+內容只需不變量：session 結束呼叫 `memory_session_end`、不要寫入秘密與 operational
+state、scope 由 repo root 推導且不要硬編碼。`memorykit doctor` 會檢查這兩個檔案是否
+含 `MemoryKit` 與 `memory_session_end`。

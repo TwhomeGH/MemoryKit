@@ -47,6 +47,7 @@
 - [x] `memorykit doctor`：DB／scope／MCP／hook 唯讀檢查（`--json`）
 - [ ] session 結束自動 session_end（依 host 能力）
 - [x] Codex Stop／SessionEnd 事件擷取（不自動寫 episode）
+- [x] 全域 instruction：Codex／OpenCode 的 session_end 不變量
 
 ## 後續
 

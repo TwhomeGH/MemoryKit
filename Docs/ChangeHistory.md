@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 08:14 全域 instruction：跨專案的 session_end 約定
+
+**類型**: 設定 · **檔案**: `~/.codex/AGENTS.md`、`~/.config/opencode/AGENTS.md`、`packages/cli/src/doctor.mjs`
+
+### 問題 - 其他專案沒有 MemoryKit 的 AGENTS.md，模型不會主動寫 journal
+
+### 修改
+
+- Codex 與 OpenCode 的全域 AGENTS.md 加入 MemoryKit 不變量：
+  - 有實質工作時呼叫 `memory_session_end`
+  - 不寫秘密與 operational state
+  - scope 由 repo root 推導，不硬編碼
+- `doctor` 新增 `codex.instructions`／`opencode.instructions` 檢查。
+
+### 驗證
+
+- OpenCode 熱載入後，本 session 已收到全域 instruction。
+- `doctor`：15 ok、0 warn、0 fail、2 info。
+- `npm test`：core 16、cli 12、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 08:06 memorykit doctor（read-only）
 
 **類型**: 功能 · **檔案**: `packages/cli/src/doctor.mjs`、`packages/cli/src/index.mjs`
