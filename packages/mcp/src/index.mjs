@@ -89,6 +89,30 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_search",
+  {
+    description:
+      "Search facts and episodes. Defaults to the current scope; set allScopes or scopes for cross-project lookup. Results are labeled by scope.",
+    inputSchema: {
+      scope: z.string().optional(),
+      query: z.string().min(1),
+      allScopes: z.boolean().optional(),
+      scopes: z.array(z.string()).optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+  },
+  tool(async (args) => {
+    return store.searchMemory({
+      scope: scopeFrom(args),
+      query: args.query,
+      allScopes: args.allScopes || false,
+      scopes: args.scopes || null,
+      limit: args.limit || 10,
+    });
+  }),
+);
+
+server.registerTool(
   "memory_observe",
   {
     description:
@@ -310,6 +334,24 @@ server.registerTool(
     },
   },
   tool(async (args) => store.link(args)),
+);
+
+server.registerTool(
+  "memory_projects",
+  {
+    description:
+      "List MemoryKit scopes with counts and last activity, sorted by recency. Use this before searching another project.",
+    inputSchema: {
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+  },
+  tool(async (args) => {
+    const projects = store
+      .listScopes()
+      .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))
+      .slice(0, args.limit || 20);
+    return { currentScope: defaultScope(), projects };
+  }),
 );
 
 server.registerTool(

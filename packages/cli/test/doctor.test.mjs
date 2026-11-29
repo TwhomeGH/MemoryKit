@@ -157,6 +157,7 @@ test("doctor 對健康設定回報 no fail", () => {
     assert.equal(report.ok, true);
     assert.equal(report.scope, "project:demo");
     assert.equal(statusOf(report, "db.schema"), "ok");
+    assert.equal(statusOf(report, "db.size"), "ok");
     assert.equal(statusOf(report, "scope.data"), "ok");
     assert.equal(statusOf(report, "codex.mcp"), "ok");
     assert.equal(statusOf(report, "codex.instructions"), "ok");

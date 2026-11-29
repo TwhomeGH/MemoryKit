@@ -81,6 +81,8 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.ok(names.includes("memory_session_end"));
     assert.ok(names.includes("memory_journal_today"));
     assert.ok(names.includes("memory_consolidate"));
+    assert.ok(names.includes("memory_search"));
+    assert.ok(names.includes("memory_projects"));
 
     const event = parse(
       await client.callTool({
@@ -196,6 +198,35 @@ test("MCP tools write, recall and resume across process restarts", async () => {
       }),
     );
     assert.equal(endedAgain.id, ended.id);
+
+    await client.callTool({
+      name: "memory_fact_write",
+      arguments: {
+        scope: "project:other",
+        subject: "other",
+        predicate: "marker",
+        value: "OTHER_MARKER",
+      },
+    });
+    const scoped = parse(
+      await client.callTool({
+        name: "memory_search",
+        arguments: { query: "OTHER_MARKER" },
+      }),
+    );
+    assert.equal(scoped.results.length, 0);
+    const cross = parse(
+      await client.callTool({
+        name: "memory_search",
+        arguments: { query: "OTHER_MARKER", allScopes: true },
+      }),
+    );
+    assert.equal(cross.results[0].scope, "project:other");
+    const projects = parse(
+      await client.callTool({ name: "memory_projects", arguments: {} }),
+    );
+    assert.equal(projects.currentScope, "project:test");
+    assert.ok(projects.projects.some((entry) => entry.id === "project:other"));
   } finally {
     if (client) {
       await client.close();

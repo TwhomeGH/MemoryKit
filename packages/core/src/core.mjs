@@ -952,7 +952,12 @@ export class MemoryStore {
            (SELECT COUNT(*) FROM facts f
              WHERE f.scope_id = s.id AND f.superseded_by IS NULL) AS fact_count,
            (SELECT COUNT(*) FROM episodes e WHERE e.scope_id = s.id) AS episode_count,
-           (SELECT COUNT(*) FROM events ev WHERE ev.scope_id = s.id) AS event_count
+           (SELECT COUNT(*) FROM events ev WHERE ev.scope_id = s.id) AS event_count,
+           (SELECT MAX(ev2.occurred_at) FROM events ev2 WHERE ev2.scope_id = s.id) AS last_event_at,
+           (SELECT MAX(e2.started_at) FROM episodes e2 WHERE e2.scope_id = s.id) AS last_episode_at,
+           (SELECT e3.title FROM episodes e3
+             WHERE e3.scope_id = s.id
+             ORDER BY e3.started_at DESC LIMIT 1) AS last_episode_title
          FROM scopes s
          ORDER BY s.id`,
       )
@@ -964,7 +969,102 @@ export class MemoryStore {
         facts: row.fact_count,
         episodes: row.episode_count,
         events: row.event_count,
+        lastEventAt: row.last_event_at ?? null,
+        lastEpisodeAt: row.last_episode_at ?? null,
+        lastEpisodeTitle: row.last_episode_title ?? null,
+        lastActivityAt:
+          [row.last_event_at, row.last_episode_at]
+            .filter(Boolean)
+            .sort()
+            .at(-1) ?? null,
       }));
+  }
+
+  /**
+   * 跨 scope 搜尋事實與 episode；預設只查 `scope`。
+   *
+   * `allScopes` 或 `scopes` 才跨專案，且一律在結果標明 scope。
+   *
+   * @param {{
+   *   scope: string,
+   *   query: string,
+   *   allScopes?: boolean,
+   *   scopes?: string[] | null,
+   *   limit?: number,
+   * }} input
+   */
+  searchMemory({ scope, query, allScopes = false, scopes = null, limit = 10 }) {
+    requireText(scope, "scope");
+    requireText(query, "query");
+    const text = query.trim();
+    if (text === "") {
+      throw new ValidationError("query is required");
+    }
+
+    const maxRows = normalizeLimit(limit, 10);
+    const targets = allScopes
+      ? this.listScopes()
+          .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))
+          .slice(0, 50)
+          .map((entry) => entry.id)
+      : Array.isArray(scopes) && scopes.length > 0
+        ? [...new Set(scopes.map((entry) => requireText(entry, "scope")))].slice(0, 50)
+        : [scope];
+
+    if (targets.length === 0) {
+      return { query: text, scopes: [], results: [] };
+    }
+
+    const placeholders = targets.map(() => "?").join(", ");
+    const like = `%${text}%`;
+    const nowIso = now();
+
+    const facts = this.db
+      .prepare(
+        `SELECT * FROM facts
+         WHERE scope_id IN (${placeholders})
+           AND superseded_by IS NULL
+           AND valid_from <= ?
+           AND (subject LIKE ? OR predicate LIKE ? OR value_text LIKE ?)
+         ORDER BY recorded_at DESC
+         LIMIT ?`,
+      )
+      .all(...targets, nowIso, like, like, like, maxRows)
+      .map(factFromRow);
+
+    const episodes = this.db
+      .prepare(
+        `SELECT * FROM episodes
+         WHERE scope_id IN (${placeholders})
+           AND (title LIKE ? OR summary LIKE ?)
+         ORDER BY started_at DESC
+         LIMIT ?`,
+      )
+      .all(...targets, like, like, maxRows)
+      .map((row) => episodeFromRow(row));
+
+    const results = [
+      ...facts.map((fact) => ({
+        type: "fact",
+        scope: fact.scope,
+        id: fact.id,
+        label: `${fact.subject}/${fact.predicate}`,
+        snippet: summarizeValue(fact.value),
+        recordedAt: fact.recordedAt,
+      })),
+      ...episodes.map((episode) => ({
+        type: "episode",
+        scope: episode.scope,
+        id: episode.id,
+        label: episode.title,
+        snippet: summarizeValue(episode.summary, 200),
+        recordedAt: episode.recordedAt,
+      })),
+    ]
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+      .slice(0, maxRows);
+
+    return { query: text, scopes: targets, results };
   }
 
   /** 資料庫目前的 schema 版本。 */

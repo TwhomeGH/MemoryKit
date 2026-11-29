@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.29 11:27 memory_projects 與跨 scope search
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/doctor.mjs`
+
+### 問題 - 跨專案時 agent 不知道有哪些 scope，也沒有有界的查詢入口
+
+### 修改
+
+- `listScopes()` 增加 `lastEventAt`、`lastEpisodeAt`、`lastEpisodeTitle`、`lastActivityAt`。
+- MCP `memory_projects`：按最後活動排序，最多 20 筆。
+- MCP `memory_search`：預設當前 scope；`allScopes` 或指定 `scopes` 才跨專案；結果標 scope，limit 最多 50。
+- `doctor` 增加 DB 大小與 event 數（>500 MB 警告）。
+- 全域 instruction 補「提到其他專案先用 memory_projects 再 search」。
+
+### 驗證
+
+- 真實 doctor：0.08 MB、18 events。
+- `npm test`：core 18、cli 14、mcp 2、plugin 2。
+
+---
+
 ## 2026.11.29 11:19 MCP memory_consolidate 與 sessionId 去重
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`

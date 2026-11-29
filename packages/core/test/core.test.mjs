@@ -819,3 +819,70 @@ test("buildSessionDraft 從 session events 產生草稿並去重", () => {
   );
   store.close();
 });
+
+test("searchMemory 預設只查當前 scope，allScopes 才跨專案", () => {
+  const store = new MemoryStore();
+  store.writeFact({
+    scope: "project:a",
+    subject: "storage",
+    predicate: "engine",
+    value: "sqlite",
+  });
+  store.writeFact({
+    scope: "project:b",
+    subject: "storage",
+    predicate: "engine",
+    value: "postgres",
+  });
+  const now = new Date().toISOString();
+  store.createEpisode({
+    scope: "project:a",
+    title: "A work",
+    summary: "sqlite tuning",
+    startedAt: now,
+    endedAt: now,
+  });
+
+  const current = store.searchMemory({ scope: "project:a", query: "engine" });
+  assert.ok(current.results.length > 0);
+  assert.ok(current.results.every((result) => result.scope === "project:a"));
+
+  const all = store.searchMemory({
+    scope: "project:a",
+    query: "engine",
+    allScopes: true,
+  });
+  assert.deepEqual(
+    [...new Set(all.results.map((result) => result.scope))].sort(),
+    ["project:a", "project:b"],
+  );
+
+  const explicit = store.searchMemory({
+    scope: "project:a",
+    query: "engine",
+    scopes: ["project:b"],
+  });
+  assert.deepEqual(
+    explicit.results.map((result) => result.scope),
+    ["project:b"],
+  );
+
+  const episode = store.searchMemory({
+    scope: "project:a",
+    query: "tuning",
+    allScopes: true,
+  });
+  assert.equal(episode.results[0].type, "episode");
+  assert.equal(episode.results[0].label, "A work");
+
+  const scopes = store.listScopes();
+  const projectA = scopes.find((entry) => entry.id === "project:a");
+  assert.equal(projectA.lastEpisodeTitle, "A work");
+  assert.ok(projectA.lastActivityAt);
+  assert.equal(
+    store.searchMemory({ scope: "project:a", query: "engine", limit: 1 })
+      .results.length,
+    1,
+  );
+  store.close();
+});

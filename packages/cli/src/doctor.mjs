@@ -5,7 +5,7 @@
  * 有 `fail` 時 CLI exit code 為 1。
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, dirname, join, normalize } from "node:path";
 
@@ -318,6 +318,17 @@ export function runDoctor({
       "db.schema",
       store.schemaVersion === SCHEMA_VERSION ? "ok" : "warn",
       `schema ${store.schemaVersion} (supported ${SCHEMA_VERSION})`,
+    );
+
+    const size = statSync(dbPath).size;
+    check(
+      checks,
+      "db.size",
+      size > 500 * 1024 * 1024 ? "warn" : "ok",
+      `${(size / 1024 / 1024).toFixed(2)} MB, ${store.stats().events} events`,
+      size > 500 * 1024 * 1024
+        ? "Consider exporting and pruning old events."
+        : undefined,
     );
 
     const row = store.listScopes().find((entry) => entry.id === effectiveScope);

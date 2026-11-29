@@ -56,6 +56,7 @@
 - [x] 最小 `@memorykit/cli`：`resume`／`status`
 - [x] Session consolidation：events → draft episode（去重、來源連結、session 去重）
 - [x] MCP `memory_consolidate` 與 `memory_session_end` 的 sessionId 去重
+- [x] 跨專案 lookup：`memory_projects` + 有界的 `memory_search`
 - [x] CLI 匯出／匯入（merge）
 - [ ] 定期備份／排程
 - [ ] 敏感資料 redaction 與 visibility 規則
