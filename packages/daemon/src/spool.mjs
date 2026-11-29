@@ -15,6 +15,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { SpoolFullError } from "./errors.mjs";
+
+const DEFAULT_SPOOL_LIMIT_BYTES = 64 * 1024 * 1024;
+
 function safeSegment(value, fallback) {
   const text = String(value ?? "").trim();
   if (text === "") return fallback;
@@ -96,8 +100,9 @@ function removeLine(file, lineNumber) {
  * Spool 只儲存 `acceptSpooled: true` 的寫入；預設 queue 滿仍回 QUEUE_FULL。
  *
  * @param {string} dbPath
+ * @param {{ limitBytes?: number }} [options]
  */
-export function createSpool(dbPath) {
+export function createSpool(dbPath, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
   const root = spoolRoot(dbPath);
 
   /** @param {{ op: string, payload: Record<string, unknown>, client?: Record<string, unknown> | null }} input */
@@ -116,6 +121,10 @@ export function createSpool(dbPath) {
       createdAt: new Date().toISOString(),
     };
     const line = `${JSON.stringify(entry)}\n`;
+    const bytes = Buffer.byteLength(line, "utf8");
+    if (stats().bytes + bytes > limitBytes) {
+      throw new SpoolFullError(limitBytes);
+    }
     const fd = openSync(file, "a", 0o600);
     try {
       writeSync(fd, line, null, "utf8");

@@ -42,9 +42,13 @@ async function main() {
   const db = dbPath();
 
   if (command === "start") {
+    const spoolLimitMb = Number(
+      options["spool-limit-mb"] || process.env.MEMORYKIT_SPOOL_LIMIT_MB || 64,
+    );
     const daemon = await startDaemon({
       dbPath: db,
       queueLimit: Number(options["queue-limit"] || 1000),
+      spoolLimitBytes: Math.round(spoolLimitMb * 1024 * 1024),
     });
     process.stdout.write(
       `${JSON.stringify(

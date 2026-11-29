@@ -234,6 +234,7 @@ MCP tool call
 | `MEMORYKIT_DAEMON` | `off`（預設）／`auto` |
 | `MEMORYKIT_DAEMON_AUTOSTART` | `0` 關閉自動啟動；預設開啟 |
 | `MEMORYKIT_DAEMON_QUEUE_LIMIT` | 預設 1000 |
+| `MEMORYKIT_SPOOL_LIMIT_MB` | 預設 64 MB |
 | `MEMORYKIT_DB` | 同現狀 |
 
 Phase 1 預設 `off`；驗證後 host 可改 `auto`。自動啟動只會在 `auto` 且 service 未暫停時發生。
@@ -335,7 +336,10 @@ Minimal：
 
 尚未：
 
-- spool 全域大小上限與 `SPOOL_FULL`
+- spool 全域 64 MB；超過回 `SPOOL_FULL`，不寫入
+- spool 路徑：`<db 同層>/spool/<scope>/<session>.jsonl`
+- 失敗寫入 `spool/dead-letter.jsonl`
+- 操作日誌：`<db 同層>/logs/daemon.jsonl`，見 `Docs/logging.md`
 - `memory_wait_for_capacity`
 - `opId` 冪等表（crash 在 commit 與移除 spool 行之間可能重複）
 
@@ -397,5 +401,6 @@ Minimal：
 尚未完成：
 
 - MCP 讀取尚未全部走 daemon；`includePending`／`minCommitSeq` 未實作
-- spool／dead-letter（基本 replay 已有；SPOOL_FULL 與冪等表尚未）
+- spool／dead-letter（已有上限、replay、SPOOL_FULL；冪等表尚未）
+- 操作日誌（結構化 JSONL、輪替、CLI `logs`）
 - HTTP／SSE

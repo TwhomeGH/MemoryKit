@@ -9,6 +9,7 @@ import {
   createSpool,
   DaemonAlreadyRunningError,
   daemonStatePath,
+  readLogEntries,
   startDaemon,
 } from "../src/index.mjs";
 
@@ -243,6 +244,78 @@ test("daemon 啟動時會自動重放既有 spool", async () => {
     } finally {
       client.close();
     }
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spool 超過上限回 SPOOL_FULL，不寫入新的 spool 行", async () => {
+  const { root, dbPath } = tempDb();
+  const clients = [];
+  let daemon;
+
+  try {
+    daemon = await startDaemon({
+      dbPath,
+      queueLimit: 1,
+      spoolLimitBytes: 1024,
+    });
+    const client = await connectDaemon({ dbPath });
+    clients.push(client);
+    daemon.pause();
+    const first = client.write("fact.write", {
+      scope: "project:a",
+      subject: "spool",
+      predicate: "first",
+      value: 0,
+    });
+
+    let full = null;
+    for (let index = 1; index <= 20 && full === null; index += 1) {
+      try {
+        await client.write(
+          "fact.write",
+          {
+            scope: "project:a",
+            subject: "spool",
+            predicate: `fill_${index}`,
+            value: index,
+          },
+          { acceptSpooled: true },
+        );
+      } catch (error) {
+        full = error;
+      }
+    }
+    assert.equal(full?.code, "SPOOL_FULL");
+
+    const status = await client.status();
+    assert.equal(status.result.spool.limit, 1024);
+    assert.ok(status.result.spool.bytes <= 1024);
+
+    daemon.resume();
+    await first;
+  } finally {
+    for (const client of clients) client.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("daemon 寫入結構化日誌，stop 也有記錄", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath });
+    const startEntries = readLogEntries(dbPath, { limit: 10 });
+    assert.ok(startEntries.some((entry) => entry.code === "daemon.start"));
+    assert.ok(startEntries.every((entry) => entry.instanceId));
+
+    await daemon.close();
+    daemon = null;
+    const stopEntries = readLogEntries(dbPath, { limit: 20 });
+    assert.ok(stopEntries.some((entry) => entry.code === "daemon.stop"));
   } finally {
     if (daemon) await daemon.close();
     rmSync(root, { recursive: true, force: true });

@@ -1006,3 +1006,20 @@ test("spool list/replay 可列出並重放 daemon spool", () => {
     }
   });
 });
+
+test("logs 指令可讀取 daemon 結構化日誌", () => {
+  withDatabase((path) => {
+    try {
+      const started = run(["service", "start", "--db", path, "--json"]);
+      assert.equal(started.status, 0, started.stderr);
+
+      const logs = run(["logs", "--db", path, "--limit", "20", "--json"]);
+      assert.equal(logs.status, 0, logs.stderr);
+      const entries = JSON.parse(logs.stdout);
+      assert.ok(entries.some((entry) => entry.code === "daemon.start"));
+      assert.ok(entries.every((entry) => entry.component === "memorykit-daemon"));
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
+  });
+});

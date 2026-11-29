@@ -1,0 +1,128 @@
+# MemoryKit 日誌與錯誤回報
+
+這份文件定義 MemoryKit 的**操作日誌**：用來回答「最近為什麼失敗」，而不是長期記憶。
+
+## 與記憶事件的差別
+
+| 類別 | 位置 | 用途 |
+| --- | --- | --- |
+| 記憶事件 | SQLite `events` | 語意內容、決策、turn 摘要；可 consolidate |
+| 操作日誌 | `data/logs/daemon.jsonl` | daemon 啟動、queue 滿、spool 滿、replay、寫入失敗 |
+| Spool | `data/spool/` | 尚未 commit 的 durable 寫入 |
+| Dead letter | `data/spool/dead-letter.jsonl` | replay 失敗的操作與原因 |
+
+操作日誌**不會**自動變成記憶事件；避免把暫時性錯誤寫進 journal。
+
+## 檔案與輪替
+
+```text
+<db 同層>/logs/daemon.jsonl
+<db 同層>/logs/daemon.jsonl.1 … .5
+```
+
+- 單檔上限 10 MB
+- 最多保留 5 個舊檔
+- 檔案權限 `0600`，目錄 `0700`
+- 只由 daemon 寫入；CLI 只讀
+
+## 格式
+
+一行一個 JSON object：
+
+```json
+{
+  "ts": "2026-11-30T02:33:00.000Z",
+  "level": "warn",
+  "code": "queue.full",
+  "component": "memorykit-daemon",
+  "pid": 48576,
+  "instanceId": "daemon_...",
+  "message": "write queue is full",
+  "op": "fact.write",
+  "scope": "project:memorykit"
+}
+```
+
+### Level
+
+| Level | 意義 |
+| --- | --- |
+| `debug` | 開發診斷，預設不寫 |
+| `info` | 啟動、停止、spool replay |
+| `warn` | queue 滿、spool 滿、可恢復的異常 |
+| `error` | 寫入失敗、spool 損壞 |
+| `fatal` | daemon 無法繼續 |
+
+### 主要 code
+
+- `daemon.start`／`daemon.stop`
+- `queue.full`
+- `spool.write`／`spool.replay`／`spool.full`
+- `write.failed`
+- `dead_letter`（由 spool 檔案記錄）
+
+## 不記錄的內容
+
+- 完整 event payload／fact value
+- transcript 全文
+- token、API key、密碼
+- 使用者輸入的原始內容
+
+訊息與欄位會套用基本 secret redaction，但日誌不是完整安全邊界；不要在 fact 或 event 寫入秘密。
+
+## 讀取
+
+```powershell
+node packages\cli\src\index.mjs logs
+node packages\cli\src\index.mjs logs --errors
+node packages\cli\src\index.mjs logs --limit 100
+node packages\cli\src\index.mjs logs --json
+```
+
+- 預設顯示最近 50 筆
+- `--errors` 只顯示 `warn`／`error`／`fatal` 中的錯誤層級？目前實作為 `error`／`fatal`
+- `--json` 給腳本或回報使用
+
+## 告警
+
+目前沒有主動推送（email／webhook）。告警入口是：
+
+1. `memorykit logs --errors`
+2. `memorykit doctor` 的 `logs.errors`（最近 24 小時）
+3. `status --watch` 的 `warnings`
+
+若未來要主動告警，應以 log level 與 code 為觸發條件，而不是掃描 DB 內容。
+
+## 錯誤回報包（規劃）
+
+目標是產生一個可附在 bug report 的目錄：
+
+```text
+memorykit-report-<UTC>/
+  manifest.json      # 版本、時間、DB path、schema
+  status.json        # StatusSnapshot（不含 payload）
+  doctor.json        # memorykit doctor --json
+  logs.jsonl         # 最近 N 筆 error／warn
+  spool.json         # spool 統計與 dead-letter 計數
+  config.redacted.json
+```
+
+- 預設不含 payload、event 內容、token
+- 由 CLI 產生，不經網路
+- 之後可加 `memorykit report --output <dir>`
+
+## 管線
+
+```text
+host hook / MCP write
+  → daemon queue
+  → SQLite commit
+  → 操作日誌只在失敗或 pressure 時寫入
+
+queue 滿 + acceptSpooled
+  → spool/*.jsonl
+  → replay
+  → 成功移除 / 失敗 dead-letter
+```
+
+日誌與 spool 都是本機檔案，不進 git，也不進長期記憶。

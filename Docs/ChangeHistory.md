@@ -1,5 +1,34 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 02:47 Spool 上限與結構化操作日誌
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/log.mjs`、`packages/cli/src/logs.mjs`
+
+### 問題 - spool 沒有上限；daemon 錯誤只存在記憶體或 stderr，脫離 host 後無法追
+
+### 修改
+
+- spool 全域上限 64 MB（`MEMORYKIT_SPOOL_LIMIT_MB`）；超過回 `SPOOL_FULL`，不寫入。
+- `status.spool.limit` 顯示上限。
+- daemon 寫入結構化 JSONL：`<db>/logs/daemon.jsonl`，10 MB × 5 檔輪替。
+- 記錄 `daemon.start`／`daemon.stop`、`queue.full`、`spool.write`、`spool.replay`、`spool.full`、`write.failed`。
+- CLI：`memorykit logs`、`--errors`、`--limit`、`--json`。
+- `doctor` 新增 `logs.errors`（最近 24 小時）。
+- 文件：`Docs/logging.md`，區分操作日誌、記憶 events、spool、dead-letter。
+
+### 尚未
+
+- `memorykit report` 錯誤回報包
+- `opId` 冪等表
+
+### 驗證
+
+- daemon 測試：`SPOOL_FULL`、start／stop 日誌。
+- CLI 測試：`memorykit logs --json`。
+- `npm test`：core 31、cli 27、daemon 9、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 02:33 Daemon spool 與 CLI spool
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/spool.mjs`、`packages/cli/src/spool.mjs`

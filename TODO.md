@@ -74,7 +74,9 @@
 - [x] `memorykit service start|stop|status|restart` 總開關
 - [x] daemon client 自動重連（下一次 request）
 - [x] queue 滿 spool（`acceptSpooled: true`）、dead-letter、自動 replay
-- [ ] spool 大小上限／`SPOOL_FULL`／`memory_wait_for_capacity`
+- [x] spool 全域上限 64 MB、`SPOOL_FULL`
+- [x] daemon 結構化日誌、輪替、`memorykit logs`、doctor `logs.errors`
+- [ ] 錯誤回報包 `memorykit report`（status／doctor／logs／spool，去識別化）
 - [ ] `opId` 冪等表（避免 crash 在 commit 與移除 spool 行之間重複）
 - [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0
 - [x] 實務併發驗證：Codex + OpenCode + CLI 少量同時寫入（不刻意開大量 session）

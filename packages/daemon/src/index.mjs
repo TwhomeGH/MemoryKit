@@ -10,8 +10,10 @@ export {
   DaemonError,
   DaemonUnavailableError,
   QueueFullError,
+  SpoolFullError,
   UnknownOperationError,
 } from "./errors.mjs";
 export { WriteQueue } from "./queue.mjs";
+export { createLogger, logStats, readLogEntries } from "./log.mjs";
 export { createSpool, spoolStats } from "./spool.mjs";
 export { probeDaemon, startDaemon } from "./server.mjs";

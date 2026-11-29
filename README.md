@@ -140,7 +140,7 @@ MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 h
 ### OpenCode
 
 OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server，使用相同的
-`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`。
+`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`。
 
 已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
 `memory_journal` 結果。
@@ -224,6 +224,7 @@ node packages\cli\src\index.mjs export --output backup.json
 node packages\cli\src\index.mjs import backup.json
 node packages\cli\src\index.mjs spool list
 node packages\cli\src\index.mjs spool replay
+node packages\cli\src\index.mjs logs --errors
 ```
 
 `resume` 輸出目前事實與今天的工作日誌，供 host 在 session 開始時注入；沒有今天的
@@ -250,6 +251,9 @@ episode** 且 `recorded_at < before` 的 events；未 consolidate 的 payload �
 spool；一般 write 仍回 `QUEUE_FULL`。`spool list` 列出待重放項目，`spool replay` 手動
 重放；daemon 啟動與 queue 有空位時也會自動重放。spool 檔案在 DB 旁的 `spool/`，失敗
 寫入 `dead-letter.jsonl`。
+
+`logs` 讀取 daemon 的操作日誌（`data/logs/daemon.jsonl`）；`--errors` 只看 error／fatal，
+`--json` 供腳本使用。操作日誌與記憶 events 分開，細節見 `Docs/logging.md`。
 
 `doctor` 是唯讀檢查：DB／schema、DB 大小、archive 新鮮度、解析後的 scope、resume 大小、
 Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` 時 exit code 為 1；

@@ -46,3 +46,13 @@ export class UnknownOperationError extends DaemonError {
     this.op = op;
   }
 }
+
+export class SpoolFullError extends DaemonError {
+  constructor(limitBytes) {
+    super("spool is full", {
+      code: "SPOOL_FULL",
+      retryAfterMs: 1000,
+    });
+    this.limitBytes = limitBytes;
+  }
+}

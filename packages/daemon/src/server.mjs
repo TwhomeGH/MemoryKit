@@ -15,8 +15,10 @@ import {
 } from "./errors.mjs";
 import { WriteQueue } from "./queue.mjs";
 import { createSpool } from "./spool.mjs";
+import { createLogger, logStats } from "./log.mjs";
 
 const SERVER_VERSION = "0.1.0";
+const DEFAULT_SPOOL_LIMIT_BYTES = 64 * 1024 * 1024;
 
 /** @param {net.Socket} socket @param {Record<string, unknown>} value */
 function writeLine(socket, value) {
@@ -67,10 +69,18 @@ export function probeDaemon(endpoint, timeoutMs = 250) {
 export async function startDaemon({
   dbPath,
   queueLimit = 1000,
+  spoolLimitBytes = DEFAULT_SPOOL_LIMIT_BYTES,
   version = SERVER_VERSION,
 }) {
   if (!Number.isInteger(queueLimit) || queueLimit < 1 || queueLimit > 100_000) {
     throw new Error("queueLimit must be an integer between 1 and 100000");
+  }
+  if (
+    !Number.isInteger(spoolLimitBytes) ||
+    spoolLimitBytes < 1024 ||
+    spoolLimitBytes > 10 * 1024 * 1024 * 1024
+  ) {
+    throw new Error("spoolLimitBytes must be between 1024 and 10 GiB");
   }
   const endpoint = daemonEndpoint(dbPath);
   ensureEndpointDirectory(dbPath);
@@ -89,6 +99,8 @@ export async function startDaemon({
   const store = new MemoryStore({ path: dbPath });
   const startedAt = new Date().toISOString();
   const instanceId = `daemon_${randomUUID()}`;
+  const logger = createLogger({ dbPath, instanceId });
+  logger.info("daemon.start", "MemoryKit daemon started", { endpoint });
 
   /** @param {string} op @param {Record<string, unknown>} payload */
   const dispatchWrite = (op, payload) => {
@@ -124,7 +136,7 @@ export async function startDaemon({
   };
 
   const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
-  const spool = createSpool(dbPath);
+  const spool = createSpool(dbPath, { limitBytes: spoolLimitBytes });
 
   const buildStatus = () => {
     const snapshot = store.statusSnapshot();
@@ -142,7 +154,7 @@ export async function startDaemon({
       queue: queue.stats(),
       spool: {
         ...spool.stats(),
-        limit: null,
+        limit: spoolLimitBytes,
       },
       commit: {
         seq: queue.commitSeq,
@@ -157,6 +169,7 @@ export async function startDaemon({
         p95Ms: null,
         perMinute: null,
       },
+      logs: logStats(dbPath),
     };
   };
 
@@ -188,7 +201,7 @@ export async function startDaemon({
     }
     replaying = true;
     try {
-      return await spool.replayAll({
+      const result = await spool.replayAll({
         enqueue: async (op, payload, entry) => {
           for (;;) {
             try {
@@ -205,6 +218,10 @@ export async function startDaemon({
           }
         },
       });
+      if (result.replayed > 0 || result.failed > 0) {
+        logger.info("spool.replay", "spool replay completed", result);
+      }
+      return result;
     } finally {
       replaying = false;
     }
@@ -313,6 +330,11 @@ export async function startDaemon({
               payload,
               client: request.client ?? null,
             });
+            logger.warn("spool.write", "write moved to spool", {
+              op,
+              opId: entry.opId,
+              scope: typeof payload.scope === "string" ? payload.scope : null,
+            });
             writeLine(socket, {
               apiVersion: 1,
               id,
@@ -325,6 +347,11 @@ export async function startDaemon({
             });
             return;
           } catch (spoolError) {
+            logger.error("spool.full", spoolError.message, {
+              op,
+              code: spoolError.code,
+              scope: typeof payload.scope === "string" ? payload.scope : null,
+            });
             writeLine(socket, {
               apiVersion: 1,
               id,
@@ -335,6 +362,10 @@ export async function startDaemon({
             return;
           }
         }
+        logger.warn("queue.full", "write queue is full", {
+          op,
+          scope: typeof payload.scope === "string" ? payload.scope : null,
+        });
         writeLine(socket, {
           apiVersion: 1,
           id,
@@ -357,6 +388,12 @@ export async function startDaemon({
           admission: queue.admission(),
         });
       } catch (error) {
+        logger.error("write.failed", error.message, {
+          op,
+          opId: task.opId,
+          code: error.code,
+          scope: typeof payload.scope === "string" ? payload.scope : null,
+        });
         writeLine(socket, {
           apiVersion: 1,
           id,
@@ -503,6 +540,7 @@ export async function startDaemon({
       } catch {
         // 狀態檔已不存在，或不是自己的狀態檔。
       }
+      logger.info("daemon.stop", "MemoryKit daemon stopped");
       store.close();
     })();
     return closePromise;

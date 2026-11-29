@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { isAbsolute, dirname, join, normalize } from "node:path";
 
 import { findProjectRoot, MemoryStore, readServiceState, resolveScope, SCHEMA_VERSION } from "@memorykit/core";
+import { readLogEntries } from "@memorykit/daemon";
 
 function check(checks, id, status, message, hint) {
   checks.push({ id, status, message, ...(hint ? { hint } : {}) });
@@ -291,6 +292,20 @@ export function runDoctor({
     service?.paused === true
       ? "Run memorykit service start when you want writes again."
       : undefined,
+  );
+
+  const recentErrors = readLogEntries(dbPath, {
+    errorsOnly: true,
+    limit: 200,
+  }).filter((entry) => Date.parse(entry.ts) >= Date.now() - 86_400_000);
+  check(
+    checks,
+    "logs.errors",
+    recentErrors.length === 0 ? "ok" : "warn",
+    `${recentErrors.length} daemon errors in the last 24h`,
+    recentErrors.length === 0
+      ? undefined
+      : "Run memorykit logs --errors to inspect.",
   );
 
   if (!existsSync(dbPath)) {
