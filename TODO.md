@@ -52,6 +52,17 @@
 - [x] Codex Stop／SessionEnd 事件擷取（不自動寫 episode）
 - [x] 全域 instruction：Codex／OpenCode 的 session_end 不變量
 
+## 中控台與可觀測性
+
+- [ ] daemon 唯讀 status API：status／tasks／scopes／events
+- [ ] 共用 StatusSnapshot schema 與 apiVersion（CLI／Web 同一份）
+- [ ] CLI `memorykit status --watch`（無 port、可腳本）
+- [ ] CLI `memorykit tail`（events／tasks 串流，--scope／--kind／--json）
+- [ ] Web dashboard（預設 127.0.0.1；LAN 需 token；唯讀）
+- [ ] queue／spool／dead-letter／commit seq／latency 指標
+- [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
+- [ ] 可選：LAN 存取與 TLS／認證
+
 ## 後續
 
 - [ ] 跨 session consolidation：批次歸納、去重、衝突處理
