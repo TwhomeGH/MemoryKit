@@ -1,0 +1,305 @@
+# MemoryKit Daemon 契約
+
+這份文件定義 single-writer daemon 的 process model、IPC、queue、sequence、pending 可見性與 MCP proxy。
+
+目標：
+
+- 同一個 DB 只有一個 writer
+- 多個 session 可以同時送出寫入，並依序 commit
+- 其他 client 可以看到 queued／writing 的 pending 操作
+- ack 仍然代表 commit 完成，不是「已排隊」
+- 沒有 daemon 時仍可 explicit 使用 direct mode，但不默默雙寫
+
+## 非目標
+
+- 多機器同步
+- 公開 HTTP 寫入 API
+- write-behind：先回 ack 再非同步落盤
+- 用 Valkey／Redis 當主要儲存
+- 自動把 pending 當成已成立事實
+
+## Process model
+
+```text
+MCP server (Codex / OpenCode) ─┐
+CLI ──────────────────────────┼─ local IPC ─► MemoryKit daemon ─► SQLite
+hooks ─────────────────────────┘                │
+                                               ├─ write queue
+                                               ├─ pending overlay
+                                               └─ commit seq
+```
+
+- 每個 DB path 最多一個 daemon
+- daemon 是唯一 writer
+- client 可以是 MCP server、CLI、hook wrapper
+- 讀取預設也走 daemon，才能看到 pending；direct read 是降級模式
+
+### Singleton
+
+Endpoint 由 canonical DB path 決定：
+
+```text
+Windows: \\.\pipe\memorykit-<sha256(dbPath)[0..16]>
+Unix:    <dataDir>/run/memorykit-<sha256(dbPath)[0..16]>.sock
+```
+
+啟動順序：
+
+1. 嘗試連線既有 endpoint
+2. 連線成功 → client mode
+3. 連線失敗 → 嘗試建立 endpoint
+4. 建立成功 → daemon mode，寫入 `data/daemon.json`
+5. 建立失敗且 endpoint 被佔用 → 回到 client mode
+
+`data/daemon.json`：
+
+```json
+{
+  "apiVersion": 1,
+  "endpoint": "\\\\.\\pipe\\memorykit-...",
+  "pid": 12345,
+  "instanceId": "daemon_01J...",
+  "startedAt": "2026-11-30T01:40:00.000Z",
+  "db": "H:\\MemoryKit\\data\\memory.db"
+}
+```
+
+- 不存 token、不存 payload
+- daemon 結束時移除
+- stale 檔案由 pid／endpoint 驗證後清理
+
+## IPC
+
+- 傳輸：named pipe／Unix socket
+- framing：JSON Lines；一行一個 request／response
+- 不開 TCP port
+- 同一個 client 可以有多個 in-flight request，以 `id` 對應
+
+### Request
+
+```jsonc
+{
+  "apiVersion": 1,
+  "id": "req_01J...",
+  "type": "write",
+  "op": "fact.write",
+  "payload": { "...": "..." },
+  "client": {
+    "host": "codex",
+    "sessionId": "ses_...",
+    "pid": 1234
+  }
+}
+```
+
+`type`：
+
+| type | 用途 |
+| --- | --- |
+| `write` | 經過 queue，commit 後回 ack |
+| `read` | 讀 committed；可選 `includePending`／`minCommitSeq` |
+| `pending` | 只看 queue／writing 的 pending |
+| `status` | StatusSnapshot |
+| `subscribe` | 訂閱 commit／task 事件 |
+| `shutdown` | 只允許 local admin |
+
+### Response
+
+```jsonc
+{
+  "apiVersion": 1,
+  "id": "req_01J...",
+  "ok": true,
+  "status": "committed",
+  "commitSeq": 101,
+  "result": { "...": "..." },
+  "admission": {
+    "level": "normal",
+    "action": "continue",
+    "queueDepth": 3,
+    "retryAfterMs": 0
+  }
+}
+```
+
+錯誤：
+
+```jsonc
+{
+  "apiVersion": 1,
+  "id": "req_01J...",
+  "ok": false,
+  "error": {
+    "code": "QUEUE_FULL",
+    "message": "write queue is full",
+    "retryAfterMs": 2000
+  }
+}
+```
+
+## Queue
+
+狀態機：
+
+```text
+submitted → queued → writing → committed
+                    ↘ failed
+          ↘ spooled（後續階段）
+```
+
+- `submitSeq`：送進 queue 時遞增，in-memory
+- `commitSeq`：SQLite commit 成功時遞增
+- `instanceId`：daemon 啟動時產生；重啟後 seq 重新開始
+- client 用 `(instanceId, seq)` 判斷新舊，不用單獨的 seq 跨重啟比較
+- queue 有上限；滿了回 `QUEUE_FULL`，不默默丟棄
+- 一次只處理一個 write；短 transaction；未來可做 group commit
+
+### Ack 契約
+
+- `write` 回應的 `ok: true` 代表 commit 完成
+- 不接受「已排隊」就回成功
+- commit 失敗 → `ok: false`，client 可重試
+- daemon crash → 未 commit 的 request 沒有 ack；client 必須重試
+
+## Pending overlay
+
+Pending 只存在 daemon 記憶體：
+
+```jsonc
+{
+  "opId": "op_01J...",
+  "submitSeq": 1201,
+  "state": "queued",
+  "scope": "project:oryx",
+  "operation": "fact.write",
+  "submittedAt": "2026-11-30T01:40:00.000Z",
+  "preview": "rtmp.gop/idr_per_boundary = 2",
+  "attempts": 0
+}
+```
+
+- `preview` 最多 120 字元，套用 secret redaction
+- 不提供完整 payload
+- `pending` 查詢只回 queued／writing
+- 一般 `recall` 預設不混 pending
+- 需要時 `includePending: true`，結果標 `pending: true`
+- pending 失敗後從 overlay 移除；曾看過的 client 需要收到 `failed` 事件
+
+## Read 契約
+
+| 模式 | 行為 |
+| --- | --- |
+| 預設 | 最新 committed snapshot |
+| `includePending: true` | committed + pending，pending 明確標記 |
+| `minCommitSeq` | 等到 commitSeq >= 指定值；逾時回 stale |
+| `pending` | 只回 queue／writing |
+
+- 多查詢 derived view 應使用同一個 read snapshot；minimal daemon 先用單一 SQLite 連線順序讀取
+- 讀取不進 write queue
+- daemon 不在時，CLI 可 direct 讀 SQLite，但沒有 pending／queue
+
+## MCP proxy
+
+MCP server 目前直接使用 `MemoryStore`。daemon 模式：
+
+```text
+MCP tool call
+  → 轉成 daemon request
+  → 等 response
+  → 回 MCP tool result
+```
+
+- write tool：一定走 daemon
+- read tool：預設走 daemon
+- `memory_status`：走 daemon，回 StatusSnapshot
+- `memory_pending`：走 daemon
+- daemon 不在時：
+  - `MEMORYKIT_DAEMON=off` → direct mode（現狀）
+  - `MEMORYKIT_DAEMON=auto|endpoint` → **write 失敗**，不默默 direct 雙寫
+  - read 可選 direct fallback，但回 `degraded: true`
+
+### 設定
+
+| 變數 | 值 |
+| --- | --- |
+| `MEMORYKIT_DAEMON` | `off`（預設）／`auto`／endpoint |
+| `MEMORYKIT_DAEMON_QUEUE_LIMIT` | 預設 1000 |
+| `MEMORYKIT_DAEMON_IDLE_MS` | 可選；idle 後關閉，預設不關 |
+| `MEMORYKIT_DB` | 同現狀 |
+
+Phase 1 預設 `off`，避免還沒驗證就改掉所有 host。驗證後再改 `auto`。
+
+## Lifecycle
+
+### 啟動
+
+1. 開啟 DB，套用 migration（`BEGIN IMMEDIATE`）
+2. 建立 queue／pending overlay
+3. 綁定 endpoint
+4. 寫 `daemon.json`
+5. 開始接受 request
+
+### 關閉
+
+1. 停止接受新 request
+2. 排空 queue（有 timeout）
+3. 關閉 endpoint
+4. 移除 `daemon.json`
+5. 關閉 DB
+
+### Crash
+
+- 已 commit 的資料保留
+- 未 commit 的 queue 消失；client 沒收到 ack，必須重試
+- `daemon.json` 可能殘留；下一個 client 以 endpoint 連線失敗 + pid 檢查清理
+- `instanceId` 改變；client 的 seq 必須重新取得
+
+## Backpressure
+
+Minimal：
+
+- queue 上限（預設 1000）
+- 滿了回 `QUEUE_FULL`＋`retryAfterMs`
+- 不丟棄、不假裝成功
+- `admission` 附在每個 write response
+
+後續：
+
+- spool 到 per-client 檔案
+- spool 滿回 `SPOOL_FULL`
+- `dead-letter.jsonl`
+- `memory_wait_for_capacity`
+
+## 安全
+
+- 只用 local IPC；不開 TCP
+- Windows named pipe 使用目前使用者 ACL
+- Unix socket 權限 `0600`，run 目錄 `0700`
+- `daemon.json` 不含 secret
+- client 身分只用 OS 使用者邊界；不做跨使用者共享
+- `shutdown` 只允許 local admin／CLI
+
+## 測試
+
+必要案例：
+
+- 兩個 client 同時 write，commit 順序一致
+- write ack 一定在 commit 後
+- pending 在 commit 前可見，commit 後消失
+- pending 失敗後回 failed
+- queue 滿回 `QUEUE_FULL`，不丟資料
+- daemon crash 後 client 重連，instanceId 改變
+- singleton：同時啟動兩個 daemon 只會有一個成功
+- MCP proxy：兩個 host 都走同一個 daemon
+- daemon 關閉時 write 失敗，不默默 direct
+- read `minCommitSeq` 逾時回 stale
+
+## 實作階段
+
+1. daemon core：singleton、IPC、queue、commit seq、pending
+2. MCP proxy：write／read／status／pending
+3. 壓測與 `SQLITE_BUSY` 觀察
+4. spool／backpressure／dead-letter
+5. HTTP／SSE status API
+6. CLI `status --watch`／`tail`
+7. Web dashboard

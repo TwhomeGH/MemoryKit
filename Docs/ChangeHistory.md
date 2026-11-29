@@ -1,5 +1,22 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:41 Daemon／IPC 契約
+
+**類型**: 文件 · **檔案**: `Docs/daemon.md`
+
+### 問題 - daemon 尚未定義 process model、IPC、queue、pending 與 MCP proxy，直接實作會出現第二套猜測
+
+### 修改
+
+- 定義每個 DB 一個 daemon、named pipe／Unix socket、JSON Lines 協定。
+- 定義 request／response、`submitSeq`／`commitSeq`／`instanceId`、pending overlay。
+- 明定 write ack 必須在 commit 後；queue 滿回 `QUEUE_FULL`，不丟棄。
+- 定義 `MEMORYKIT_DAEMON=off|auto|endpoint`；Phase 1 預設 `off`，daemon 不可用時 write 不默默 direct。
+- 定義 lifecycle、crash 行為、安全邊界與必要測試。
+- 實作階段：daemon core → MCP proxy → 壓測 → spool → status API → CLI tail → Web。
+
+---
+
 ## 2026.11.30 01:38 SQLite 寫入鎖策略
 
 **類型**: 修正 · **檔案**: `packages/core/src/db.mjs`、`packages/core/src/core.mjs`、`packages/core/src/import.mjs`、`packages/core/src/migrate.mjs`
