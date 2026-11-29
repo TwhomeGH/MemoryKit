@@ -1,5 +1,21 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 01:36 Dashboard 預設 port 改為 19322
+
+**類型**: 文件 · **檔案**: `Docs/status-api.md`
+
+### 問題 - 8787 與常見工具（RStudio 等）衝突機率較高
+
+### 修改
+
+- 預設改為 `127.0.0.1:19322`。
+- `MEMORYKIT_DASHBOARD_PORT`／`--port` 可覆寫。
+- 預設不自動跳 port；`EADDRINUSE` 明確失敗並提示 `--port`。
+- 可選 `--port-range`，但需同步防火牆；不建議當預設。
+- Port 不視為安全邊界；LAN 仍需 token。
+
+---
+
 ## 2026.11.30 01:33 Dashboard 配對碼與 per-device token 設計
 
 **類型**: 文件 · **檔案**: `Docs/status-api.md`

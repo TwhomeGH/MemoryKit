@@ -256,7 +256,7 @@ seq 1202  task     spooled       project:oryx  fact_write
 ```text
 產生配對碼（daemon 啟動或 admin API）
   ↓
-手機／平板打開 http://<host>:8787/pair
+手機／平板打開 http://<host>:19322/pair
   ↓
 輸入配對碼
   ↓
@@ -325,9 +325,19 @@ CREATE TABLE dashboard_pairing_codes (
 );
 ```
 
+### Port
+
+- 預設 `127.0.0.1:19322`
+- 可用 `MEMORYKIT_DASHBOARD_PORT` 或 `--port` 覆寫
+- 19322 大於 1024，且不在常見 dev port（3000／5000／8000／8080／8787）
+- Port 不是安全邊界；LAN 仍然需要 token
+- 預設不自動跳 port；`EADDRINUSE` 時要明確失敗並提示 `--port`
+- 可選 `--port-range 19322-19332`，但防火牆需一起調整；不建議當預設
+- 若 daemon 自動選 port，必須把實際值寫入 `data/dashboard.json`，CLI 要印完整 URL
+
 ### 綁定與安全
 
-- 預設 `127.0.0.1:8787`
+- 預設 `127.0.0.1:19322`
 - `--lan` 才綁 `0.0.0.0`，且必須有 device token
 - Cookie：`HttpOnly; SameSite=Strict`；HTTPS 時加 `Secure`
 - 檢查 `Host`／`Origin`／`Sec-Fetch-Site`，避免 DNS rebinding／CSRF
