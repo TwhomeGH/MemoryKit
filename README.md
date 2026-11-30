@@ -115,6 +115,7 @@ memorykit service restart
 daemon 同時提供唯讀 HTTP status API：
 
 ```text
+http://127.0.0.1:19322/            # 唯讀 dashboard
 http://127.0.0.1:19322/api/status
 http://127.0.0.1:19322/api/tasks
 http://127.0.0.1:19322/api/scopes

@@ -1,5 +1,35 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 09:50 本機唯讀 Web console
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/dashboard/`
+
+### 問題 - 只有 CLI／JSON API，沒有人類可掃視的狀態頁
+
+### 修改
+
+- daemon 在 `/` 提供靜態 dashboard；`/dashboard` 為同一頁。
+- 資產由 `/assets/dashboard/*` 提供，無 build step。
+- 四個頁籤：總覽、任務、事件、Scopes。
+- 總覽顯示 daemon／DB／queue／commit／spool／logs／warnings。
+- 任務頁消費 `/api/tasks`，包含 queue 與 spool。
+- 事件頁消費 `/api/events` SSE，顯示 commit 並自動重連。
+- 全部唯讀；只綁 loopback。
+
+### 邊界
+
+- 沒有 token／配對／LAN；LAN 仍列 TODO。
+- 沒有前端框架與 build pipeline。
+- 事件列表只保留最近 100 筆於瀏覽器記憶體。
+
+### 驗證
+
+- daemon 測試：`/`、`/assets/dashboard/app.js`、status／tasks／SSE。
+- 實機：`http://127.0.0.1:19322/` 回 HTML，app.js 200。
+- `npm test`：core 33、cli 29、daemon 12、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 08:20 Daemon 唯讀 HTTP／SSE status API
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/http-status.mjs`

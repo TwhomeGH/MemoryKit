@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>MemoryKit Console</title>
+    <link rel="stylesheet" href="/assets/dashboard/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">MK</span>
+        <div>
+          <h1>MemoryKit Console</h1>
+          <p>本機唯讀狀態 · daemon IPC 視圖</p>
+        </div>
+      </div>
+      <div class="topmeta">
+        <span id="source-badge" class="badge">—</span>
+        <span id="health-badge" class="badge">—</span>
+        <span id="sse-state" class="badge badge-neutral">SSE connecting</span>
+        <span id="generated-at" class="muted">—</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Console sections">
+      <button class="tab active" data-tab="overview" role="tab" aria-selected="true">總覽</button>
+      <button class="tab" data-tab="tasks" role="tab" aria-selected="false">任務</button>
+      <button class="tab" data-tab="events" role="tab" aria-selected="false">事件</button>
+      <button class="tab" data-tab="scopes" role="tab" aria-selected="false">Scopes</button>
+    </nav>
+
+    <main>
+      <p id="status-error" class="alert" hidden></p>
+
+      <section id="view-overview" class="view" role="tabpanel">
+        <div class="grid cards">
+          <article class="card">
+            <div class="card-head">
+              <h2>Service</h2>
+              <span id="service-state" class="badge">—</span>
+            </div>
+            <dl class="facts">
+              <div><dt>daemon pid</dt><dd id="daemon-pid">—</dd></div>
+              <div><dt>uptime</dt><dd id="daemon-uptime">—</dd></div>
+              <div><dt>instance</dt><dd id="daemon-instance" class="mono">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Database</h2>
+              <span id="http-state" class="badge">—</span>
+            </div>
+            <dl class="facts">
+              <div><dt>schema</dt><dd id="db-schema">—</dd></div>
+              <div><dt>size</dt><dd id="db-size">—</dd></div>
+              <div><dt>path</dt><dd id="db-path" class="mono ellipsis">—</dd></div>
+            </dl>
+            <p id="http-url" class="mono muted small">—</p>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Queue</h2>
+              <span class="hint">writer</span>
+            </div>
+            <dl class="facts">
+              <div><dt>depth</dt><dd id="queue-depth">—</dd></div>
+              <div><dt>committed</dt><dd id="queue-committed">—</dd></div>
+              <div><dt>failed</dt><dd id="queue-failed">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Commit</h2>
+              <span class="hint">sequence</span>
+            </div>
+            <dl class="facts">
+              <div><dt>seq</dt><dd id="commit-seq">—</dd></div>
+              <div><dt>retained</dt><dd id="commit-retained">—</dd></div>
+              <div><dt>writes</dt><dd id="writes-total">—</dd></div>
+              <div><dt>busy</dt><dd id="writes-busy">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Spool</h2>
+              <span class="hint">durable fallback</span>
+            </div>
+            <dl class="facts">
+              <div><dt>usage</dt><dd id="spool-usage">—</dd></div>
+              <div><dt>files</dt><dd id="spool-files">—</dd></div>
+              <div><dt>dead letters</dt><dd id="spool-dead">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Logs</h2>
+              <span class="hint">daemon + host</span>
+            </div>
+            <dl class="facts">
+              <div><dt>usage</dt><dd id="logs-usage">—</dd></div>
+            </dl>
+          </article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>資料量</h2>
+          </div>
+          <p id="stats-line" class="mono muted">—</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Warnings</h2>
+          </div>
+          <ul id="warnings" class="list"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Scopes</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Scope</th><th>Facts</th><th>Episodes</th><th>Events</th><th>Last activity</th></tr>
+              </thead>
+              <tbody id="scope-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-tasks" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Queue / Spool 任務</h2>
+            <span id="task-count" class="muted"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>State</th><th>Operation</th><th>Scope</th><th>Submitted</th><th>OpId</th></tr>
+              </thead>
+              <tbody id="task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-events" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Commit events</h2>
+            <span id="last-seq" class="muted">last seq 0</span>
+          </div>
+          <ul id="event-list" class="event-list"></ul>
+        </section>
+      </section>
+
+      <section id="view-scopes" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Scope 一覽</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Scope</th><th>Facts</th><th>Episodes</th><th>Events</th><th>Last activity</th></tr>
+              </thead>
+              <tbody id="scope-rows-full"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer>
+      <span>MemoryKit · read-only local console</span>
+      <span class="mono">127.0.0.1</span>
+    </footer>
+
+    <script type="module" src="/assets/dashboard/app.js"></script>
+  </body>
+</html>

@@ -1,4 +1,17 @@
 import http from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DASHBOARD_DIR = join(dirname(fileURLToPath(import.meta.url)), "dashboard");
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
 
 /**
  * 唯讀 HTTP／SSE status API。
@@ -52,6 +65,24 @@ export async function startHttpStatus({
     }
   }
 
+  /** @param {http.ServerResponse} res @param {string} filePath */
+  function serveAsset(res, filePath) {
+    if (!existsSync(filePath)) {
+      sendJson(res, { error: "not found" }, 404);
+      return;
+    }
+    try {
+      const body = readFileSync(filePath);
+      res.writeHead(200, {
+        "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
+        "cache-control": "no-cache",
+      });
+      res.end(body);
+    } catch (error) {
+      sendJson(res, { error: error.message }, 500);
+    }
+  }
+
   const server = http.createServer((req, res) => {
     let url;
     try {
@@ -62,6 +93,29 @@ export async function startHttpStatus({
     }
     if (req.method !== "GET") {
       sendJson(res, { error: "method not allowed" }, 405);
+      return;
+    }
+
+    if (url.pathname === "/" || url.pathname === "/dashboard") {
+      serveAsset(res, join(DASHBOARD_DIR, "index.html"));
+      return;
+    }
+    if (url.pathname.startsWith("/assets/dashboard/")) {
+      let relative;
+      try {
+        relative = decodeURIComponent(
+          url.pathname.slice("/assets/dashboard/".length),
+        );
+      } catch {
+        sendJson(res, { error: "bad request" }, 400);
+        return;
+      }
+      const target = resolve(DASHBOARD_DIR, relative);
+      if (!target.startsWith(`${DASHBOARD_DIR}${sep}`)) {
+        sendJson(res, { error: "not found" }, 404);
+        return;
+      }
+      serveAsset(res, target);
       return;
     }
 

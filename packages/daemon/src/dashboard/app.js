@@ -1,0 +1,363 @@
+/**
+ * MemoryKit 唯讀 console。
+ *
+ * 只使用 daemon 的 status／tasks／events API；沒有寫入路徑。
+ */
+
+const state = {
+  snapshot: null,
+  tasks: [],
+  events: [],
+  lastSeq: 0,
+  instanceId: null,
+  eventSource: null,
+  eventStatus: "connecting",
+  tab: "overview",
+};
+
+const TABS = ["overview", "tasks", "events", "scopes"];
+const MAX_EVENTS = 100;
+
+const $ = (selector) => document.querySelector(selector);
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function formatDuration(ms) {
+  if (!Number.isFinite(ms)) return "—";
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
+
+function formatTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("zh-TW", {
+    dateStyle: "short",
+    timeStyle: "medium",
+  }).format(date);
+}
+
+function badge(text, tone = "neutral") {
+  const span = document.createElement("span");
+  span.className = `badge badge-${tone}`;
+  span.textContent = text;
+  return span;
+}
+
+function toneForState(value) {
+  if (["running", "normal", "committed", "connected", "ok"].includes(value)) {
+    return "ok";
+  }
+  if (["paused", "spooled", "writing", "elevated", "degraded"].includes(value)) {
+    return "warn";
+  }
+  if (["failed", "critical", "error", "offline"].includes(value)) {
+    return "error";
+  }
+  return "neutral";
+}
+
+function setText(selector, value) {
+  const element = $(selector);
+  if (element) element.textContent = value ?? "—";
+}
+
+function setBadge(selector, value, tone = null) {
+  const element = $(selector);
+  if (!element) return;
+  element.className = `badge badge-${tone ?? toneForState(value)}`;
+  element.textContent = value ?? "—";
+}
+
+function renderWarnings(warnings) {
+  const list = $("#warnings");
+  list.replaceChildren();
+  if (!warnings?.length) {
+    const item = document.createElement("li");
+    item.className = "muted";
+    item.textContent = "沒有警告";
+    list.append(item);
+    return;
+  }
+  for (const warning of warnings) {
+    const item = document.createElement("li");
+    item.append(badge(warning.severity ?? "info", warning.severity === "warning" ? "warn" : "neutral"));
+    const text = document.createElement("span");
+    text.textContent = `${warning.code}: ${warning.message}`;
+    item.append(text);
+    list.append(item);
+  }
+}
+
+function fillScopeRows(body, scopes) {
+  if (!body) return;
+  body.replaceChildren();
+  for (const scope of scopes ?? []) {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    name.className = "mono";
+    name.textContent = scope.id;
+    const facts = document.createElement("td");
+    facts.textContent = String(scope.facts ?? 0);
+    const episodes = document.createElement("td");
+    episodes.textContent = String(scope.episodes ?? 0);
+    const events = document.createElement("td");
+    events.textContent = String(scope.events ?? 0);
+    const activity = document.createElement("td");
+    activity.textContent = formatTime(scope.lastActivityAt);
+    row.append(name, facts, episodes, events, activity);
+    body.append(row);
+  }
+  if (!body.children.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.className = "muted";
+    cell.textContent = "尚無 scope";
+    row.append(cell);
+    body.append(row);
+  }
+}
+
+function renderScopes(scopes) {
+  fillScopeRows($("#scope-rows"), scopes);
+  fillScopeRows($("#scope-rows-full"), scopes);
+}
+
+function renderStatus(snapshot) {
+  state.snapshot = snapshot;
+  if (snapshot.daemon?.instanceId) state.instanceId = snapshot.daemon.instanceId;
+
+  const degraded = snapshot.degraded === true;
+  setBadge("#source-badge", snapshot.source ?? "daemon", degraded ? "warn" : "ok");
+  setBadge("#health-badge", snapshot.daemon?.healthy ? "daemon healthy" : "daemon offline", snapshot.daemon?.healthy ? "ok" : "error");
+  setText("#generated-at", formatTime(snapshot.generatedAt));
+
+  const paused = snapshot.paused === true;
+  setBadge("#service-state", paused ? "paused" : snapshot.service ?? "running", paused ? "warn" : "ok");
+
+  setText("#daemon-pid", snapshot.daemon?.pid ?? "—");
+  setText("#daemon-uptime", formatDuration(snapshot.daemon?.uptimeMs));
+  setText("#daemon-instance", snapshot.daemon?.instanceId ?? "—");
+  setText("#db-path", snapshot.db?.path ?? "—");
+  setText("#db-schema", snapshot.db?.schemaVersion ?? "—");
+  setText("#db-size", formatBytes(snapshot.db?.bytes));
+
+  setText("#queue-depth", snapshot.queue ? `${snapshot.queue.depth} / ${snapshot.queue.limit}` : "—");
+  setText("#queue-committed", snapshot.queue?.committed ?? "—");
+  setText("#queue-failed", snapshot.queue?.failed ?? "—");
+  setText("#commit-seq", snapshot.commit?.seq ?? "—");
+  setText("#commit-retained", snapshot.commit?.retained ?? "—");
+  setText("#writes-total", snapshot.writes?.total ?? "—");
+  setText("#writes-busy", snapshot.writes?.busy ?? "—");
+  setText("#spool-usage", snapshot.spool ? `${formatBytes(snapshot.spool.bytes)} / ${formatBytes(snapshot.spool.limit)}` : "—");
+  setText("#spool-files", snapshot.spool?.files ?? "—");
+  setText("#spool-dead", snapshot.spool?.deadLetters ?? "—");
+  setText("#logs-usage", snapshot.logs ? `${formatBytes(snapshot.logs.bytes)} · ${snapshot.logs.files} files` : "—");
+  setText("#stats-line", snapshot.stats
+    ? `${snapshot.stats.scopes} scopes · ${snapshot.stats.events} events · ${snapshot.stats.facts} facts · ${snapshot.stats.episodes} episodes · ${snapshot.stats.appliedOps ?? 0} applied ops`
+    : "—");
+
+  const http = snapshot.http;
+  setBadge("#http-state", http?.enabled ? "HTTP on" : "HTTP off", http?.enabled ? "ok" : "warn");
+  setText("#http-url", http?.url ?? "—");
+
+  renderWarnings(snapshot.warnings);
+  renderScopes(snapshot.scopes);
+}
+
+function renderTasks() {
+  const body = $("#task-rows");
+  body.replaceChildren();
+  for (const task of state.tasks) {
+    const row = document.createElement("tr");
+    const stateCell = document.createElement("td");
+    stateCell.append(badge(task.state ?? "unknown", toneForState(task.state)));
+    const op = document.createElement("td");
+    op.textContent = task.operation ?? "—";
+    const scope = document.createElement("td");
+    scope.className = "mono";
+    scope.textContent = task.scope ?? "—";
+    const submitted = document.createElement("td");
+    submitted.textContent = formatTime(task.submittedAt);
+    const opId = document.createElement("td");
+    opId.className = "mono nowrap";
+    opId.textContent = task.opId ?? "—";
+    row.append(stateCell, op, scope, submitted, opId);
+    body.append(row);
+  }
+  if (!body.children.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.className = "muted";
+    cell.textContent = "目前沒有任務";
+    row.append(cell);
+    body.append(row);
+  }
+  setText("#task-count", `${state.tasks.length} tasks`);
+}
+
+function renderEvents() {
+  const list = $("#event-list");
+  list.replaceChildren();
+  if (!state.events.length) {
+    const item = document.createElement("li");
+    item.className = "muted";
+    item.textContent = "目前沒有 commit 事件";
+    list.append(item);
+    return;
+  }
+  for (const event of state.events) {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "event-head";
+    head.append(badge(`#${event.seq}`, "ok"));
+    const op = document.createElement("strong");
+    op.textContent = event.operation ?? "event";
+    const scope = document.createElement("span");
+    scope.className = "mono muted";
+    scope.textContent = event.scope ?? "global";
+    const time = document.createElement("span");
+    time.className = "muted";
+    time.textContent = formatTime(event.at);
+    head.append(op, scope, time);
+    const meta = document.createElement("div");
+    meta.className = "event-meta mono";
+    meta.textContent = `opId ${event.opId ?? "—"} · result ${event.resultId ?? "—"}`;
+    item.append(head, meta);
+    list.append(item);
+  }
+}
+
+function selectTab(tab) {
+  if (!TABS.includes(tab)) return;
+  state.tab = tab;
+  for (const name of TABS) {
+    $(`#view-${name}`).hidden = name !== tab;
+    const button = $(`[data-tab="${name}"]`);
+    button.classList.toggle("active", name === tab);
+    button.setAttribute("aria-selected", String(name === tab));
+  }
+  if (tab === "events") renderEvents();
+  if (tab === "tasks") renderTasks();
+  if (tab === "scopes") renderScopes(state.snapshot?.scopes);
+}
+
+async function fetchJson(path) {
+  const response = await fetch(path, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return response.json();
+}
+
+async function refreshStatus() {
+  try {
+    renderStatus(await fetchJson("/api/status"));
+    $("#status-error").hidden = true;
+  } catch (error) {
+    $("#status-error").hidden = false;
+    $("#status-error").textContent = `無法取得狀態：${error.message}`;
+    setBadge("#health-badge", "offline", "error");
+  }
+}
+
+async function refreshTasks() {
+  try {
+    const response = await fetchJson("/api/tasks?limit=50");
+    state.tasks = response.tasks ?? [];
+    renderTasks();
+  } catch (error) {
+    setText("#task-count", `無法取得任務：${error.message}`);
+  }
+}
+
+function pushEvent(event) {
+  if (!event || event.kind !== "commit") return;
+  const seq = Number(event.seq);
+  if (Number.isFinite(seq)) state.lastSeq = Math.max(state.lastSeq, seq);
+  state.events.unshift(event);
+  state.events = state.events.slice(0, MAX_EVENTS);
+  renderEvents();
+  setText("#last-seq", `last seq ${state.lastSeq}`);
+}
+
+function connectEvents() {
+  state.eventSource?.close();
+  const source = new EventSource(`/api/events?sinceSeq=${state.lastSeq}`);
+  state.eventSource = source;
+
+  source.addEventListener("open", () => {
+    state.eventStatus = "connected";
+    setBadge("#sse-state", "SSE connected", "ok");
+  });
+  source.addEventListener("snapshot", (message) => {
+    try {
+      const snapshot = JSON.parse(message.data);
+      renderStatus(snapshot);
+      const seq = Number(snapshot.commit?.seq);
+      if (Number.isFinite(seq)) state.lastSeq = Math.max(state.lastSeq, seq);
+    } catch {
+      // 單一事件解析失敗不影響連線。
+    }
+  });
+  source.addEventListener("event", (message) => {
+    try {
+      pushEvent(JSON.parse(message.data));
+      void refreshTasks();
+    } catch {
+      // 忽略壞事件。
+    }
+  });
+  source.addEventListener("task", () => {
+    void refreshTasks();
+  });
+  source.addEventListener("resync", (message) => {
+    try {
+      const payload = JSON.parse(message.data);
+      state.lastSeq = Number(payload.commitSeq) || 0;
+      source.close();
+      connectEvents();
+    } catch {
+      source.close();
+      connectEvents();
+    }
+  });
+  source.addEventListener("heartbeat", () => {
+    state.eventStatus = "connected";
+    setBadge("#sse-state", "SSE connected", "ok");
+  });
+  source.addEventListener("error", () => {
+    state.eventStatus = "reconnecting";
+    setBadge("#sse-state", "SSE reconnecting", "warn");
+  });
+}
+
+function wireTabs() {
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    button.addEventListener("click", () => selectTab(button.dataset.tab));
+  }
+}
+
+function main() {
+  wireTabs();
+  selectTab("overview");
+  void refreshStatus();
+  void refreshTasks();
+  connectEvents();
+  setInterval(() => {
+    void refreshStatus();
+    void refreshTasks();
+  }, 2000);
+}
+
+main();

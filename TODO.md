@@ -86,7 +86,8 @@
 - [x] 實務併發驗證：Codex + OpenCode + CLI 少量同時寫入（不刻意開大量 session）
 - [x] CLI `memorykit status --watch`（無 port、可腳本）
 - [x] CLI `memorykit tail`（events／tasks polling，--scope／--kind／--json）
-- [ ] Web dashboard（預設 127.0.0.1:19322；LAN 需 token；唯讀）
+- [x] Web dashboard（唯讀靜態頁；預設 127.0.0.1:19322）
+- [ ] LAN 存取／token／TLS
 - [x] Dashboard port 預設 19322；`--port`／`MEMORYKIT_DASHBOARD_PORT` 可覆寫
 - [ ] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
 - [ ] device 列表／單筆撤銷／revoke-all（CLI＋admin API）

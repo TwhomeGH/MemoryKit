@@ -384,7 +384,8 @@ CREATE TABLE dashboard_pairing_codes (
 
 - daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server
 - `MEMORYKIT_HTTP=0` 可關閉；`MEMORYKIT_DASHBOARD_PORT` 可改 port
-- 已實作：`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
+- 已實作：`/` dashboard、`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
+- Dashboard 是靜態 HTML／CSS／JS，直接由 daemon serve；沒有 build step，也沒有寫入端點
 - SSE 事件：`snapshot`、`task`、`event`（commit）、`heartbeat`；`sinceSeq` 可補送最近 1000 筆 commit
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入
@@ -406,5 +407,5 @@ CREATE TABLE dashboard_pairing_codes (
 2. [x] CLI `status` 直接呼叫同一函式（daemon 未上線時可降級）
 3. [x] 加 `/api/status`、`/api/tasks`、`/api/events`
 4. [x] 加 SSE（snapshot／task／event／heartbeat、sinceSeq）
-5. [ ] Web 靜態頁
+5. [x] Web 靜態頁（唯讀 dashboard）
 6. [ ] LAN token／反向代理

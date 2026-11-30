@@ -422,12 +422,21 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
 
     const status = await fetch(`${info.url}/api/status`).then((res) => res.json());
     assert.equal(status.daemon.pid, daemon.pid);
+    assert.equal(status.source, "daemon");
+    assert.ok(status.db.bytes > 0);
     assert.equal(status.http.enabled, true);
 
     const health = await fetch(`${info.url}/healthz`).then((res) => res.json());
     assert.equal(health.ok, true);
     const version = await fetch(`${info.url}/api/version`).then((res) => res.json());
     assert.equal(version.apiVersion, 1);
+
+    const dashboard = await fetch(`${info.url}/`);
+    assert.equal(dashboard.status, 200);
+    assert.match(await dashboard.text(), /MemoryKit Console/);
+    const app = await fetch(`${info.url}/assets/dashboard/app.js`);
+    assert.equal(app.status, 200);
+    assert.match(await app.text(), /EventSource/);
 
     const tasks = await fetch(`${info.url}/api/tasks`).then((res) => res.json());
     assert.deepEqual(tasks.tasks, []);

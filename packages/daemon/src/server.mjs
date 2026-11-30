@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { randomUUID } from "node:crypto";
 
@@ -153,9 +153,22 @@ export async function startDaemon({
 
   const buildStatus = () => {
     const snapshot = store.statusSnapshot();
+    let dbBytes = null;
+    try {
+      dbBytes = statSync(dbPath).size;
+    } catch {
+      // DB 剛建立或暫時不可讀時仍回傳 snapshot。
+    }
     return {
       ...snapshot,
+      source: "daemon",
       degraded: false,
+      db: {
+        ...snapshot.db,
+        path: dbPath,
+        bytes: dbBytes,
+        wal: true,
+      },
       daemon: {
         version,
         startedAt,
