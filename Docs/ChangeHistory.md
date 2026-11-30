@@ -19,12 +19,12 @@
 ### 邊界
 
 - 只綁 loopback；沒有 token／配對／LAN。
-- SSE 已送 commit `event` 與 `sinceSeq`；tasks 仍只含 queue，spool 任務尚未併入。
+- SSE 已送 commit `event` 與 `sinceSeq`；tasks 已併入 queue 與 spool（dead-letter 尚未）。
 - HTTP 是唯讀視圖，不提供 mutation。
 
 ### 驗證
 
-- daemon 測試：status／tasks／scopes／SSE snapshot／commit replay。
+- daemon 測試：status／tasks／scopes／SSE snapshot／commit replay／spool task。
 - 實機：`http://127.0.0.1:19322/api/status` 回 schema 6、daemon pid、`http.enabled: true`；`/api/tasks` 回 `{tasks: []}`。
 - `npm test`：core 33、cli 29、daemon 12、mcp 8、plugin 3。
 

@@ -432,6 +432,22 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     const tasks = await fetch(`${info.url}/api/tasks`).then((res) => res.json());
     assert.deepEqual(tasks.tasks, []);
 
+    createSpool(dbPath).append({
+      op: "fact.write",
+      payload: {
+        scope: "project:http",
+        subject: "spool",
+        predicate: "marker",
+        value: "queued",
+      },
+    });
+    const spooledTasks = await fetch(
+      `${info.url}/api/tasks?state=spooled&scope=project:http`,
+    ).then((res) => res.json());
+    assert.equal(spooledTasks.tasks.length, 1);
+    assert.equal(spooledTasks.tasks[0].state, "spooled");
+    assert.equal(spooledTasks.tasks[0].preview, null);
+
     const scopes = await fetch(`${info.url}/api/scopes`).then((res) => res.json());
     assert.ok(Array.isArray(scopes.scopes));
 

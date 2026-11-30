@@ -9,7 +9,7 @@ import http from "node:http";
  *   host?: string,
  *   port?: number,
  *   getStatus: () => unknown,
- *   getTasks: () => unknown,
+ *   getTasks: (url: URL) => unknown,
  *   getScopes: () => unknown,
  *   getCommitsSince?: (sinceSeq: string) => {
  *     resync: boolean,
@@ -97,7 +97,7 @@ export async function startHttpStatus({
     }
     if (url.pathname === "/api/tasks") {
       try {
-        sendJson(res, getTasks());
+        sendJson(res, getTasks(url));
       } catch (error) {
         sendJson(res, { error: error.message }, 500);
       }
@@ -183,6 +183,8 @@ export async function startHttpStatus({
         }
         clients.clear();
         server.close(() => resolve());
+        // 不讓 keep-alive／殘留 SSE 連線拖住 daemon 關閉。
+        server.closeAllConnections?.();
       }),
   };
 }

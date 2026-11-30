@@ -535,7 +535,34 @@ export async function startDaemon({
         host: httpHost,
         port: httpPort,
         getStatus: buildStatus,
-        getTasks: () => ({ tasks: queue.pending() }),
+        getTasks: (url) => {
+          const state = url.searchParams.get("state");
+          const scope = url.searchParams.get("scope");
+          const requested = Number(url.searchParams.get("limit") ?? 50);
+          const limit = Number.isInteger(requested)
+            ? Math.min(Math.max(requested, 1), 200)
+            : 50;
+          const spooled = spool
+            .list()
+            .filter((entry) => entry.invalid !== true)
+            .map((entry) => ({
+              opId: entry.opId ?? null,
+              submitSeq: null,
+              state: "spooled",
+              scope: entry.payload?.scope ?? null,
+              operation: entry.op ?? "unknown",
+              submittedAt: entry.createdAt ?? null,
+              startedAt: null,
+              attempts: 0,
+              preview: null,
+            }));
+          const tasks = [...queue.pending(scope), ...spooled].filter(
+            (task) =>
+              (state === null || task.state === state) &&
+              (scope === null || task.scope === scope),
+          );
+          return { tasks: tasks.slice(0, limit), total: tasks.length };
+        },
         getScopes: () => ({ scopes: buildStatus().scopes }),
         getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),

@@ -387,7 +387,8 @@ CREATE TABLE dashboard_pairing_codes (
 - 已實作：`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
 - SSE 事件：`snapshot`、`task`、`event`（commit）、`heartbeat`；`sinceSeq` 可補送最近 1000 筆 commit
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
-- `tasks` 只包含 daemon queue 的 queued／writing；spool 任務尚未併入
+- `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入
+- `tasks` 支援 `state`、`scope`、`limit`，回應含 `total`
 - 沒有 token／配對；只綁 loopback
 - port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`
 
