@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 10:15 Dashboard DB 路徑預設收起
+
+**類型**: UX · **檔案**: `packages/daemon/src/dashboard/`
+
+### 問題 - DB 完整路徑會出現在截圖與螢幕分享中
+
+### 修改
+
+- Database 卡預設只顯示 `memory.db` 與大小。
+- 點「顯示路徑」才展開 `H:\MemoryKit\data\memory.db`；再點一次收起。
+- 新增「複製」按鈕，複製完整路徑；失敗時顯示「複製失敗」。
+- `aria-expanded`／`aria-controls` 同步展開狀態。
+- 這是截圖層級的收斂，不是安全邊界；`/api/status` 仍回傳完整 path。
+
+### 驗證
+
+- 實機 headless Edge：預設 `hidden=true`、label `memory.db`；點擊後 `hidden=false`，路徑完整顯示且不溢出卡片。
+- daemon 測試檢查 dashboard 含 `db-path-toggle`／`db-path-full`。
+
+---
+
 ## 2026.11.30 10:06 i18n baseline 與翻譯檢查
 
 **類型**: 功能 · **檔案**: `packages/core/src/i18n/`、`scripts/check-i18n.mjs`

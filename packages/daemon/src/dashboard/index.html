@@ -61,7 +61,17 @@
             <dl class="facts">
               <div><dt data-i18n="dashboard.label.schema">schema</dt><dd id="db-schema">—</dd></div>
               <div><dt data-i18n="dashboard.label.size">size</dt><dd id="db-size">—</dd></div>
-              <div class="wide"><dt data-i18n="dashboard.label.path">path</dt><dd id="db-path" class="mono path">—</dd></div>
+              <div class="wide">
+                <dt data-i18n="dashboard.label.path">path</dt>
+                <dd class="path-block">
+                  <div class="path-summary">
+                    <span id="db-path-label" class="mono">memory.db</span>
+                    <button id="db-path-toggle" type="button" class="link-button" aria-expanded="false" aria-controls="db-path-full" data-i18n="dashboard.path.show">顯示路徑</button>
+                    <button id="db-path-copy" type="button" class="link-button" data-i18n="dashboard.path.copy">複製</button>
+                  </div>
+                  <div id="db-path-full" class="mono path" hidden>—</div>
+                </dd>
+              </div>
             </dl>
             <p id="http-url" class="mono muted small">—</p>
           </article>

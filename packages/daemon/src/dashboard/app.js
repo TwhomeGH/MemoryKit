@@ -180,9 +180,12 @@ function renderStatus(snapshot) {
   );
   const instanceElement = $("#daemon-instance");
   if (instanceElement) instanceElement.title = instanceId;
-  setText("#db-path", snapshot.db?.path ?? "—");
-  const dbPath = $("#db-path");
-  if (dbPath) dbPath.title = snapshot.db?.path ?? "";
+  const fullPath = snapshot.db?.path ?? "";
+  const pathLabel = fullPath.split(/[\\/]/).pop() || "—";
+  setText("#db-path-label", pathLabel);
+  setText("#db-path-full", fullPath || "—");
+  const dbPath = $("#db-path-full");
+  if (dbPath) dbPath.title = fullPath;
   setText("#db-schema", snapshot.db?.schemaVersion ?? "—");
   setText("#db-size", formatBytes(snapshot.db?.bytes));
 
@@ -397,6 +400,37 @@ function wireTabs() {
   }
 }
 
+function wirePathControls() {
+  const toggle = $("#db-path-toggle");
+  const full = $("#db-path-full");
+  const copy = $("#db-path-copy");
+  if (!toggle || !full || !copy) return;
+
+  toggle.addEventListener("click", () => {
+    const revealing = full.hidden;
+    full.hidden = !revealing;
+    toggle.setAttribute("aria-expanded", String(revealing));
+    toggle.textContent = t(
+      revealing ? "dashboard.path.hide" : "dashboard.path.show",
+    );
+  });
+
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(full.textContent ?? "");
+      copy.textContent = t("dashboard.path.copied");
+      setTimeout(() => {
+        copy.textContent = t("dashboard.path.copy");
+      }, 1500);
+    } catch {
+      copy.textContent = t("dashboard.path.copy_failed");
+      setTimeout(() => {
+        copy.textContent = t("dashboard.path.copy");
+      }, 1500);
+    }
+  });
+}
+
 async function main() {
   try {
     await loadI18n();
@@ -406,6 +440,7 @@ async function main() {
     console.error("i18n load failed", error);
   }
   wireTabs();
+  wirePathControls();
   selectTab("overview");
   void refreshStatus();
   void refreshTasks();

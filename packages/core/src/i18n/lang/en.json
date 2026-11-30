@@ -95,7 +95,14 @@
       "zh_tw": "Traditional Chinese",
       "en": "English"
     },
-    "footer": "MemoryKit · read-only local console"
+    "footer": "MemoryKit · read-only local console",
+    "path": {
+      "show": "Show path",
+      "hide": "Hide path",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copy_failed": "Copy failed"
+    }
   },
   "cli": {
     "help": {

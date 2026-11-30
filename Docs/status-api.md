@@ -386,6 +386,7 @@ CREATE TABLE dashboard_pairing_codes (
 - `MEMORYKIT_HTTP=0` 可關閉；`MEMORYKIT_DASHBOARD_PORT` 可改 port
 - 已實作：`/` dashboard、`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
 - Dashboard 是靜態 HTML／CSS／JS，直接由 daemon serve；沒有 build step，也沒有寫入端點
+- Dashboard 預設只顯示 DB basename；完整 path 需點「顯示路徑」。這只影響截圖，`/api/status` 仍回傳完整 path
 - SSE 事件：`snapshot`、`task`、`event`（commit）、`heartbeat`；`sinceSeq` 可補送最近 1000 筆 commit
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入

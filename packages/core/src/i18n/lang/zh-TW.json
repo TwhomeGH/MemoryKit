@@ -95,7 +95,14 @@
       "zh_tw": "繁體中文",
       "en": "English"
     },
-    "footer": "MemoryKit · 本機唯讀 console"
+    "footer": "MemoryKit · 本機唯讀 console",
+    "path": {
+      "show": "顯示路徑",
+      "hide": "隱藏路徑",
+      "copy": "複製",
+      "copied": "已複製",
+      "copy_failed": "複製失敗"
+    }
   },
   "cli": {
     "help": {
