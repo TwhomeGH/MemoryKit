@@ -106,14 +106,19 @@ function fillScopeRows(body, scopes) {
     const row = document.createElement("tr");
     const name = document.createElement("td");
     name.className = "mono";
+    name.dataset.label = "Scope";
     name.textContent = scope.id;
     const facts = document.createElement("td");
+    facts.dataset.label = "Facts";
     facts.textContent = String(scope.facts ?? 0);
     const episodes = document.createElement("td");
+    episodes.dataset.label = "Episodes";
     episodes.textContent = String(scope.episodes ?? 0);
     const events = document.createElement("td");
+    events.dataset.label = "Events";
     events.textContent = String(scope.events ?? 0);
     const activity = document.createElement("td");
+    activity.dataset.label = "Last activity";
     activity.textContent = formatTime(scope.lastActivityAt);
     row.append(name, facts, episodes, events, activity);
     body.append(row);
@@ -148,8 +153,18 @@ function renderStatus(snapshot) {
 
   setText("#daemon-pid", snapshot.daemon?.pid ?? "—");
   setText("#daemon-uptime", formatDuration(snapshot.daemon?.uptimeMs));
-  setText("#daemon-instance", snapshot.daemon?.instanceId ?? "—");
+  const instanceId = snapshot.daemon?.instanceId ?? "";
+  setText(
+    "#daemon-instance",
+    instanceId.length > 28
+      ? `${instanceId.slice(0, 18)}…${instanceId.slice(-6)}`
+      : instanceId || "—",
+  );
+  const instanceElement = $("#daemon-instance");
+  if (instanceElement) instanceElement.title = instanceId;
   setText("#db-path", snapshot.db?.path ?? "—");
+  const dbPath = $("#db-path");
+  if (dbPath) dbPath.title = snapshot.db?.path ?? "";
   setText("#db-schema", snapshot.db?.schemaVersion ?? "—");
   setText("#db-size", formatBytes(snapshot.db?.bytes));
 
@@ -182,16 +197,21 @@ function renderTasks() {
   for (const task of state.tasks) {
     const row = document.createElement("tr");
     const stateCell = document.createElement("td");
+    stateCell.dataset.label = "State";
     stateCell.append(badge(task.state ?? "unknown", toneForState(task.state)));
     const op = document.createElement("td");
+    op.dataset.label = "Operation";
     op.textContent = task.operation ?? "—";
     const scope = document.createElement("td");
     scope.className = "mono";
+    scope.dataset.label = "Scope";
     scope.textContent = task.scope ?? "—";
     const submitted = document.createElement("td");
+    submitted.dataset.label = "Submitted";
     submitted.textContent = formatTime(task.submittedAt);
     const opId = document.createElement("td");
     opId.className = "mono nowrap";
+    opId.dataset.label = "OpId";
     opId.textContent = task.opId ?? "—";
     row.append(stateCell, op, scope, submitted, opId);
     body.append(row);

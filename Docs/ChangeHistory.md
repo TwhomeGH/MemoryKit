@@ -14,6 +14,8 @@
 - 總覽顯示 daemon／DB／queue／commit／spool／logs／warnings。
 - 任務頁消費 `/api/tasks`，包含 queue 與 spool。
 - 事件頁消費 `/api/events` SSE，顯示 commit 並自動重連。
+- DB path 佔整列並可換行；instance 縮短顯示，完整值在 tooltip。
+- 手機版：卡片單列、tabs 可橫向滑動、表格轉為 label/value 卡片。
 - 全部唯讀；只綁 loopback。
 
 ### 邊界
@@ -26,6 +28,7 @@
 
 - daemon 測試：`/`、`/assets/dashboard/app.js`、status／tasks／SSE。
 - 實機：`http://127.0.0.1:19322/` 回 HTML，app.js 200。
+- headless Edge：1440 與 390 寬度皆無水平溢出；手機表格為卡片式。
 - `npm test`：core 33、cli 29、daemon 12、mcp 8、plugin 3。
 
 ---
