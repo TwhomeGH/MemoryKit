@@ -87,6 +87,8 @@
 - [x] CLI `memorykit status --watch`（無 port、可腳本）
 - [x] CLI `memorykit tail`（events／tasks polling，--scope／--kind／--json）
 - [x] Web dashboard（唯讀靜態頁；預設 127.0.0.1:19322）
+- [x] i18n baseline：core catalog（zh-TW／en）、dashboard 切換、`check:i18n`
+- [ ] CLI 人類輸出與 `--help` 接入 i18n
 - [ ] LAN 存取／token／TLS
 - [x] Dashboard port 預設 19322；`--port`／`MEMORYKIT_DASHBOARD_PORT` 可覆寫
 - [ ] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）

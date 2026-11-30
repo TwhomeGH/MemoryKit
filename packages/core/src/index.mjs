@@ -34,3 +34,11 @@ export {
   readHostLogs,
   readJsonlLogs,
 } from "./logging.mjs";
+export {
+  createTranslator,
+  DEFAULT_LOCALE,
+  i18nDirectory,
+  loadCatalog,
+  resolveLocale,
+  SUPPORTED_LOCALES,
+} from "./i18n/index.mjs";

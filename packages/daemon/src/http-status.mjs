@@ -3,11 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { i18nDirectory } from "@memorykit/core";
+
 const DASHBOARD_DIR = join(dirname(fileURLToPath(import.meta.url)), "dashboard");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -112,6 +115,22 @@ export async function startHttpStatus({
       }
       const target = resolve(DASHBOARD_DIR, relative);
       if (!target.startsWith(`${DASHBOARD_DIR}${sep}`)) {
+        sendJson(res, { error: "not found" }, 404);
+        return;
+      }
+      serveAsset(res, target);
+      return;
+    }
+    if (url.pathname.startsWith("/assets/i18n/")) {
+      let relative;
+      try {
+        relative = decodeURIComponent(url.pathname.slice("/assets/i18n/".length));
+      } catch {
+        sendJson(res, { error: "bad request" }, 400);
+        return;
+      }
+      const target = resolve(i18nDirectory, relative);
+      if (!target.startsWith(`${i18nDirectory}${sep}`)) {
         sendJson(res, { error: "not found" }, 404);
         return;
       }

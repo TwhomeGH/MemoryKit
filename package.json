@@ -10,6 +10,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "npm --workspaces --if-present test"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test": "node scripts/check-i18n.mjs && npm --workspaces --if-present test"
   }
 }

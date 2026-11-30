@@ -123,8 +123,8 @@ http://127.0.0.1:19322/api/events   # SSE
 ```
 
 預設只綁 loopback；`MEMORYKIT_HTTP=0` 可關閉，`MEMORYKIT_DASHBOARD_PORT` 可改 port。
-目前沒有 token／LAN 配對，SSE 只送 `snapshot`、`task`、`heartbeat`；細節見
-`Docs/status-api.md`。
+目前沒有 token／LAN 配對，SSE 送 `snapshot`、`task`、`event`、`heartbeat`；dashboard 支援
+`zh-TW`／`en` 切換，細節見 `Docs/status-api.md` 與 `Docs/i18n.md`。
 
 `service stop` **不會殺掉 host 啟動的 MCP server 子程序**：那些程序屬於 Codex／
 OpenCode，不是 MemoryKit 的 service。要完全停止 MCP，需停掉 host session 或從 host
@@ -156,7 +156,7 @@ MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 h
 ### OpenCode
 
 OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server，使用相同的
-`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`。
+`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`；UI 翻譯見 `Docs/i18n.md`。
 
 已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
 `memory_journal` 結果。

@@ -11,6 +11,6 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test test/core.test.mjs"
+    "test": "node --test test/core.test.mjs test/i18n.test.mjs"
   }
 }

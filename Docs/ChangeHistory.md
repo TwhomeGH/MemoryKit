@@ -1,5 +1,40 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 10:06 i18n baseline 與翻譯檢查
+
+**類型**: 功能 · **檔案**: `packages/core/src/i18n/`、`scripts/check-i18n.mjs`
+
+### 問題 - 只有中文硬編碼，新增語言會變成兩份 catalog
+
+### 修改
+
+- 新增 core i18n catalog：`zh-TW`（canonical／fallback）與 `en`。
+- 分成 `common.*`、`dashboard.*`、`cli.*`、`error.*` namespace；CLI 與 dashboard 共用一份 catalog。
+- dashboard 新增語言切換（自動／zh-TW／en）、`data-i18n` 靜態文字與 `t()` 動態文字。
+- 時間格式改用目前 locale 的 `Intl.DateTimeFormat`。
+- daemon 新增 `/assets/i18n/*` 靜態路由。
+- 新增 `npm run check:i18n`：檢查 key parity、空值、placeholder 與 dashboard 使用 key。
+- `npm test` 會先跑 i18n 檢查。
+
+### 不翻譯
+
+- JSON、log、MCP description、resume 注入內容。
+- scope ID、operation、狀態碼與錯誤碼。
+- 使用者寫入的 fact／event。
+
+### 驗證
+
+- `npm run check:i18n`：2 locales、92 canonical keys、OK。
+- dashboard `?lang=en` 實機截圖：英文標籤與時間格式正確。
+- core 新增 i18n fallback／placeholder 測試。
+- `npm test`：cli 29、core 35、daemon 12、mcp 8、plugin 3。
+
+### 未完成
+
+- CLI 人類輸出與 `--help` 尚未全面接入 `cli.*`。
+
+---
+
 ## 2026.11.30 09:50 本機唯讀 Web console
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/dashboard/`

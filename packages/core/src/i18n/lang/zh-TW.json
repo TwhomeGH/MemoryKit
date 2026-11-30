@@ -1,0 +1,124 @@
+{
+  "common": {
+    "yes": "是",
+    "no": "否",
+    "unknown": "未知",
+    "none": "無"
+  },
+  "dashboard": {
+    "title": "MemoryKit Console",
+    "subtitle": "本機唯讀狀態 · daemon IPC 視圖",
+    "nav": {
+      "overview": "總覽",
+      "tasks": "任務",
+      "events": "事件",
+      "scopes": "Scopes"
+    },
+    "badge": {
+      "daemon_healthy": "daemon 健康",
+      "daemon_offline": "daemon 離線",
+      "sse_connecting": "SSE 連線中",
+      "sse_connected": "SSE 已連線",
+      "sse_reconnecting": "SSE 重新連線中",
+      "http_on": "HTTP 開啟",
+      "http_off": "HTTP 關閉",
+      "running": "運行中",
+      "paused": "已暫停"
+    },
+    "card": {
+      "service": "服務",
+      "database": "資料庫",
+      "queue": "佇列",
+      "commit": "提交",
+      "spool": "暫存",
+      "logs": "日誌",
+      "data": "資料量",
+      "warnings": "警告",
+      "scopes": "Scopes",
+      "writer": "寫入者",
+      "sequence": "序列",
+      "durable_fallback": "持久化備援",
+      "daemon_host": "daemon＋host"
+    },
+    "label": {
+      "daemon_pid": "daemon pid",
+      "uptime": "運行時間",
+      "instance": "實例",
+      "schema": "schema",
+      "size": "大小",
+      "path": "路徑",
+      "depth": "深度",
+      "committed": "已提交",
+      "failed": "失敗",
+      "seq": "序號",
+      "retained": "保留",
+      "writes": "寫入",
+      "busy": "忙碌",
+      "usage": "使用量",
+      "files": "檔案",
+      "dead_letters": "死信"
+    },
+    "table": {
+      "scope": "Scope",
+      "facts": "事實",
+      "episodes": "Episode",
+      "events": "事件",
+      "last_activity": "最後活動",
+      "state": "狀態",
+      "operation": "操作",
+      "submitted": "提交時間",
+      "op_id": "OpId"
+    },
+    "task": {
+      "title": "佇列／暫存任務",
+      "empty": "目前沒有任務",
+      "count": "{count} 個任務"
+    },
+    "event": {
+      "title": "提交事件",
+      "empty": "目前沒有提交事件",
+      "last_seq": "最後序號 {seq}",
+      "op_id": "opId {opId}",
+      "result": "result {resultId}"
+    },
+    "scope": {
+      "title": "Scope 一覽",
+      "empty": "尚無 scope"
+    },
+    "stats": "{scopes} 個 scope · {events} 個事件 · {facts} 個事實 · {episodes} 個 episode · {appliedOps} 個已套用操作",
+    "warning_empty": "沒有警告",
+    "status_unavailable": "無法取得狀態：{error}",
+    "tasks_unavailable": "無法取得任務：{error}",
+    "lang": {
+      "label": "語言",
+      "auto": "自動",
+      "zh_tw": "繁體中文",
+      "en": "English"
+    },
+    "footer": "MemoryKit · 本機唯讀 console"
+  },
+  "cli": {
+    "help": {
+      "usage": "用法",
+      "commands": "命令",
+      "options": "選項"
+    },
+    "status": {
+      "source": "來源",
+      "service": "服務",
+      "daemon": "daemon",
+      "db": "DB",
+      "queue": "queue",
+      "writes": "writes",
+      "spool": "spool",
+      "logs": "logs",
+      "data": "資料",
+      "scope": "scope"
+    }
+  },
+  "error": {
+    "SPOOL_FULL": "spool 已滿，請稍後重試",
+    "SERVICE_PAUSED": "MemoryKit 服務已暫停",
+    "DAEMON_UNAVAILABLE": "daemon 無法連線"
+  }
+}

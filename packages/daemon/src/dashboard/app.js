@@ -4,6 +4,14 @@
  * 只使用 daemon 的 status／tasks／events API；沒有寫入路徑。
  */
 
+import {
+  applyI18n,
+  currentLocale,
+  loadI18n,
+  setupLocaleSelector,
+  t,
+} from "./i18n.js";
+
 const state = {
   snapshot: null,
   tasks: [],
@@ -41,7 +49,7 @@ function formatTime(value) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("zh-TW", {
+  return new Intl.DateTimeFormat(currentLocale(), {
     dateStyle: "short",
     timeStyle: "medium",
   }).format(date);
@@ -85,7 +93,7 @@ function renderWarnings(warnings) {
   if (!warnings?.length) {
     const item = document.createElement("li");
     item.className = "muted";
-    item.textContent = "沒有警告";
+    item.textContent = t("dashboard.warning_empty");
     list.append(item);
     return;
   }
@@ -128,7 +136,7 @@ function fillScopeRows(body, scopes) {
     const cell = document.createElement("td");
     cell.colSpan = 5;
     cell.className = "muted";
-    cell.textContent = "尚無 scope";
+    cell.textContent = t("dashboard.scope.empty");
     row.append(cell);
     body.append(row);
   }
@@ -145,11 +153,21 @@ function renderStatus(snapshot) {
 
   const degraded = snapshot.degraded === true;
   setBadge("#source-badge", snapshot.source ?? "daemon", degraded ? "warn" : "ok");
-  setBadge("#health-badge", snapshot.daemon?.healthy ? "daemon healthy" : "daemon offline", snapshot.daemon?.healthy ? "ok" : "error");
+  setBadge(
+    "#health-badge",
+    snapshot.daemon?.healthy
+      ? t("dashboard.badge.daemon_healthy")
+      : t("dashboard.badge.daemon_offline"),
+    snapshot.daemon?.healthy ? "ok" : "error",
+  );
   setText("#generated-at", formatTime(snapshot.generatedAt));
 
   const paused = snapshot.paused === true;
-  setBadge("#service-state", paused ? "paused" : snapshot.service ?? "running", paused ? "warn" : "ok");
+  setBadge(
+    "#service-state",
+    paused ? t("dashboard.badge.paused") : t("dashboard.badge.running"),
+    paused ? "warn" : "ok",
+  );
 
   setText("#daemon-pid", snapshot.daemon?.pid ?? "—");
   setText("#daemon-uptime", formatDuration(snapshot.daemon?.uptimeMs));
@@ -179,12 +197,21 @@ function renderStatus(snapshot) {
   setText("#spool-files", snapshot.spool?.files ?? "—");
   setText("#spool-dead", snapshot.spool?.deadLetters ?? "—");
   setText("#logs-usage", snapshot.logs ? `${formatBytes(snapshot.logs.bytes)} · ${snapshot.logs.files} files` : "—");
-  setText("#stats-line", snapshot.stats
-    ? `${snapshot.stats.scopes} scopes · ${snapshot.stats.events} events · ${snapshot.stats.facts} facts · ${snapshot.stats.episodes} episodes · ${snapshot.stats.appliedOps ?? 0} applied ops`
-    : "—");
+  setText(
+    "#stats-line",
+    snapshot.stats
+      ? t("dashboard.stats", {
+          scopes: snapshot.stats.scopes,
+          events: snapshot.stats.events,
+          facts: snapshot.stats.facts,
+          episodes: snapshot.stats.episodes,
+          appliedOps: snapshot.stats.appliedOps ?? 0,
+        })
+      : "—",
+  );
 
   const http = snapshot.http;
-  setBadge("#http-state", http?.enabled ? "HTTP on" : "HTTP off", http?.enabled ? "ok" : "warn");
+  setBadge("#http-state", http?.enabled ? t("dashboard.badge.http_on") : t("dashboard.badge.http_off"), http?.enabled ? "ok" : "warn");
   setText("#http-url", http?.url ?? "—");
 
   renderWarnings(snapshot.warnings);
@@ -221,11 +248,11 @@ function renderTasks() {
     const cell = document.createElement("td");
     cell.colSpan = 5;
     cell.className = "muted";
-    cell.textContent = "目前沒有任務";
+    cell.textContent = t("dashboard.task.empty");
     row.append(cell);
     body.append(row);
   }
-  setText("#task-count", `${state.tasks.length} tasks`);
+  setText("#task-count", t("dashboard.task.count", { count: state.tasks.length }));
 }
 
 function renderEvents() {
@@ -234,7 +261,7 @@ function renderEvents() {
   if (!state.events.length) {
     const item = document.createElement("li");
     item.className = "muted";
-    item.textContent = "目前沒有 commit 事件";
+    item.textContent = t("dashboard.event.empty");
     list.append(item);
     return;
   }
@@ -254,7 +281,7 @@ function renderEvents() {
     head.append(op, scope, time);
     const meta = document.createElement("div");
     meta.className = "event-meta mono";
-    meta.textContent = `opId ${event.opId ?? "—"} · result ${event.resultId ?? "—"}`;
+    meta.textContent = `${t("dashboard.event.op_id", { opId: event.opId ?? "—" })} · ${t("dashboard.event.result", { resultId: event.resultId ?? "—" })}`;
     item.append(head, meta);
     list.append(item);
   }
@@ -286,7 +313,9 @@ async function refreshStatus() {
     $("#status-error").hidden = true;
   } catch (error) {
     $("#status-error").hidden = false;
-    $("#status-error").textContent = `無法取得狀態：${error.message}`;
+    $("#status-error").textContent = t("dashboard.status_unavailable", {
+      error: error.message,
+    });
     setBadge("#health-badge", "offline", "error");
   }
 }
@@ -297,7 +326,7 @@ async function refreshTasks() {
     state.tasks = response.tasks ?? [];
     renderTasks();
   } catch (error) {
-    setText("#task-count", `無法取得任務：${error.message}`);
+    setText("#task-count", t("dashboard.tasks_unavailable", { error: error.message }));
   }
 }
 
@@ -308,7 +337,7 @@ function pushEvent(event) {
   state.events.unshift(event);
   state.events = state.events.slice(0, MAX_EVENTS);
   renderEvents();
-  setText("#last-seq", `last seq ${state.lastSeq}`);
+  setText("#last-seq", t("dashboard.event.last_seq", { seq: state.lastSeq }));
 }
 
 function connectEvents() {
@@ -318,7 +347,7 @@ function connectEvents() {
 
   source.addEventListener("open", () => {
     state.eventStatus = "connected";
-    setBadge("#sse-state", "SSE connected", "ok");
+    setBadge("#sse-state", t("dashboard.badge.sse_connected"), "ok");
   });
   source.addEventListener("snapshot", (message) => {
     try {
@@ -354,11 +383,11 @@ function connectEvents() {
   });
   source.addEventListener("heartbeat", () => {
     state.eventStatus = "connected";
-    setBadge("#sse-state", "SSE connected", "ok");
+    setBadge("#sse-state", t("dashboard.badge.sse_connected"), "ok");
   });
   source.addEventListener("error", () => {
     state.eventStatus = "reconnecting";
-    setBadge("#sse-state", "SSE reconnecting", "warn");
+    setBadge("#sse-state", t("dashboard.badge.sse_reconnecting"), "warn");
   });
 }
 
@@ -368,7 +397,14 @@ function wireTabs() {
   }
 }
 
-function main() {
+async function main() {
+  try {
+    await loadI18n();
+    applyI18n();
+    setupLocaleSelector($("#locale-select"));
+  } catch (error) {
+    console.error("i18n load failed", error);
+  }
   wireTabs();
   selectTab("overview");
   void refreshStatus();
@@ -380,4 +416,4 @@ function main() {
   }, 2000);
 }
 
-main();
+void main();

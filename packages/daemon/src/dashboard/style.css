@@ -100,6 +100,16 @@ h1 {
   flex-wrap: wrap;
 }
 
+#locale-select {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
 .tabs {
   display: flex;
   gap: 0.4rem;
