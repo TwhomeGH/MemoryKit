@@ -1,6 +1,10 @@
 import { connectDaemon, ensureDaemon } from "@memorykit/daemon";
 import { readServiceState, setServicePaused } from "@memorykit/core";
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * @param {string} dbPath
  * @returns {Promise<Record<string, unknown> | null>}
@@ -49,6 +53,11 @@ export async function runServiceCommand({ action, dbPath, reason = "user" }) {
       const client = await connectDaemon({ dbPath, timeoutMs: 1000 });
       await client.shutdown();
       client.close();
+      // shutdown 的 ack 先送出，daemon 才完成 HTTP／socket 關閉；這裡等到它真的不在。
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        if ((await daemonStatus(dbPath)) === null) break;
+        await sleep(50);
+      }
     } catch {
       // daemon 不在時仍算已暫停。
     }

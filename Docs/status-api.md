@@ -26,13 +26,13 @@
 | GET | `/api/status` | 完整 `StatusSnapshot` |
 | GET | `/api/tasks` | queue／spool 任務列表，支援篩選 |
 | GET | `/api/scopes` | scope 清單與 counts |
-| GET | `/api/events` | 已 commit 的變更，支援 `sinceSeq` |
-| GET | `/api/stream` | SSE：snapshot、task、event、warning、heartbeat |
-| POST | `/api/pair` | 以配對碼換取 device token |
-| POST | `/api/pairing-code` | 產生短效配對碼（admin／localhost） |
-| GET | `/api/devices` | 列出已配對裝置（admin） |
-| POST | `/api/devices/:id/revoke` | 撤銷單一裝置（admin） |
-| POST | `/api/devices/revoke-all` | 撤銷全部裝置（admin） |
+| GET | `/api/events` | v1：SSE snapshot／task／heartbeat；commit event／sinceSeq 尚未實作 |
+| GET | `/api/stream` | v1：`/api/events` 的 alias |
+| POST | `/api/pair` | 規劃中：以配對碼換取 device token |
+| POST | `/api/pairing-code` | 規劃中：產生短效配對碼（admin／localhost） |
+| GET | `/api/devices` | 規劃中：列出已配對裝置（admin） |
+| POST | `/api/devices/:id/revoke` | 規劃中：撤銷單一裝置（admin） |
+| POST | `/api/devices/revoke-all` | 規劃中：撤銷全部裝置（admin） |
 
 ### `/api/status`
 
@@ -378,6 +378,16 @@ CREATE TABLE dashboard_pairing_codes (
 | `SPOOL_FULL` | spool 已滿 |
 | `RATE_LIMITED` | 查詢過於頻繁 |
 
+## 目前實作（v1）
+
+- daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server
+- `MEMORYKIT_HTTP=0` 可關閉；`MEMORYKIT_DASHBOARD_PORT` 可改 port
+- 已實作：`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
+- SSE 事件：`snapshot`、`task`、`heartbeat`；commit event 尚未實作
+- `tasks` 只包含 daemon queue 的 queued／writing；spool 任務尚未併入
+- 沒有 token／配對；只綁 loopback
+- port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`
+
 ## 限制
 
 - v1 沒有歷史查詢；只看目前狀態與最近事件
@@ -388,9 +398,9 @@ CREATE TABLE dashboard_pairing_codes (
 
 ## 實作順序
 
-1. daemon 內部先產生 `StatusSnapshot`
-2. CLI `status` 直接呼叫同一函式（daemon 未上線時可降級）
-3. 加 `/api/status`、`/api/tasks`、`/api/events`
-4. 加 SSE
-5. Web 靜態頁
-6. LAN token／反向代理
+1. [x] daemon 內部先產生 `StatusSnapshot`
+2. [x] CLI `status` 直接呼叫同一函式（daemon 未上線時可降級）
+3. [x] 加 `/api/status`、`/api/tasks`、`/api/events`
+4. [x] 加 SSE（snapshot／task／heartbeat）
+5. [ ] Web 靜態頁
+6. [ ] LAN token／反向代理

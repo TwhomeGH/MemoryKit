@@ -16,6 +16,7 @@ import {
 import { WriteQueue } from "./queue.mjs";
 import { createSpool } from "./spool.mjs";
 import { createLogger, logStats } from "./log.mjs";
+import { startHttpStatus } from "./http-status.mjs";
 
 const SERVER_VERSION = "0.1.0";
 const DEFAULT_SPOOL_LIMIT_BYTES = 64 * 1024 * 1024;
@@ -70,6 +71,9 @@ export async function startDaemon({
   dbPath,
   queueLimit = 1000,
   spoolLimitBytes = DEFAULT_SPOOL_LIMIT_BYTES,
+  httpHost = "127.0.0.1",
+  httpPort = 0,
+  httpEnabled = true,
   version = SERVER_VERSION,
 }) {
   if (!Number.isInteger(queueLimit) || queueLimit < 1 || queueLimit > 100_000) {
@@ -145,6 +149,7 @@ export async function startDaemon({
 
   const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
   const spool = createSpool(dbPath, { limitBytes: spoolLimitBytes });
+  let httpStatus = null;
 
   const buildStatus = () => {
     const snapshot = store.statusSnapshot();
@@ -178,6 +183,18 @@ export async function startDaemon({
         perMinute: null,
       },
       logs: logStats(dbPath),
+      http: httpStatus
+        ? {
+            enabled: true,
+            host: httpStatus.host,
+            port: httpStatus.port,
+            url: httpStatus.url,
+          }
+        : {
+            enabled: false,
+            host: httpHost,
+            port: httpPort,
+          },
     };
   };
 
@@ -510,6 +527,25 @@ export async function startDaemon({
     }
   }
 
+  if (httpEnabled) {
+    try {
+      httpStatus = await startHttpStatus({
+        host: httpHost,
+        port: httpPort,
+        getStatus: buildStatus,
+        getTasks: () => ({ tasks: queue.pending() }),
+        getScopes: () => ({ scopes: buildStatus().scopes }),
+        subscribe: (listener) => queue.subscribe(listener),
+        logger,
+      });
+      logger.info("http.start", "status API listening", {
+        url: httpStatus.url,
+      });
+    } catch (error) {
+      logger.warn("http.failed", error.message, { host: httpHost, port: httpPort });
+    }
+  }
+
   const state = {
     apiVersion: 1,
     endpoint,
@@ -517,6 +553,9 @@ export async function startDaemon({
     instanceId,
     startedAt,
     db: dbPath,
+    http: httpStatus
+      ? { host: httpStatus.host, port: httpStatus.port, url: httpStatus.url }
+      : null,
   };
   writeFileSync(daemonStatePath(dbPath), `${JSON.stringify(state, null, 2)}\n`, {
     encoding: "utf8",
@@ -530,6 +569,7 @@ export async function startDaemon({
       closing = true;
       queue.resume();
       await queue.waitForIdle().catch(() => {});
+      if (httpStatus) await httpStatus.close().catch(() => {});
       const closed = new Promise((resolve) => server.close(() => resolve()));
       for (const socket of sockets) socket.destroy();
       await closed;
@@ -576,6 +616,10 @@ export async function startDaemon({
     waitForIdle: () => queue.waitForIdle(),
     status: buildStatus,
     replaySpool,
+    http: () =>
+      httpStatus
+        ? { host: httpStatus.host, port: httpStatus.port, url: httpStatus.url }
+        : null,
     close,
     closing: () => closing,
   };

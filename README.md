@@ -83,6 +83,8 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_PROJECT` | `project:<repo root>` | 選填；覆寫自動推導的 scope |
 | `MEMORYKIT_DAEMON` | `off` | `off`／`auto`；`auto` 時寫入走 daemon |
 | `MEMORYKIT_ACCEPT_SPOOLED` | `0` | `1` 時 queue 滿可寫入 daemon spool（回應標 `spooled`） |
+| `MEMORYKIT_HTTP` | 開啟 | `0` 關閉 daemon 的 HTTP status API |
+| `MEMORYKIT_DASHBOARD_PORT` | `19322` | HTTP status API port |
 
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
@@ -109,6 +111,19 @@ memorykit service restart
 
 `service stop` 會先寫入暫停旗標，再排空並關閉 daemon。之後 MCP write 回
 `SERVICE_PAUSED`，hooks／OpenCode plugin 不注入、不寫 event；讀取仍可進行。
+
+daemon 同時提供唯讀 HTTP status API：
+
+```text
+http://127.0.0.1:19322/api/status
+http://127.0.0.1:19322/api/tasks
+http://127.0.0.1:19322/api/scopes
+http://127.0.0.1:19322/api/events   # SSE
+```
+
+預設只綁 loopback；`MEMORYKIT_HTTP=0` 可關閉，`MEMORYKIT_DASHBOARD_PORT` 可改 port。
+目前沒有 token／LAN 配對，SSE 只送 `snapshot`、`task`、`heartbeat`；細節見
+`Docs/status-api.md`。
 
 `service stop` **不會殺掉 host 啟動的 MCP server 子程序**：那些程序屬於 Codex／
 OpenCode，不是 MemoryKit 的 service。要完全停止 MCP，需停掉 host session 或從 host

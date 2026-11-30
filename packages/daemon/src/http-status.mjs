@@ -1,0 +1,170 @@
+import http from "node:http";
+
+/**
+ * 唯讀 HTTP／SSE status API。
+ *
+ * 只綁 loopback；不提供 mutation endpoint。
+ *
+ * @param {{
+ *   host?: string,
+ *   port?: number,
+ *   getStatus: () => unknown,
+ *   getTasks: () => unknown,
+ *   getScopes: () => unknown,
+ *   subscribe: (listener: (event: Record<string, unknown>) => void) => () => void,
+ *   logger?: { warn: Function, error: Function } | null,
+ * }} input
+ */
+export async function startHttpStatus({
+  host = "127.0.0.1",
+  port = 19322,
+  getStatus,
+  getTasks,
+  getScopes,
+  subscribe,
+  logger = null,
+}) {
+  const clients = new Set();
+
+  /** @param {http.ServerResponse} res @param {unknown} value @param {number} [status] */
+  function sendJson(res, value, status = 200) {
+    const body = `${JSON.stringify(value)}\n`;
+    res.writeHead(status, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "content-length": Buffer.byteLength(body),
+    });
+    res.end(body);
+  }
+
+  /** @param {http.ServerResponse} res @param {unknown} value */
+  function sendEvent(res, value) {
+    try {
+      res.write(`event: ${value.type ?? "message"}\n`);
+      res.write(`data: ${JSON.stringify(value)}\n\n`);
+    } catch {
+      // client 已斷線。
+    }
+  }
+
+  const server = http.createServer((req, res) => {
+    let url;
+    try {
+      url = new URL(req.url ?? "/", `http://${req.headers.host ?? host}`);
+    } catch {
+      sendJson(res, { error: "bad request" }, 400);
+      return;
+    }
+    if (req.method !== "GET") {
+      sendJson(res, { error: "method not allowed" }, 405);
+      return;
+    }
+
+    if (url.pathname === "/healthz") {
+      try {
+        const status = getStatus();
+        sendJson(res, { ok: true, uptimeMs: status.daemon?.uptimeMs ?? null });
+      } catch (error) {
+        sendJson(res, { error: error.message }, 500);
+      }
+      return;
+    }
+    if (url.pathname === "/api/version") {
+      try {
+        const status = getStatus();
+        sendJson(res, {
+          apiVersion: status.apiVersion,
+          daemonVersion: status.daemon?.version ?? null,
+          schemaVersion: status.db?.schemaVersion ?? null,
+        });
+      } catch (error) {
+        sendJson(res, { error: error.message }, 500);
+      }
+      return;
+    }
+    if (url.pathname === "/api/status") {
+      try {
+        sendJson(res, getStatus());
+      } catch (error) {
+        sendJson(res, { error: error.message }, 500);
+      }
+      return;
+    }
+    if (url.pathname === "/api/tasks") {
+      try {
+        sendJson(res, getTasks());
+      } catch (error) {
+        sendJson(res, { error: error.message }, 500);
+      }
+      return;
+    }
+    if (url.pathname === "/api/scopes") {
+      try {
+        sendJson(res, getScopes());
+      } catch (error) {
+        sendJson(res, { error: error.message }, 500);
+      }
+      return;
+    }
+    if (url.pathname === "/api/events" || url.pathname === "/api/stream") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+      });
+      clients.add(res);
+      sendEvent(res, { type: "snapshot", ...getStatus() });
+      const unsubscribe = subscribe((event) => {
+        sendEvent(res, event);
+      });
+      const heartbeat = setInterval(() => {
+        sendEvent(res, { type: "heartbeat", at: new Date().toISOString() });
+      }, 15_000);
+      heartbeat.unref?.();
+
+      const cleanup = () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+        clients.delete(res);
+      };
+      req.on("error", cleanup);
+      res.on("close", cleanup);
+      res.on("error", cleanup);
+      return;
+    }
+
+    sendJson(res, { error: "not found" }, 404);
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  });
+
+  const address = server.address();
+  const actualPort =
+    address && typeof address === "object" ? address.port : port;
+  const url = `http://${host}:${actualPort}`;
+
+  return {
+    server,
+    host,
+    port: actualPort,
+    url,
+    close: () =>
+      new Promise((resolve) => {
+        for (const res of clients) {
+          try {
+            res.end();
+          } catch {
+            // 已斷線。
+          }
+        }
+        clients.clear();
+        server.close(() => resolve());
+      }),
+  };
+}

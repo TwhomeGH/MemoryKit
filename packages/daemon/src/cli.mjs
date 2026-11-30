@@ -45,10 +45,17 @@ async function main() {
     const spoolLimitMb = Number(
       options["spool-limit-mb"] || process.env.MEMORYKIT_SPOOL_LIMIT_MB || 64,
     );
+    const httpEnabled =
+      options["no-http"] !== true && process.env.MEMORYKIT_HTTP !== "0";
+    const httpPort = Number(
+      options["http-port"] || process.env.MEMORYKIT_DASHBOARD_PORT || 19322,
+    );
     const daemon = await startDaemon({
       dbPath: db,
       queueLimit: Number(options["queue-limit"] || 1000),
       spoolLimitBytes: Math.round(spoolLimitMb * 1024 * 1024),
+      httpEnabled,
+      httpPort,
     });
     process.stdout.write(
       `${JSON.stringify(
@@ -57,6 +64,7 @@ async function main() {
           instanceId: daemon.instanceId,
           pid: daemon.pid,
           db,
+          http: daemon.http(),
         },
         null,
         2,

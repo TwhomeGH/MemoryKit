@@ -66,7 +66,8 @@
 
 - [x] 共用 StatusSnapshot schema 與 apiVersion（CLI／Web 同一份）
 - [x] core StatusSnapshot 產生器（DB／scopes／archive／intents）
-- [ ] daemon 唯讀 status API：status／tasks／scopes／events
+- [x] daemon 唯讀 status API：status／tasks／scopes／events（SSE：snapshot／task／heartbeat）
+- [ ] SSE commit `event`、spool task 併入 tasks、sinceSeq replay
 - [x] daemon core：singleton、JSON Lines IPC、queue、pending overlay（Phase 1a）
 - [x] MCP proxy 到 daemon（Phase 1b）：write／status／pending
 - [ ] MCP 讀取全部走 daemon／`includePending`／`minCommitSeq`

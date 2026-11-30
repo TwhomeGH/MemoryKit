@@ -411,3 +411,42 @@ test("spool replay 使用原 opId，已 commit 的寫入不會重複", async () 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dbPath, httpPort: 0 });
+    const info = daemon.http();
+    assert.ok(info?.url);
+
+    const status = await fetch(`${info.url}/api/status`).then((res) => res.json());
+    assert.equal(status.daemon.pid, daemon.pid);
+    assert.equal(status.http.enabled, true);
+
+    const health = await fetch(`${info.url}/healthz`).then((res) => res.json());
+    assert.equal(health.ok, true);
+    const version = await fetch(`${info.url}/api/version`).then((res) => res.json());
+    assert.equal(version.apiVersion, 1);
+
+    const tasks = await fetch(`${info.url}/api/tasks`).then((res) => res.json());
+    assert.deepEqual(tasks.tasks, []);
+
+    const scopes = await fetch(`${info.url}/api/scopes`).then((res) => res.json());
+    assert.ok(Array.isArray(scopes.scopes));
+
+    const controller = new AbortController();
+    const response = await fetch(`${info.url}/api/events`, {
+      signal: controller.signal,
+    });
+    assert.equal(response.status, 200);
+    const reader = response.body.getReader();
+    const chunk = await reader.read();
+    const text = new TextDecoder().decode(chunk.value);
+    assert.match(text, /event: snapshot/);
+    controller.abort();
+  } finally {
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

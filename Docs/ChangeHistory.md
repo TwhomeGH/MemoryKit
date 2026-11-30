@@ -1,5 +1,34 @@
 # MemoryKit 變更歷史
 
+## 2026.11.30 08:20 Daemon 唯讀 HTTP／SSE status API
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/http-status.mjs`
+
+### 問題 - CLI 只能透過 daemon IPC 看狀態；Web 沒有共用的唯讀入口
+
+### 修改
+
+- daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server。
+- 實作 `GET /healthz`、`/api/version`、`/api/status`、`/api/tasks`、`/api/scopes`。
+- `/api/events`（`/api/stream` alias）提供 SSE：`snapshot`、`task`、`heartbeat`。
+- `status` snapshot 新增 `http` 欄位；`MEMORYKIT_HTTP=0` 可關閉，`MEMORYKIT_DASHBOARD_PORT` 可改 port。
+- port 被佔用時 daemon 繼續運作，HTTP 關閉並記 `http.failed`。
+- `service stop` 會等到 daemon 真正不再回應才回傳，避免測試與檔案清理競態。
+
+### 邊界
+
+- 只綁 loopback；沒有 token／配對／LAN。
+- SSE 尚未送 commit `event`，tasks 尚未併入 spool。
+- HTTP 是唯讀視圖，不提供 mutation。
+
+### 驗證
+
+- daemon 測試：status／tasks／scopes／SSE snapshot。
+- 實機：`http://127.0.0.1:19322/api/status` 回 schema 6、daemon pid、`http.enabled: true`；`/api/tasks` 回 `{tasks: []}`。
+- `npm test`：core 33、cli 29、daemon 12、mcp 8、plugin 3。
+
+---
+
 ## 2026.11.30 04:38 Host 日誌集中
 
 **類型**: 功能 · **檔案**: `packages/core/src/logging.mjs`、`packages/cli/src/logs.mjs`
