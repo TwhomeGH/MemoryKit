@@ -172,6 +172,8 @@ export async function startDaemon({
       commit: {
         seq: queue.commitSeq,
         lastCommitAt: queue.lastCommitAt,
+        instanceId,
+        retained: queue.history.length,
       },
       writes: {
         total: queue.submitted,
@@ -535,6 +537,7 @@ export async function startDaemon({
         getStatus: buildStatus,
         getTasks: () => ({ tasks: queue.pending() }),
         getScopes: () => ({ scopes: buildStatus().scopes }),
+        getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),
         logger,
       });

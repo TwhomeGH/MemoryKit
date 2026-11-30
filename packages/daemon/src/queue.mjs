@@ -72,6 +72,8 @@ export class WriteQueue {
     this.rejected = 0;
     this.commitSeq = 0;
     this.lastCommitAt = null;
+    this.history = [];
+    this.historyLimit = 1000;
     this.running = false;
     this.paused = false;
     this.idleResolvers = [];
@@ -195,10 +197,57 @@ export class WriteQueue {
       committed: this.committed,
       failed: this.failed,
       rejected: this.rejected,
+      retainedCommits: this.history.length,
       oldestMs: oldest
         ? Date.now() - Date.parse(oldest.submittedAt)
         : null,
     };
+  }
+
+  /**
+   * 回傳指定 seq 之後的 commit；太舊時回 resync。
+   *
+   * @param {number} sinceSeq
+   */
+  commitsSince(sinceSeq) {
+    const since = Number(sinceSeq);
+    if (!Number.isInteger(since) || since < 0) {
+      return { resync: true, commits: [] };
+    }
+    const oldest = this.history[0]?.seq ?? null;
+    if (oldest !== null && since < oldest - 1) {
+      return { resync: true, commits: [] };
+    }
+    if (oldest === null && since < this.commitSeq) {
+      return { resync: true, commits: [] };
+    }
+    return {
+      resync: false,
+      commits: this.history.filter((entry) => entry.seq > since),
+    };
+  }
+
+  /** @param {Record<string, unknown>} task @param {unknown} result @param {number} seq */
+  recordCommit(task, result, seq, at) {
+    const entry = {
+      type: "event",
+      kind: "commit",
+      seq,
+      opId: task.opId,
+      operation: task.op,
+      scope: task.payload?.scope ?? null,
+      at,
+      resultId:
+        result && typeof result === "object" && "id" in result
+          ? result.id
+          : null,
+    };
+    this.history.push(entry);
+    if (this.history.length > this.historyLimit) {
+      this.history.splice(0, this.history.length - this.historyLimit);
+    }
+    this.emit(entry);
+    return entry;
   }
 
   pause() {
@@ -238,6 +287,7 @@ export class WriteQueue {
         this.committed += 1;
         this.lastCommitAt = now();
         task.state = "committed";
+        this.recordCommit(task, result, this.commitSeq, this.lastCommitAt);
         task.resolve({ result, commitSeq: this.commitSeq });
       } catch (error) {
         this.failed += 1;

@@ -10,7 +10,8 @@
 
 - daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server。
 - 實作 `GET /healthz`、`/api/version`、`/api/status`、`/api/tasks`、`/api/scopes`。
-- `/api/events`（`/api/stream` alias）提供 SSE：`snapshot`、`task`、`heartbeat`。
+- `/api/events`（`/api/stream` alias）提供 SSE：`snapshot`、`event`（commit）、`task`、`heartbeat`。
+- commit ring buffer 保留最近 1000 筆；`sinceSeq` 可補送，超出範圍送 `resync`。
 - `status` snapshot 新增 `http` 欄位；`MEMORYKIT_HTTP=0` 可關閉，`MEMORYKIT_DASHBOARD_PORT` 可改 port。
 - port 被佔用時 daemon 繼續運作，HTTP 關閉並記 `http.failed`。
 - `service stop` 會等到 daemon 真正不再回應才回傳，避免測試與檔案清理競態。
@@ -18,12 +19,12 @@
 ### 邊界
 
 - 只綁 loopback；沒有 token／配對／LAN。
-- SSE 尚未送 commit `event`，tasks 尚未併入 spool。
+- SSE 已送 commit `event` 與 `sinceSeq`；tasks 仍只含 queue，spool 任務尚未併入。
 - HTTP 是唯讀視圖，不提供 mutation。
 
 ### 驗證
 
-- daemon 測試：status／tasks／scopes／SSE snapshot。
+- daemon 測試：status／tasks／scopes／SSE snapshot／commit replay。
 - 實機：`http://127.0.0.1:19322/api/status` 回 schema 6、daemon pid、`http.enabled: true`；`/api/tasks` 回 `{tasks: []}`。
 - `npm test`：core 33、cli 29、daemon 12、mcp 8、plugin 3。
 

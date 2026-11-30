@@ -11,6 +11,10 @@ import http from "node:http";
  *   getStatus: () => unknown,
  *   getTasks: () => unknown,
  *   getScopes: () => unknown,
+ *   getCommitsSince?: (sinceSeq: string) => {
+ *     resync: boolean,
+ *     commits: Array<Record<string, unknown>>,
+ *   },
  *   subscribe: (listener: (event: Record<string, unknown>) => void) => () => void,
  *   logger?: { warn: Function, error: Function } | null,
  * }} input
@@ -21,6 +25,7 @@ export async function startHttpStatus({
   getStatus,
   getTasks,
   getScopes,
+  getCommitsSince = null,
   subscribe,
   logger = null,
 }) {
@@ -114,6 +119,19 @@ export async function startHttpStatus({
       });
       clients.add(res);
       sendEvent(res, { type: "snapshot", ...getStatus() });
+      const sinceParam = url.searchParams.get("sinceSeq");
+      if (sinceParam !== null && getCommitsSince) {
+        const replay = getCommitsSince(sinceParam);
+        if (replay.resync) {
+          sendEvent(res, {
+            type: "resync",
+            reason: "sinceSeq is older than retained commits",
+            commitSeq: getStatus().commit?.seq ?? null,
+          });
+        } else {
+          for (const commit of replay.commits) sendEvent(res, commit);
+        }
+      }
       const unsubscribe = subscribe((event) => {
         sendEvent(res, event);
       });

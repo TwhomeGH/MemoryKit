@@ -26,7 +26,7 @@
 | GET | `/api/status` | 完整 `StatusSnapshot` |
 | GET | `/api/tasks` | queue／spool 任務列表，支援篩選 |
 | GET | `/api/scopes` | scope 清單與 counts |
-| GET | `/api/events` | v1：SSE snapshot／task／heartbeat；commit event／sinceSeq 尚未實作 |
+| GET | `/api/events` | SSE：snapshot／task／event（commit）／heartbeat；支援 `sinceSeq` |
 | GET | `/api/stream` | v1：`/api/events` 的 alias |
 | POST | `/api/pair` | 規劃中：以配對碼換取 device token |
 | POST | `/api/pairing-code` | 規劃中：產生短效配對碼（admin／localhost） |
@@ -148,7 +148,9 @@ Query：
   },
   "commit": {
     "seq": 1202,
-    "lastCommitAt": "2026-11-30T01:19:59.000Z"
+    "lastCommitAt": "2026-11-30T01:19:59.000Z",
+    "instanceId": "daemon_...",
+    "retained": 1000
   },
   "writes": {
     "total": 1205,
@@ -197,7 +199,7 @@ Query：
 - `warnings` 是給人或 agent 的可行動訊息，不是 log
 - 所有時間是 ISO 8601 UTC
 
-## SSE `/api/stream`
+## SSE `/api/events`
 
 事件型別：
 
@@ -383,7 +385,8 @@ CREATE TABLE dashboard_pairing_codes (
 - daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server
 - `MEMORYKIT_HTTP=0` 可關閉；`MEMORYKIT_DASHBOARD_PORT` 可改 port
 - 已實作：`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
-- SSE 事件：`snapshot`、`task`、`heartbeat`；commit event 尚未實作
+- SSE 事件：`snapshot`、`task`、`event`（commit）、`heartbeat`；`sinceSeq` 可補送最近 1000 筆 commit
+- 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 只包含 daemon queue 的 queued／writing；spool 任務尚未併入
 - 沒有 token／配對；只綁 loopback
 - port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`
@@ -401,6 +404,6 @@ CREATE TABLE dashboard_pairing_codes (
 1. [x] daemon 內部先產生 `StatusSnapshot`
 2. [x] CLI `status` 直接呼叫同一函式（daemon 未上線時可降級）
 3. [x] 加 `/api/status`、`/api/tasks`、`/api/events`
-4. [x] 加 SSE（snapshot／task／heartbeat）
+4. [x] 加 SSE（snapshot／task／event／heartbeat、sinceSeq）
 5. [ ] Web 靜態頁
 6. [ ] LAN token／反向代理

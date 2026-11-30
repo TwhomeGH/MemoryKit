@@ -435,6 +435,26 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     const scopes = await fetch(`${info.url}/api/scopes`).then((res) => res.json());
     assert.ok(Array.isArray(scopes.scopes));
 
+    const client = await connectDaemon({ dbPath });
+    await client.write("fact.write", {
+      scope: "project:http",
+      subject: "api",
+      predicate: "marker",
+      value: "sse",
+    });
+    client.close();
+
+    const replayResponse = await fetch(`${info.url}/api/events?sinceSeq=0`);
+    const replayReader = replayResponse.body.getReader();
+    let replayText = "";
+    for (let index = 0; index < 5 && !replayText.includes("event: event"); index += 1) {
+      const chunk = await replayReader.read();
+      replayText += new TextDecoder().decode(chunk.value);
+    }
+    assert.match(replayText, /event: event/);
+    assert.match(replayText, /"kind":"commit"/);
+    await replayReader.cancel();
+
     const controller = new AbortController();
     const response = await fetch(`${info.url}/api/events`, {
       signal: controller.signal,
