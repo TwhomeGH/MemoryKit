@@ -1,15 +1,15 @@
 # API 參考產生方式
 
-## 目前決策
+## 決策
 
-先以 **TypeDoc** 作為 API HTML 產生器，不以 JSDoc CLI 為第一選擇。
+使用 **TypeDoc** 作為 API HTML 產生器，不以 JSDoc CLI 為第一選擇。
 
 原因：
 
 - repo 是 ESM workspace，原始碼是 `.mjs`
 - TypeDoc 透過 TypeScript compiler 解析 JSDoc，跨模組與型別連結較完整
 - TypeDoc 內建搜尋、導覽與型別頁
-- JSDoc CLI 仍可用，但處理 ESM／跨 package 的 import 與型別較弱
+- JSDoc CLI 對 `.mjs` 的輸入處理較弱
 
 實際嘗試 JSDoc CLI：
 
@@ -26,63 +26,82 @@ There are no input files to process.
 
 JSDoc CLI 對目前 `.mjs` 原始碼沒有直接納入輸入；若要使用必須改副檔名或另外產生 `.js` wrapper，會增加維護成本。
 
-## Spike 結果
+## 正式設定
+
+```text
+typedoc.json           entry points 與輸出設定
+typedoc.tsconfig.json  allowJs 與 include
+build/api/             HTML 產物；不進 git
+```
+
+Entry points：
+
+- `packages/core/src/index.mjs`
+- `packages/cli/src/index.mjs`
+- `packages/daemon/src/index.mjs`
+- `packages/mcp/src/index.mjs`
+
+輸出：
+
+```text
+build/api/index.html
+build/api/modules/core_src.html
+build/api/modules/cli_src.html
+build/api/modules/daemon_src.html
+build/api/modules/mcp_src.html
+```
+
+## 指令
 
 ```powershell
-npm run docs:api:spike
+npm run docs:api
+npm run check:api
+npm run docs:api:check
 ```
 
-設定：
+`docs:api:check` 會先產生 HTML，再檢查：
 
-```text
-typedoc.json
-typedoc.tsconfig.json
+- `build/api/index.html` 存在
+- 四個 module 頁面存在
+- `.changelog.toml` 有 `[[tool.changelog.api]]`
+- API html 路徑與 mount 已設定
+
+## changelogkit 掛載
+
+`.changelog.toml` 使用：
+
+```toml
+[[tool.changelog.api]]
+id = "memorykit"
+title = "MemoryKit API"
+html = "build/api"
+mount = "memorykit"
+order = 10
+embed = true
 ```
 
-Spike 只包 `@memorykit/core`：
+本機 `changelogkit serve` 會把 TypeDoc HTML 掛在：
 
 ```text
-Docs/api-spike/index.html
-Docs/api-spike/classes/MemoryStore.html
-Docs/api-spike/functions/...
+/api-docs/memorykit/
 ```
 
-量測：
+靜態 export 時 `embed = true` 會把 `build/api` 複製到站內。
+
+## SPIKE 歷史
+
+早期先以 core-only spike 驗證 `.mjs` 與 JSDoc：
 
 ```text
+Docs/api-spike/
 48 files
 約 767 KB
 0 errors
-1 warning：Migration 被 MIGRATIONS 引用但不在 entry point
 ```
 
-已確認：
+Spike 已不再使用；`Docs/api-spike/` 不進 git。
 
-- `.mjs` entry point 可被解析
-- JSDoc 的 `MemoryStore`、`recall`、`renderResume`、`mergeEpisodes` 有出現在 HTML
-- 產生的是可直接開啟的靜態站，不需要 server
+## 後續
 
-`Docs/api-spike/` 是暫存產物，不進 git。
-
-## 正式 API 參考的下一步
-
-1. 擴充 entry points：
-   - `@memorykit/core`
-   - `@memorykit/cli`
-   - `@memorykit/daemon`
-   - `@memorykit/mcp`
-2. 將輸出改為正式目錄（例如 `Docs/api/`）
-3. 加 `docs:api` script 與產物存在測試
-4. 接到 changelogkit 的 `[[tool.changelog.api]]` 子站
-5. 在產生前先確認沒有把 `@internal` 或測試檔帶進文件
-
-## 與 fact／episode 詳情的順序
-
-詳情頁可能會補 API 欄位，因此建議：
-
-1. TypeDoc spike（已完成）
-2. fact／episode 完整詳情
-3. 正式 API 參考與 changelogkit 連結
-4. 文件產生測試
-
-這樣文件只會在 API 表面穩定後正式生成一次。
+- 若有 `@internal` 或測試檔出現在文件，正式設定再加 exclude
+- 之後可補 `kind = "typedoc"` 作為未來深連結 adapter 的提示

@@ -3,3 +3,11 @@
 project = "MemoryKit"
 title = "MemoryKit 變更歷史"
 history = "Docs/ChangeHistory.md"
+
+[[tool.changelog.api]]
+id = "memorykit"
+title = "MemoryKit API"
+html = "build/api"
+mount = "memorykit"
+order = 10
+embed = true

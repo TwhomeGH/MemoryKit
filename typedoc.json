@@ -1,10 +1,16 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": ["packages/core/src/index.mjs"],
-  "out": "Docs/api-spike",
+  "entryPoints": [
+    "packages/core/src/index.mjs",
+    "packages/cli/src/index.mjs",
+    "packages/daemon/src/index.mjs",
+    "packages/mcp/src/index.mjs"
+  ],
+  "out": "build/api",
   "tsconfig": "typedoc.tsconfig.json",
   "readme": "none",
   "excludePrivate": true,
   "excludeInternal": true,
-  "includeVersion": true
+  "includeVersion": true,
+  "name": "MemoryKit API"
 }

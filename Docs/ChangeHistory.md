@@ -1,5 +1,34 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:18 正式 TypeDoc API 參考與 changelogkit 掛載
+
+**類型**: 文件 · **檔案**: `typedoc.json`、`.changelog.toml`
+
+### 問題 - Spike 只包 core，尚未涵蓋 cli／daemon／mcp，也未接 changelogkit
+
+### 修改
+
+- TypeDoc entry points 擴為 core／cli／daemon／mcp。
+- 輸出改為 `build/api`，不進 git。
+- 新增 `docs:api`、`check:api`、`docs:api:check`。
+- `check:api` 檢查 index、四個 module 頁面、`.changelog.toml` 的 API mount。
+- `.changelog.toml` 加入 `[[tool.changelog.api]]`：`html = "build/api"`、`mount = "memorykit"`、`embed = true`。
+
+### 驗證
+
+- `npm run docs:api:check`：HTML 產生成功，`API docs: OK`。
+- 產物約 71 files／1.2 MB。
+- `changelogkit export` 後確認 `api-docs/memorykit/index.html` 存在。
+- `changelogkit info --json` 可解析 repo/config；capabilities 顯示 `api.docs`。
+
+### 邊界
+
+- 尚未加入 CI；目前是本機指令。
+- TypeDoc dev dependency 的 `minimatch` 仍有 moderate audit 警告，不在 runtime path。
+- 產物不 commit；changelogkit `embed = true` 在靜態 export 時複製。
+
+---
+
 ## 2026.12.01 12:01 API 文件 spike：TypeDoc 通過
 
 **類型**: 工具 · **檔案**: `typedoc.json`、`typedoc.tsconfig.json`
