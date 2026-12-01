@@ -34,6 +34,8 @@ const MIME = {
  *     commits: Array<Record<string, unknown>>,
  *   },
  *   subscribe: (listener: (event: Record<string, unknown>) => void) => () => void,
+ *   getSettings?: () => unknown,
+ *   applySettings?: (patch: Record<string, unknown>) => unknown,
  *   auth?: {
  *     localTrust?: boolean,
  *     trustProxy?: boolean,
@@ -61,6 +63,8 @@ export async function startHttpStatus({
   getMemoryItem = null,
   getCommitsSince = null,
   subscribe,
+  getSettings = null,
+  applySettings = null,
   auth = null,
   logger = null,
 }) {
@@ -312,6 +316,51 @@ export async function startHttpStatus({
       }
       try {
         sendJson(res, auth.revokeAllDevices());
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/settings") {
+      if (!applySettings) {
+        sendJson(res, { error: "settings are disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      if (!originAllowed(req)) {
+        sendJson(res, { error: "origin not allowed" }, 403);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = applySettings({
+          host: typeof body.host === "string" ? body.host : undefined,
+          port: body.port,
+          localTrust: body.localTrust,
+          trustProxy: body.trustProxy,
+        });
+        sendJson(res, result, result?.status === "applying" ? 202 : 200);
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+
+    if (url.pathname === "/api/settings") {
+      if (!getSettings) {
+        sendJson(res, { error: "settings are disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      try {
+        sendJson(res, { settings: getSettings() });
       } catch (error) {
         sendJson(res, { error: error.message }, 400);
       }

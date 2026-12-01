@@ -34,6 +34,8 @@
 | GET | `/pair` | 配對頁；LAN 未配對時導向此頁 |
 | GET | `/api/devices` | 列出已配對裝置；只允許 localhost admin |
 | GET | `/api/devices/audit` | 最近認證／device 稽核；只允許 localhost admin |
+| GET | `/api/settings` | 目前 dashboard 設定；只允許 localhost admin |
+| POST | `/api/settings` | 修改 host／port／localTrust／trustProxy；只允許 localhost admin |
 | POST | `/api/pairing-code` | 產生短效配對碼；只允許 localhost admin |
 | POST | `/api/devices/:id/revoke` | 撤銷單一裝置；只允許 localhost admin |
 | POST | `/api/devices/revoke-all` | 撤銷全部裝置；只允許 localhost admin |
@@ -352,6 +354,8 @@ daemon 建立 device + 簽發該裝置專屬 token
 - 記錄 `pairing.created`、`pairing.failed`、`pairing.succeeded`、`device.revoked`、`devices.revoked_all`
 - 欄位：time、action、outcome、device id、code id、IP、User-Agent、detail JSON
 - 不記錄配對碼明文、token 或使用者輸入
+- 設定變更：host／port 會 live rebind；失敗回滾舊 listener，`getSettings().error` 回報原因。
+- 關閉 localTrust 前必須至少有一台未撤銷 device；否則拒絕並保留 localhost 存取，避免鎖死。
 - CLI：`memorykit dashboard audit --limit 50`
 - 本機 dashboard「裝置」頁也顯示最近 20 筆；`GET /api/devices/audit?limit=20`
 - 遠端 device 呼叫 audit endpoint 一律 403

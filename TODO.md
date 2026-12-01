@@ -34,6 +34,7 @@
 - [x] 加入 API 文件產生與連結測試（`docs:api:check`）
 - [x] changelogkit 文件分組：14 份文件分成 guide／design／ops／dev
 - [x] 使用者設定檔：`~/.memorykit/config.json`、`memorykit config show|set`
+- [x] Dashboard 設定頁：LAN／host／port／localTrust／trustProxy，live rebind＋失敗回滾
 
 ## Phase 3：MCP Adapter
 

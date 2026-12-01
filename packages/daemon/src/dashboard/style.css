@@ -797,3 +797,40 @@ footer {
 .audit-head {
   margin-top: 1.2rem;
 }
+
+.settings-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 34rem;
+}
+
+.settings-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.settings-field span,
+.settings-check span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.settings-check {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-form input[type="text"],
+.settings-form input[type="number"] {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  color: var(--text);
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+}
+
+.settings-form input[readonly] {
+  opacity: 0.75;
+}

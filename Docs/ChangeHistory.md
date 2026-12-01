@@ -1,5 +1,29 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 16:27 Dashboard 設定頁與 live rebind
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/http-status.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/dashboard/`
+
+### 問題 - 開 LAN、改 port、localTrust 只能回 CLI，且修改要重啟
+
+### 修改
+
+- 新增 `GET /api/settings`、`POST /api/settings`；只允許 localhost admin。
+- 本機 dashboard 新增「設定」頁：host、LAN、port、localTrust、trustProxy；DB 路徑唯讀。
+- host／port 變更會先關閉舊 listener，再綁定新位址；綁定失敗自動回滾舊 listener，錯誤寫入 `getSettings().error`。
+- 成功後才寫入 `~/.memorykit/config.json`；localTrust／trustProxy 只改記憶體與設定檔，不中斷連線。
+- 關閉 localTrust 前必須至少有一台未撤銷 device；否則拒絕，避免把本機鎖在外面。
+- UI 在 rebind 後導向新網址；若失敗，舊網址仍可用並顯示錯誤。
+
+### 驗證
+
+- daemon 測試：本機 admin 讀寫 settings、寫入 config；關閉 localTrust 無 device 時拒絕；port live rebind 並寫入新 port。
+- 實機：19345 → 19346 rebind 成功，config 更新；佔用 19347 後 rebind 失敗，自動回滾 19346，config 保持舊值，`error` 顯示 `listen EACCES`。
+- Playwright：設定頁顯示 DB 路徑、host、port、兩個 checkbox；勾選 trustProxy 後儲存，API 與 `config.json` 都更新，console errors 0。
+- 完整套件：core 39 / cli 31 / daemon 16 / mcp 8 / plugin 3；i18n 183 keys。
+
+---
+
 ## 2026.12.01 16:18 使用者設定檔：DB 與 dashboard 預設值
 
 **類型**: 功能 · **檔案**: `packages/core/src/config.mjs`、`packages/cli/src/index.mjs`、`packages/daemon/src/cli.mjs`

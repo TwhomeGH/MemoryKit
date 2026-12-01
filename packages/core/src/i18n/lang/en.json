@@ -13,7 +13,8 @@
       "tasks": "Tasks",
       "events": "Events",
       "scopes": "Scopes",
-      "devices": "Devices"
+      "devices": "Devices",
+      "settings": "Settings"
     },
     "badge": {
       "daemon_healthy": "daemon healthy",
@@ -179,6 +180,22 @@
       "audit_outcome": "Outcome",
       "audit_device": "Device",
       "audit_ip": "IP"
+    },
+    "settings": {
+      "title": "Dashboard settings",
+      "note": "Localhost admin only. LAN or port changes rebind the HTTP listener; DB path is read-only here. Pair at least one device before disabling localhost trust.",
+      "db": "DB path (read-only)",
+      "host": "Bind address",
+      "lan": "Enable LAN (0.0.0.0)",
+      "port": "Port",
+      "local_trust": "Trust localhost (no token)",
+      "trust_proxy": "Trust proxy X-Forwarded-Proto",
+      "save": "Save and apply",
+      "saving": "Applying…",
+      "applied": "Applied",
+      "applying": "Settings saved; rebinding. If the page does not reload, use the new URL.",
+      "local_only": "Only localhost admin can change settings.",
+      "error": "Settings failed"
     }
   },
   "cli": {

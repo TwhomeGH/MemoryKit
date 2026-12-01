@@ -2,7 +2,7 @@ import { chmodSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSyn
 import net from "node:net";
 import { randomUUID } from "node:crypto";
 
-import { MemoryStore } from "@memorykit/core";
+import { MemoryStore, writeMemoryKitConfig } from "@memorykit/core";
 
 import {
   daemonEndpoint,
@@ -211,6 +211,93 @@ export async function startDaemon({
   const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
   const spool = createSpool(dbPath, { limitBytes: spoolLimitBytes });
   let httpStatus = null;
+  let httpOptions = null;
+  let dashboardAuth = null;
+  let lastSettingsError = null;
+
+  const rebindDashboardHttp = async ({ host, port }) => {
+    const previous = httpOptions ? { ...httpOptions } : null;
+    const previousStatus = httpStatus;
+    if (previousStatus) await previousStatus.close();
+    const candidate = { ...(previous ?? {}), host, port };
+    try {
+      httpStatus = await startHttpStatus(candidate);
+      httpOptions = candidate;
+      return httpStatus;
+    } catch (error) {
+      if (previous) {
+        const fallback = { ...previous };
+        try {
+          httpStatus = await startHttpStatus(fallback);
+          httpOptions = fallback;
+        } catch {
+          httpStatus = null;
+          httpOptions = null;
+        }
+      }
+      throw error;
+    }
+  };
+
+  const applyDashboardSettings = (patch) => {
+    const current = {
+      host: httpStatus?.host ?? httpOptions?.host ?? httpHost,
+      port: httpStatus?.port ?? httpOptions?.port ?? httpPort,
+    };
+    const host =
+      typeof patch.host === "string" && patch.host.trim() !== ""
+        ? patch.host.trim()
+        : current.host;
+    const port = Number(patch.port ?? current.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      throw new Error("dashboard port must be 1-65535");
+    }
+    const localTrust =
+      patch.localTrust ?? dashboardAuth?.localTrust ?? httpLocalTrust;
+    const trustProxy =
+      patch.trustProxy ?? dashboardAuth?.trustProxy ?? httpTrustProxy;
+    const activeDevices = store
+      .listDashboardDevices()
+      .filter((device) => !device.revokedAt);
+    if (localTrust === false && activeDevices.length === 0) {
+      throw new Error(
+        "pair at least one device before disabling localhost trust",
+      );
+    }
+    const next = { host, port, localTrust, trustProxy };
+    const needsRebind = host !== current.host || port !== current.port;
+    lastSettingsError = null;
+    if (!needsRebind) {
+      if (dashboardAuth) {
+        dashboardAuth.localTrust = localTrust;
+        dashboardAuth.trustProxy = trustProxy;
+      }
+      try {
+        writeMemoryKitConfig({ dashboard: next });
+        return { status: "applied", settings: next };
+      } catch (error) {
+        lastSettingsError = error.message;
+        throw error;
+      }
+    }
+    setTimeout(() => {
+      void (async () => {
+        try {
+          await rebindDashboardHttp({ host, port });
+          if (dashboardAuth) {
+            dashboardAuth.localTrust = localTrust;
+            dashboardAuth.trustProxy = trustProxy;
+          }
+          writeMemoryKitConfig({ dashboard: next });
+          logger.info("http.rebind", "dashboard HTTP rebound", { host, port });
+        } catch (error) {
+          lastSettingsError = error.message;
+          logger.warn("http.rebind_failed", error.message, { host, port });
+        }
+      })();
+    }, 100);
+    return { status: "applying", settings: next };
+  };
 
   const buildStatus = () => {
     const snapshot = store.statusSnapshot();
@@ -611,7 +698,7 @@ export async function startDaemon({
 
   if (httpEnabled) {
     try {
-      httpStatus = await startHttpStatus({
+      httpOptions = {
         host: httpHost,
         port: httpPort,
         getStatus: buildStatus,
@@ -790,7 +877,7 @@ export async function startDaemon({
         },
         getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),
-        auth: {
+        auth: (dashboardAuth = {
           localTrust: httpLocalTrust,
           trustProxy: httpTrustProxy,
           cookieName: "mk_device",
@@ -813,9 +900,19 @@ export async function startDaemon({
           createPairingCode: createDashboardPairingCode,
           revokeDevice: revokeDashboardDevice,
           revokeAllDevices: revokeAllDashboardDevices,
-        },
+        }),
+        getSettings: () => ({
+          dbPath,
+          host: httpStatus?.host ?? httpOptions?.host ?? httpHost,
+          port: httpStatus?.port ?? httpOptions?.port ?? httpPort,
+          localTrust: dashboardAuth?.localTrust ?? httpLocalTrust,
+          trustProxy: dashboardAuth?.trustProxy ?? httpTrustProxy,
+          error: lastSettingsError,
+        }),
+        applySettings: (patch) => applyDashboardSettings(patch),
         logger,
-      });
+      };
+      httpStatus = await startHttpStatus(httpOptions);
       logger.info("http.start", "status API listening", {
         url: httpStatus.url,
       });

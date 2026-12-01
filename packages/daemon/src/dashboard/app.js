@@ -27,9 +27,11 @@ const state = {
   memoryCursor: null,
   devices: [],
   audit: [],
+  settings: null,
+  settingsRemote: false,
 };
 
-const TABS = ["overview", "tasks", "events", "scopes", "devices"];
+const TABS = ["overview", "tasks", "events", "scopes", "devices", "settings"];
 const MAX_EVENTS = 100;
 
 const $ = (selector) => document.querySelector(selector);
@@ -629,6 +631,7 @@ function selectTab(tab) {
   if (tab === "events") renderEvents();
   if (tab === "tasks") renderTasks();
   if (tab === "devices") void refreshDevices();
+  if (tab === "settings") void refreshSettings();
   if (tab === "scopes") renderScopes(state.snapshot?.scopes);
 }
 
@@ -971,6 +974,126 @@ function wirePathControls() {
   });
 }
 
+
+function renderSettings(settings) {
+  const form = $("#settings-form");
+  const error = $("#settings-error");
+  if (state.settingsRemote) {
+    form.hidden = true;
+    error.textContent = t("dashboard.settings.local_only");
+    error.hidden = false;
+    setText("#settings-state", t("dashboard.settings.local_only"));
+    return;
+  }
+  form.hidden = false;
+  error.hidden = Boolean(!settings?.error);
+  if (settings?.error) error.textContent = settings.error;
+  if (!settings) return;
+  $("#settings-db").value = settings.dbPath ?? "";
+  $("#settings-host").value = settings.host ?? "";
+  $("#settings-port").value = settings.port ?? "";
+  $("#settings-lan").checked = settings.host === "0.0.0.0";
+  $("#settings-local-trust").checked = settings.localTrust === true;
+  $("#settings-trust-proxy").checked = settings.trustProxy === true;
+  setText(
+    "#settings-state",
+    t("dashboard.settings.applied"),
+  );
+}
+
+async function refreshSettings() {
+  const error = $("#settings-error");
+  error.hidden = true;
+  try {
+    const response = await fetch("/api/settings", {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 401) {
+      window.location.assign("/pair");
+      return;
+    }
+    if (response.status === 403) {
+      state.settingsRemote = true;
+      renderSettings(null);
+      return;
+    }
+    state.settingsRemote = false;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    state.settings = payload.settings ?? null;
+    renderSettings(state.settings);
+  } catch (errorValue) {
+    error.textContent = `${t("dashboard.settings.error")}: ${errorValue.message}`;
+    error.hidden = false;
+  }
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const button = $("#settings-save");
+  const message = $("#settings-message");
+  const error = $("#settings-error");
+  button.disabled = true;
+  button.textContent = t("dashboard.settings.saving");
+  message.hidden = true;
+  error.hidden = true;
+  const host = $("#settings-host").value.trim();
+  const port = Number($("#settings-port").value);
+  try {
+    const response = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host,
+        port,
+        localTrust: $("#settings-local-trust").checked,
+        trustProxy: $("#settings-trust-proxy").checked,
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 403) {
+      state.settingsRemote = true;
+      renderSettings(null);
+      return;
+    }
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    message.textContent =
+      body.status === "applying"
+        ? t("dashboard.settings.applying")
+        : t("dashboard.settings.applied");
+    message.hidden = false;
+    setText("#settings-state", t("dashboard.settings.applied"));
+    if (body.status === "applying") {
+      const targetHost = host === "0.0.0.0" ? window.location.hostname : host;
+      setTimeout(() => {
+        window.location.assign(
+          `${window.location.protocol}//${targetHost}:${port}/`,
+        );
+      }, 1500);
+    } else {
+      await refreshSettings();
+    }
+  } catch (errorValue) {
+    error.textContent = `${t("dashboard.settings.error")}: ${errorValue.message}`;
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = t("dashboard.settings.save");
+  }
+}
+
+function wireSettings() {
+  $("#settings-form")?.addEventListener("submit", saveSettings);
+  $("#settings-lan")?.addEventListener("change", (event) => {
+    const host = $("#settings-host");
+    if (event.target.checked) host.value = "0.0.0.0";
+    else if (host.value === "0.0.0.0") host.value = "127.0.0.1";
+  });
+  $("#settings-host")?.addEventListener("input", (event) => {
+    $("#settings-lan").checked = event.target.value.trim() === "0.0.0.0";
+  });
+}
+
 function wireMemoryBrowser() {
   for (const body of [$("#scope-rows"), $("#scope-rows-full")]) {
     body?.addEventListener("click", (event) => {
@@ -1018,6 +1141,7 @@ async function main() {
   wirePathControls();
   wireMemoryBrowser();
   wireDevices();
+  wireSettings();
   selectTab("overview");
   void refreshStatus();
   void refreshTasks();

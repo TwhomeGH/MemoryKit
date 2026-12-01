@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -15,6 +16,15 @@ import {
   startDaemon,
 } from "../src/index.mjs";
 import { startHttpStatus } from "../src/http-status.mjs";
+
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
 
 function tempDb() {
   const root = mkdtempSync(join(tmpdir(), "memorykit-daemon-"));
@@ -686,5 +696,89 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
   } finally {
     await http.close();
     store.close();
+  }
+});
+
+test("dashboard settings 只允許本機 admin，變更會寫入 config", async () => {
+  const { root, dbPath } = tempDb();
+  const configPath = join(root, "config.json");
+  const previousConfig = process.env.MEMORYKIT_CONFIG;
+  process.env.MEMORYKIT_CONFIG = configPath;
+  let daemon;
+  try {
+    daemon = await startDaemon({
+      dbPath,
+      httpHost: "127.0.0.1",
+      httpPort: 0,
+    });
+    const base = `http://127.0.0.1:${daemon.http().port}`;
+    const read = await fetch(`${base}/api/settings`);
+    assert.equal(read.status, 200);
+    const initial = await read.json();
+    assert.equal(initial.settings.port, daemon.http().port);
+    assert.equal(initial.settings.dbPath, dbPath);
+
+    const write = await fetch(`${base}/api/settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ trustProxy: true }),
+    });
+    assert.equal(write.status, 200);
+    assert.equal((await write.json()).status, "applied");
+
+    const unsafe = await fetch(`${base}/api/settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ localTrust: false }),
+    });
+    assert.equal(unsafe.status, 400);
+
+    const after = await fetch(`${base}/api/settings`);
+    const afterSettings = (await after.json()).settings;
+    assert.equal(afterSettings.trustProxy, true);
+    assert.equal(afterSettings.localTrust, true);
+    assert.equal(existsSync(configPath), true);
+    assert.equal(readFileSync(configPath, "utf8").includes('"trustProxy": true'), true);
+  } finally {
+    await daemon?.close();
+    if (previousConfig === undefined) delete process.env.MEMORYKIT_CONFIG;
+    else process.env.MEMORYKIT_CONFIG = previousConfig;
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("dashboard settings 變更 port 會 live rebind，config 寫入新 port", async () => {
+  const { root, dbPath } = tempDb();
+  const configPath = join(root, "config.json");
+  const previousConfig = process.env.MEMORYKIT_CONFIG;
+  process.env.MEMORYKIT_CONFIG = configPath;
+  let daemon;
+  try {
+    daemon = await startDaemon({
+      dbPath,
+      httpHost: "127.0.0.1",
+      httpPort: 0,
+    });
+    const oldPort = daemon.http().port;
+    const newPort = await freePort();
+    const response = await fetch(`http://127.0.0.1:${oldPort}/api/settings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ port: newPort }),
+    });
+    assert.equal(response.status, 202);
+    assert.equal((await response.json()).status, "applying");
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const rebound = await fetch(`http://127.0.0.1:${newPort}/api/settings`);
+    assert.equal(rebound.status, 200);
+    const settings = (await rebound.json()).settings;
+    assert.equal(settings.port, newPort);
+    assert.equal(readFileSync(configPath, "utf8").includes(`"port": ${newPort}`), true);
+  } finally {
+    await daemon?.close();
+    if (previousConfig === undefined) delete process.env.MEMORYKIT_CONFIG;
+    else process.env.MEMORYKIT_CONFIG = previousConfig;
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });

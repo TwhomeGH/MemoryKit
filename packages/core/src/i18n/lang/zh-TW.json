@@ -13,7 +13,8 @@
       "tasks": "任務",
       "events": "事件",
       "scopes": "Scopes",
-      "devices": "裝置"
+      "devices": "裝置",
+      "settings": "設定"
     },
     "badge": {
       "daemon_healthy": "daemon 健康",
@@ -179,6 +180,22 @@
       "audit_outcome": "結果",
       "audit_device": "裝置",
       "audit_ip": "來源 IP"
+    },
+    "settings": {
+      "title": "Dashboard 設定",
+      "note": "只允許本機 admin。LAN 或 port 變更會重新綁定 HTTP listener；DB 路徑不在此修改。關閉 localhost 信任前至少要有一台已配對裝置。",
+      "db": "DB 路徑（唯讀）",
+      "host": "綁定位址",
+      "lan": "開放 LAN（0.0.0.0）",
+      "port": "Port",
+      "local_trust": "信任 localhost（免 token）",
+      "trust_proxy": "信任反向代理 X-Forwarded-Proto",
+      "save": "儲存並套用",
+      "saving": "套用中…",
+      "applied": "已套用",
+      "applying": "設定已儲存，正在重新綁定；若頁面沒有自動載入，請使用新網址。",
+      "local_only": "只有本機 admin 可以修改設定。",
+      "error": "設定失敗"
     }
   },
   "cli": {

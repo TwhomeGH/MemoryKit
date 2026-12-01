@@ -182,6 +182,9 @@ memorykit dashboard audit --limit 20
 LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard
 或只開在信任網段。反向代理設定與常見錯誤見 `Docs/dashboard-lan.md`；認證契約見 `Docs/status-api.md`。
 
+本機 dashboard 的「設定」頁可直接修改 host／port／localTrust／trustProxy，不必再回 CLI。
+host 或 port 變更會先關閉舊 listener、綁定新位址，失敗時自動回滾到舊位址；設定儲存成功後才寫入 `config.json`。DB 路徑在設定頁為唯讀。關閉 localhost 信任前至少要有一台已配對裝置，避免把自己鎖在外面。
+
 SSE 送 `snapshot`、`task`、`event`、`heartbeat`；dashboard 支援 `zh-TW`／`en` 切換。
 
 `service stop` **不會殺掉 host 啟動的 MCP server 子程序**：那些程序屬於 Codex／

@@ -35,6 +35,7 @@
       <button class="tab" data-tab="events" role="tab" aria-selected="false" data-i18n="dashboard.nav.events">事件</button>
       <button class="tab" data-tab="scopes" role="tab" aria-selected="false" data-i18n="dashboard.nav.scopes">Scopes</button>
       <button class="tab" data-tab="devices" role="tab" aria-selected="false" data-i18n="dashboard.nav.devices">裝置</button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false" data-i18n="dashboard.nav.settings">設定</button>
     </nav>
 
     <main>
@@ -273,6 +274,45 @@
               <tbody id="audit-rows"></tbody>
             </table>
           </div>
+        </section>
+
+      </section>
+      <section id="view-settings" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.settings.title">Dashboard 設定</h2>
+            <span id="settings-state" class="badge">—</span>
+          </div>
+          <p class="muted small" data-i18n="dashboard.settings.note">只允許本機 admin。LAN 或 port 變更會重新綁定 HTTP listener；DB 路徑不在此修改。</p>
+          <form id="settings-form" class="settings-form">
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.db">DB 路徑（唯讀）</span>
+              <input id="settings-db" type="text" readonly />
+            </label>
+            <label class="settings-check">
+              <input id="settings-lan" type="checkbox" />
+              <span data-i18n="dashboard.settings.lan">開放 LAN（0.0.0.0）</span>
+            </label>
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.host">綁定位址</span>
+              <input id="settings-host" type="text" autocomplete="off" />
+            </label>
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.port">Port</span>
+              <input id="settings-port" type="number" min="1" max="65535" />
+            </label>
+            <label class="settings-check">
+              <input id="settings-local-trust" type="checkbox" />
+              <span data-i18n="dashboard.settings.local_trust">信任 localhost（免 token）</span>
+            </label>
+            <label class="settings-check">
+              <input id="settings-trust-proxy" type="checkbox" />
+              <span data-i18n="dashboard.settings.trust_proxy">信任反向代理 X-Forwarded-Proto</span>
+            </label>
+            <button id="settings-save" type="submit" class="pair-submit" data-i18n="dashboard.settings.save">儲存並套用</button>
+          </form>
+          <p id="settings-message" class="alert" hidden></p>
+          <p id="settings-error" class="alert" hidden></p>
         </section>
       </section>
     </main>
