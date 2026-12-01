@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:37 service stop 等待 daemon process 真正退出
+
+**類型**: 修正 · **檔案**: `packages/cli/src/service.mjs`、`packages/cli/test/cli.test.mjs`
+
+### 問題 - Windows CI 的 CLI daemon 測試仍在 service stop 後 rm temp 目錄得到 EPERM
+
+根因與 MCP 測試相同：service stop 原本只等到 endpoint 不再回應，daemon process 可能還持有 DB／WAL handle。
+
+### 修改
+
+- `service stop` 在 shutdown 前記錄 daemon pid。
+- endpoint 關閉後再等 process 真正退出（最多 10 秒）。
+- CLI 測試的 temp 目錄清理加上 bounded retry。
+
+### 驗證
+
+- `npm --workspace @memorykit/cli test`：29 pass。
+- `codex hook`、`spool`、`logs`、`applied-ops` 等 daemon 測試都能正常清理。
+
+---
+
 ## 2026.12.01 12:32 修正 Windows CI 的 daemon 測試清理 EPERM
 
 **類型**: 測試 · **檔案**: `packages/mcp/test/mcp.test.mjs`、`Docs/daemon.md`

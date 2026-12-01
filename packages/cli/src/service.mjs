@@ -6,6 +6,28 @@ function sleep(ms) {
 }
 
 /**
+ * 等 daemon process 真正結束。
+ * shutdown ack 或 endpoint 關閉都不代表 process 已釋放檔案 handle；
+ * Windows 上若立刻刪除 DB 目錄會得到 EPERM。
+ *
+ * @param {number | undefined} pid
+ * @param {number} [timeoutMs]
+ */
+async function waitForProcessExit(pid, timeoutMs = 10_000) {
+  if (!pid) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") return;
+      throw error;
+    }
+    await sleep(50);
+  }
+}
+
+/**
  * @param {string} dbPath
  * @returns {Promise<Record<string, unknown> | null>}
  */
@@ -48,6 +70,8 @@ export async function runServiceCommand({ action, dbPath, reason = "user" }) {
 
   if (action === "stop") {
     // 先標記暫停，讓新的 MCP write 立刻 fail closed，再排空 daemon。
+    const before = await daemonStatus(dbPath);
+    const daemonPid = before?.pid;
     setServicePaused(dbPath, { paused: true, reason, by: "cli" });
     try {
       const client = await connectDaemon({ dbPath, timeoutMs: 1000 });
@@ -58,6 +82,7 @@ export async function runServiceCommand({ action, dbPath, reason = "user" }) {
         if ((await daemonStatus(dbPath)) === null) break;
         await sleep(50);
       }
+      await waitForProcessExit(daemonPid);
     } catch {
       // daemon 不在時仍算已暫停。
     }

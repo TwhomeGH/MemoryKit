@@ -45,7 +45,12 @@ function withDatabase(callback) {
   try {
     return callback(path, root);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 }
 
@@ -195,7 +200,12 @@ test("在子目錄啟動仍解析到 repo root 的 scope", () => {
     assert.equal(status.projectScope, "project:memorykit");
     assert.equal(status.scopeExists, false);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
@@ -260,7 +270,12 @@ test("codex-hook 把 Stop 摘要寫成 event，並遮蔽 secret", () => {
     assert.equal(events[0].payload.messageChars, message.length);
     store.close();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
@@ -287,7 +302,12 @@ test("codex-hook 把 SessionEnd 寫成 session.end event", () => {
     assert.equal(events[0].payload.sessionId, "ses_end");
     store.close();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
@@ -324,7 +344,12 @@ test("codex-session-start 同時記錄 session.start 與輸出 resume", () => {
     assert.equal(events[0].payload.source, "startup");
     check.close();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });
 
