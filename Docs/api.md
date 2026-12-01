@@ -66,6 +66,15 @@ npm run docs:api:check
 - `.changelog.toml` 有 `[[tool.changelog.api]]`
 - API html 路徑與 mount 已設定
 
+## CI
+
+`.github/workflows/ci.yml`：
+
+- `test` matrix：Ubuntu + Windows、Node 24、`npm test`
+- `docs`：`npm run docs:api:check`
+- 安裝 changelogkit 後執行 `changelogkit export`，確認 `api-docs/memorykit/index.html`
+- 上傳 `build/api` artifact
+
 ## changelogkit 掛載
 
 `.changelog.toml` 使用：

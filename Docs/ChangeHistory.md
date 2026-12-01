@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:25 GitHub Actions CI
+
+**類型**: CI · **檔案**: `.github/workflows/ci.yml`
+
+### 問題 - 沒有 CI，測試與 API 產物只能在本機跑
+
+### 修改
+
+- 新增 `test` matrix：Ubuntu + Windows、Node 24、`npm test`。
+- 新增 `docs` job：`npm run docs:api:check`。
+- docs job 以 Python 3.11 安裝 changelogkit 0.15.1，執行 `changelogkit export` 並檢查 `api-docs/memorykit/index.html`。
+- 上傳 `build/api` 為 artifact。
+- README 加 CI badge；`Docs/api.md` 記錄 CI 流程。
+
+### 邊界
+
+- 尚未設定 GitHub Pages deploy workflow；目前只測試與保存 artifact。
+- Windows matrix 尚未在本機之外實際跑過，第一次 push 後需看 Actions 結果。
+
+---
+
 ## 2026.12.01 12:18 正式 TypeDoc API 參考與 changelogkit 掛載
 
 **類型**: 文件 · **檔案**: `typedoc.json`、`.changelog.toml`
