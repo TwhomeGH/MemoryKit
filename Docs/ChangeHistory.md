@@ -11,6 +11,7 @@
 - 日誌可依 level／source／code／component／scope、時間、全文搜尋與 context 檢視。
 - 預設 `127.0.0.1:19324`；`--port 0` 隨機、`--no-browser` 不開瀏覽器。
 - 不需要 daemon 或 DB；不寫入、不上傳。
+- report 頁可展開 info／status／doctor／spool／去識別化 config。
 
 ### 驗證
 

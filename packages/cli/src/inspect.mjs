@@ -251,7 +251,7 @@ table{width:100%;border-collapse:collapse;background:var(--panel);border:1px sol
 th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12px}
 tr.context{opacity:.45}td.msg{white-space:pre-wrap;word-break:break-word}td.n{color:var(--muted);font-variant-numeric:tabular-nums}
 .badge{padding:1px 6px;border-radius:999px;font-size:11px;border:1px solid var(--line)}.error{color:var(--error)}.warn{color:var(--warn)}.info{color:var(--accent)}
-pre{white-space:pre-wrap;word-break:break-word;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:360px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:360px}details{margin-top:8px}details summary{cursor:pointer;color:var(--accent)}
 section{margin-top:22px}section h2{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
 #report{display:grid;gap:10px}.ok{color:var(--accent)}.bad{color:var(--error)}
 footer{color:var(--muted);margin-top:24px;font-size:12px}
@@ -305,10 +305,12 @@ async function loadReport(){
  $('#report').innerHTML=reports.map(r=>{
   const info=r.report?.info||{};const status=r.report?.status||{};const doctor=r.report?.doctor||{};
   const verify=(r.verification||[]).map(v=>'<span class="'+(v.ok?'ok':'bad')+'">'+esc(v.name)+' '+(v.ok?'verified':'hash mismatch')+'</span>').join(' · ');
+  const block=(name,value)=>'<details><summary>'+esc(name)+'</summary><pre>'+esc(JSON.stringify(value??null,null,2))+'</pre></details>';
   return '<div class="card"><dt>'+esc(r.path)+'</dt><dd>'+
    'build '+(info.revision?esc(info.revision.slice(0,12)):'—')+' · '+(info.channel?esc(info.channel):'—')+'<br>'+
    'schema '+(status.schemaVersion??status.db?.schemaVersion??'—')+' · doctor '+esc(doctor.ok?'ok':'check')+'<br>'+
-   'manifest '+(verify||'—')+'</dd></div>';
+   'manifest '+(verify||'—')+'</dd></div>'+
+   block('info',r.report?.info)+block('status',r.report?.status)+block('doctor',r.report?.doctor)+block('spool',r.report?.spool)+block('config (redacted)',r.report?.['config.redacted']);
  }).join('');
 }
 async function loadLogs(reset){
