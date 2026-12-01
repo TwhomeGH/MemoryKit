@@ -139,7 +139,7 @@ packages/cli/dist/cli.mjs     daemon 啟動入口
 ```
 
 這樣 global `memorykit` 指向 tarball 解壓後的 `dist`，不需要 `H:\MemoryKit\node_modules`。
-`npm test` 會 build 並用 `check:cli` 確認 bundle 沒有 runtime `@memorykit/*` import。
+`npm test` 會 build 並用 `check:cli` 確認 bundle 沒有 runtime `@memorykit/*` import，且 dashboard 與 i18n 資產已一起複製到 `dist`。
 
 ### 建置與版本資訊
 

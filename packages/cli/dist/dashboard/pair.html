@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>MemoryKit · Pair device</title>
+    <link rel="stylesheet" href="/assets/dashboard/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">MK</span>
+        <div>
+          <h1 data-i18n="dashboard.title">MemoryKit Console</h1>
+          <p data-i18n="dashboard.pair.title">配對裝置</p>
+        </div>
+      </div>
+      <div class="topmeta">
+        <select id="locale-select" aria-label="Language" data-i18n-aria-label="dashboard.lang.label">
+          <option value="auto" data-i18n="dashboard.lang.auto">自動</option>
+          <option value="zh-TW" data-i18n="dashboard.lang.zh_tw">繁體中文</option>
+          <option value="en" data-i18n="dashboard.lang.en">English</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="pair-wrap">
+      <section class="card pair-card">
+        <div class="card-head">
+          <h2 data-i18n="dashboard.pair.title">配對裝置</h2>
+        </div>
+        <p class="muted" data-i18n="dashboard.pair.intro">
+          輸入主機上產生的配對碼。配對成功後，這個裝置會取得唯讀的 dashboard 權限。
+        </p>
+        <form id="pair-form" class="pair-form">
+          <label class="pair-field">
+            <span data-i18n="dashboard.pair.label">裝置名稱</span>
+            <input
+              id="pair-label"
+              name="label"
+              type="text"
+              maxlength="80"
+              autocomplete="nickname"
+              data-i18n-placeholder="dashboard.pair.label_placeholder"
+              placeholder="例如：客廳平板"
+            />
+          </label>
+          <label class="pair-field">
+            <span data-i18n="dashboard.pair.code">配對碼</span>
+            <input
+              id="pair-code"
+              name="code"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              autocomplete="one-time-code"
+              required
+              data-i18n-placeholder="dashboard.pair.code_placeholder"
+              placeholder="6 位數字"
+            />
+          </label>
+          <button id="pair-submit" type="submit" class="pair-submit" data-i18n="dashboard.pair.submit">配對</button>
+        </form>
+        <p id="pair-message" class="alert" hidden></p>
+        <p class="muted small" data-i18n="dashboard.pair.note">
+          配對碼只可使用一次，且不會顯示在網址或日誌中。
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="/assets/dashboard/pair.js"></script>
+  </body>
+</html>

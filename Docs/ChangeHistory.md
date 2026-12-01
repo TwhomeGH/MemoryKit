@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 01:48 修正 bundle 版 dashboard 資產缺失
+
+**類型**: 打包 · **檔案**: `scripts/copy-cli-assets.mjs`、`packages/cli/package.json`、`scripts/check-cli.mjs`、`packages/core/src/i18n/index.mjs`
+
+### 問題
+
+把 daemon 以自包含 bundle 安裝到全域後，`http://127.0.0.1:19322/` 回 404，`/assets/dashboard/app.js` 與 `/assets/i18n/*.json` 也都 404；API 仍正常。
+
+### 根因
+
+`http-status.mjs` 用 `import.meta.url` 推導 `dashboard/`，但 bundle 後位置變成 `packages/cli/dist`，該目錄沒有 dashboard 靜態檔；core 的 `i18nDirectory` 同樣指向不存在的 `dist/lang`。打包只輸出了 JS，沒有帶上執行時需要的資產。
+
+### 修改
+
+- 新增 `scripts/copy-cli-assets.mjs`，build 時把 `packages/daemon/src/dashboard` 與 `packages/core/src/i18n/lang` 複製到 `packages/cli/dist`。
+- `@memorykit/core` 的 i18n 路徑增加 source／bundle 兩種候選，bundle 找不到 `dist/lang` 時才 fallback 回 workspace source。
+- `check:cli` 驗證 `dist/dashboard/index.html`、`dist/lang/zh-TW.json`、`dist/lang/en.json` 都存在，避免再次產出缺資產的 tarball。
+
+### 驗證
+
+- 重建、重新打包並全域安裝後：`/` 200、`/assets/dashboard/app.js` 200、`/assets/i18n/zh-TW.json` 200。
+- Playwright 開 dashboard：標題正確、9 個 scope、統計列正常、console errors 0。
+- `check:cli` 通過。
+
+---
+
 ## 2026.12.02 01:31 MCP 讀取全部走 daemon
 
 **類型**: 一致性 · **檔案**: `packages/mcp/src/index.mjs`、`packages/daemon/src/server.mjs`、`packages/mcp/test/mcp.test.mjs`

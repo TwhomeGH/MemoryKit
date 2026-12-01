@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>MemoryKit Console</title>
+    <link rel="stylesheet" href="/assets/dashboard/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">MK</span>
+        <div>
+          <h1 data-i18n="dashboard.title">MemoryKit Console</h1>
+          <p data-i18n="dashboard.subtitle">本機唯讀狀態 · daemon IPC 視圖</p>
+        </div>
+      </div>
+      <div class="topmeta">
+        <select id="locale-select" aria-label="Language" data-i18n-aria-label="dashboard.lang.label">
+          <option value="auto" data-i18n="dashboard.lang.auto">自動</option>
+          <option value="zh-TW" data-i18n="dashboard.lang.zh_tw">繁體中文</option>
+          <option value="en" data-i18n="dashboard.lang.en">English</option>
+        </select>
+        <span id="source-badge" class="badge">—</span>
+        <span id="health-badge" class="badge">—</span>
+        <span id="sse-state" class="badge badge-neutral" data-i18n="dashboard.badge.sse_connecting">SSE connecting</span>
+        <span id="generated-at" class="muted">—</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Console sections">
+      <button class="tab active" data-tab="overview" role="tab" aria-selected="true" data-i18n="dashboard.nav.overview">總覽</button>
+      <button class="tab" data-tab="tasks" role="tab" aria-selected="false" data-i18n="dashboard.nav.tasks">任務</button>
+      <button class="tab" data-tab="events" role="tab" aria-selected="false" data-i18n="dashboard.nav.events">事件</button>
+      <button class="tab" data-tab="scopes" role="tab" aria-selected="false" data-i18n="dashboard.nav.scopes">Scopes</button>
+      <button class="tab" data-tab="devices" role="tab" aria-selected="false" data-i18n="dashboard.nav.devices">裝置</button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false" data-i18n="dashboard.nav.settings">設定</button>
+    </nav>
+
+    <main>
+      <p id="status-error" class="alert" hidden></p>
+
+      <section id="view-overview" class="view" role="tabpanel">
+        <div class="grid cards">
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.service">Service</h2>
+              <span id="service-state" class="badge">—</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.daemon_pid">daemon pid</dt><dd id="daemon-pid">—</dd></div>
+              <div><dt data-i18n="dashboard.label.uptime">uptime</dt><dd id="daemon-uptime">—</dd></div>
+              <div><dt data-i18n="dashboard.label.instance">instance</dt><dd id="daemon-instance" class="mono">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.build">Build</h2>
+              <span id="build-channel" class="badge">—</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.version">version</dt><dd id="build-version">—</dd></div>
+              <div><dt data-i18n="dashboard.label.revision">revision</dt><dd id="build-revision" class="mono">—</dd></div>
+              <div><dt data-i18n="dashboard.label.built">built</dt><dd id="build-built">—</dd></div>
+              <div><dt data-i18n="dashboard.label.mcp_protocol">MCP protocol</dt><dd id="build-mcp">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.database">Database</h2>
+              <span id="http-state" class="badge">—</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.schema">schema</dt><dd id="db-schema">—</dd></div>
+              <div><dt data-i18n="dashboard.label.size">size</dt><dd id="db-size">—</dd></div>
+              <div class="wide">
+                <dt data-i18n="dashboard.label.path">path</dt>
+                <dd class="path-block">
+                  <div class="path-summary">
+                    <span id="db-path-label" class="mono">memory.db</span>
+                    <button id="db-path-toggle" type="button" class="link-button" aria-expanded="false" aria-controls="db-path-full" data-i18n="dashboard.path.show">顯示路徑</button>
+                    <button id="db-path-copy" type="button" class="link-button" data-i18n="dashboard.path.copy">複製</button>
+                  </div>
+                  <div id="db-path-full" class="mono path" hidden>—</div>
+                </dd>
+              </div>
+            </dl>
+            <p id="http-url" class="mono muted small">—</p>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.queue">Queue</h2>
+              <span class="hint" data-i18n="dashboard.card.writer">writer</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.depth">depth</dt><dd id="queue-depth">—</dd></div>
+              <div><dt data-i18n="dashboard.label.committed">committed</dt><dd id="queue-committed">—</dd></div>
+              <div><dt data-i18n="dashboard.label.failed">failed</dt><dd id="queue-failed">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.commit">Commit</h2>
+              <span class="hint" data-i18n="dashboard.card.sequence">sequence</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.seq">seq</dt><dd id="commit-seq">—</dd></div>
+              <div><dt data-i18n="dashboard.label.retained">retained</dt><dd id="commit-retained">—</dd></div>
+              <div><dt data-i18n="dashboard.label.writes">writes</dt><dd id="writes-total">—</dd></div>
+              <div><dt data-i18n="dashboard.label.busy">busy</dt><dd id="writes-busy">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.spool">Spool</h2>
+              <span class="hint" data-i18n="dashboard.card.durable_fallback">durable fallback</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.usage">usage</dt><dd id="spool-usage">—</dd></div>
+              <div><dt data-i18n="dashboard.label.files">files</dt><dd id="spool-files">—</dd></div>
+              <div><dt data-i18n="dashboard.label.dead_letters">dead letters</dt><dd id="spool-dead">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="dashboard.card.logs">Logs</h2>
+              <span class="hint" data-i18n="dashboard.card.daemon_host">daemon + host</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.usage">usage</dt><dd id="logs-usage">—</dd></div>
+            </dl>
+          </article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.card.data">資料量</h2>
+          </div>
+          <p id="stats-line" class="mono muted">—</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.card.warnings">Warnings</h2>
+          </div>
+          <ul id="warnings" class="list"></ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.card.scopes">Scopes</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.facts">Facts</th><th data-i18n="dashboard.table.episodes">Episodes</th><th data-i18n="dashboard.table.events">Events</th><th data-i18n="dashboard.table.last_activity">Last activity</th></tr>
+              </thead>
+              <tbody id="scope-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-tasks" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.task.title">Queue / Spool 任務</h2>
+            <span id="task-count" class="muted"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr><th data-i18n="dashboard.table.state">State</th><th data-i18n="dashboard.table.operation">Operation</th><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.submitted">Submitted</th><th data-i18n="dashboard.table.op_id">OpId</th></tr>
+              </thead>
+              <tbody id="task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-events" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.event.title">Commit events</h2>
+            <span id="last-seq" class="muted">last seq 0</span>
+          </div>
+          <ul id="event-list" class="event-list"></ul>
+        </section>
+      </section>
+
+      <section id="view-scopes" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.scope.title">Scope 一覽</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.facts">Facts</th><th data-i18n="dashboard.table.episodes">Episodes</th><th data-i18n="dashboard.table.events">Events</th><th data-i18n="dashboard.table.last_activity">Last activity</th></tr>
+              </thead>
+              <tbody id="scope-rows-full"></tbody>
+            </table>
+          </div>
+        </section>
+        <section id="scope-detail" class="panel" hidden>
+          <div class="panel-head">
+            <h2>
+              <span data-i18n="dashboard.memory.title">Scope 內容</span>
+              <span id="scope-detail-name" class="mono scope-name"></span>
+            </h2>
+            <button id="scope-detail-close" type="button" class="link-button" data-i18n="dashboard.memory.close">關閉</button>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Memory type">
+            <button type="button" class="segmented-button active" data-memory-type="facts" data-i18n="dashboard.memory.facts">事實</button>
+            <button type="button" class="segmented-button" data-memory-type="episodes" data-i18n="dashboard.memory.episodes">Episodes</button>
+            <button type="button" class="segmented-button" data-memory-type="events" data-i18n="dashboard.memory.events">事件</button>
+          </div>
+          <p id="scope-detail-meta" class="muted small"></p>
+          <div class="memory-toolbar">
+            <input id="memory-search" type="search" autocomplete="off" data-i18n-placeholder="dashboard.memory.search" placeholder="搜尋目前列表…" />
+          </div>
+          <ul id="scope-memory-list" class="memory-list"></ul>
+          <button id="memory-more" type="button" class="link-button memory-more" hidden data-i18n="dashboard.memory.more">載入更多</button>
+          <section id="memory-detail" class="memory-detail" hidden>
+            <div class="memory-detail-head">
+              <h3 id="memory-detail-title">—</h3>
+              <button id="memory-detail-close" type="button" class="link-button" data-i18n="dashboard.memory.close">關閉</button>
+            </div>
+            <div id="memory-detail-body"></div>
+          </section>
+        </section>
+      </section>
+
+      <section id="view-devices" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.device.title">Dashboard 裝置</h2>
+            <span id="device-count" class="badge">—</span>
+          </div>
+          <p class="muted small" data-i18n="dashboard.device.note">
+            已配對的裝置可讀取 status、tasks、scopes 與事件；撤銷後下一個請求立即失效。
+          </p>
+          <div class="devices-toolbar">
+            <input id="device-pair-label" type="text" maxlength="80" data-i18n-placeholder="dashboard.device.label" placeholder="名稱" />
+            <button id="device-pair" type="button" class="segmented-button" data-i18n="dashboard.device.pair">產生配對碼</button>
+            <button id="device-revoke-all" type="button" class="segmented-button danger-button" data-i18n="dashboard.device.revoke_all">撤銷全部</button>
+          </div>
+          <p id="device-code" class="alert" hidden></p>
+          <p id="device-error" class="alert" hidden></p>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr>
+                  <th data-i18n="dashboard.device.label">名稱</th>
+                  <th data-i18n="dashboard.device.id">裝置 ID</th>
+                  <th data-i18n="dashboard.device.permissions">權限</th>
+                  <th data-i18n="dashboard.device.last_seen">最後活動</th>
+                  <th data-i18n="dashboard.device.last_ip">來源 IP</th>
+                  <th data-i18n="dashboard.device.status">狀態</th>
+                  <th data-i18n="dashboard.device.revoke">操作</th>
+                </tr>
+              </thead>
+              <tbody id="device-rows"></tbody>
+            </table>
+          </div>
+          <div class="panel-head audit-head">
+            <h2 data-i18n="dashboard.device.audit_title">最近認證活動</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr>
+                  <th data-i18n="dashboard.device.audit_at">時間</th>
+                  <th data-i18n="dashboard.device.audit_action">動作</th>
+                  <th data-i18n="dashboard.device.audit_outcome">結果</th>
+                  <th data-i18n="dashboard.device.audit_device">裝置</th>
+                  <th data-i18n="dashboard.device.audit_ip">來源 IP</th>
+                </tr>
+              </thead>
+              <tbody id="audit-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </section>
+      <section id="view-settings" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.settings.title">Dashboard 設定</h2>
+            <span id="settings-state" class="badge">—</span>
+          </div>
+          <p class="muted small" data-i18n="dashboard.settings.note">只允許本機 admin。LAN 或 port 變更會重新綁定 HTTP listener；DB 路徑不在此修改。</p>
+          <form id="settings-form" class="settings-form">
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.db">DB 路徑（唯讀）</span>
+              <input id="settings-db" type="text" readonly />
+            </label>
+            <label class="settings-check">
+              <input id="settings-lan" type="checkbox" />
+              <span data-i18n="dashboard.settings.lan">開放 LAN（0.0.0.0）</span>
+            </label>
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.host">綁定位址</span>
+              <input id="settings-host" type="text" autocomplete="off" />
+            </label>
+            <label class="settings-field">
+              <span data-i18n="dashboard.settings.port">Port</span>
+              <input id="settings-port" type="number" min="1" max="65535" />
+            </label>
+            <label class="settings-check">
+              <input id="settings-local-trust" type="checkbox" />
+              <span data-i18n="dashboard.settings.local_trust">信任 localhost（免 token）</span>
+            </label>
+            <label class="settings-check">
+              <input id="settings-trust-proxy" type="checkbox" />
+              <span data-i18n="dashboard.settings.trust_proxy">信任反向代理 X-Forwarded-Proto</span>
+            </label>
+            <button id="settings-save" type="submit" class="pair-submit" data-i18n="dashboard.settings.save">儲存並套用</button>
+          </form>
+          <p id="settings-message" class="alert" hidden></p>
+          <p id="settings-error" class="alert" hidden></p>
+        </section>
+      </section>
+    </main>
+
+    <footer>
+      <span data-i18n="dashboard.footer">MemoryKit · read-only local console</span>
+      <span class="mono">127.0.0.1</span>
+    </footer>
+
+    <script type="module" src="/assets/dashboard/app.js"></script>
+  </body>
+</html>

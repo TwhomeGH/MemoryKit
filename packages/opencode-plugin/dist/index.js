@@ -166,9 +166,9 @@ function editDistance(a, b) {
   }
   return matrix[rows2 - 1][columns - 1];
 }
-function findSimilarScopes(scope, candidates) {
+function findSimilarScopes(scope, candidates2) {
   const target = scope.toLowerCase();
-  return candidates.filter((candidate) => candidate !== scope).filter((candidate) => {
+  return candidates2.filter((candidate) => candidate !== scope).filter((candidate) => {
     const lower = candidate.toLowerCase();
     return lower === target || editDistance(lower, target) <= 2;
   }).slice(0, 3);
@@ -1341,17 +1341,17 @@ var MemoryStore = class {
          WHERE applied_at < ?
          ORDER BY applied_at ASC`
     ).all(cutoff);
-    const candidates = rows2.filter((row) => !protect.has(row.op_id)).slice(0, normalizeLimit(limit, 1e3)).map((row) => ({
+    const candidates2 = rows2.filter((row) => !protect.has(row.op_id)).slice(0, normalizeLimit(limit, 1e3)).map((row) => ({
       opId: row.op_id,
       operation: row.operation,
       scope: row.scope_id,
       appliedAt: row.applied_at
     }));
     const eligible = rows2.filter((row) => !protect.has(row.op_id)).length;
-    if (!dryRun && candidates.length > 0) {
+    if (!dryRun && candidates2.length > 0) {
       const remove = this.db.prepare("DELETE FROM applied_ops WHERE op_id = ?");
       this.transaction(() => {
-        for (const candidate of candidates) {
+        for (const candidate of candidates2) {
           remove.run(candidate.opId);
         }
       });
@@ -1362,9 +1362,9 @@ var MemoryStore = class {
       total: rows2.length,
       eligible,
       protected: rows2.length - eligible,
-      remaining: eligible - candidates.length,
-      deleted: dryRun ? 0 : candidates.length,
-      candidates
+      remaining: eligible - candidates2.length,
+      deleted: dryRun ? 0 : candidates2.length,
+      candidates: candidates2
     };
   }
   /**
@@ -4025,10 +4025,15 @@ function createHostLogger({ dbPath: dbPath2, component }) {
 }
 
 // ../core/src/i18n/index.mjs
+import { existsSync as existsSync5, readFileSync as readFileSync5 } from "node:fs";
 import { dirname as dirname6, join as join5 } from "node:path";
 import { fileURLToPath } from "node:url";
 var here = dirname6(fileURLToPath(import.meta.url));
-var i18nDirectory = join5(here, "lang");
+var candidates = [
+  join5(here, "lang"),
+  join5(here, "..", "..", "core", "src", "i18n", "lang")
+];
+var i18nDirectory = candidates.find((candidate) => existsSync5(candidate)) ?? candidates[0];
 
 // src/index.js
 var PLUGIN_ID = "memorykit";

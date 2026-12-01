@@ -1,10 +1,18 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-export const i18nDirectory = join(here, "lang");
+// bundle 後 here 會是 dist；開發時 here 是 core/src/i18n。
+// 兩者都要能用，且不得依賴 npm link 或 workspace 絕對路徑。
+const candidates = [
+  join(here, "lang"),
+  join(here, "..", "..", "core", "src", "i18n", "lang"),
+];
+
+export const i18nDirectory =
+  candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
 export const DEFAULT_LOCALE = "zh-TW";
 export const SUPPORTED_LOCALES = ["zh-TW", "en"];
 

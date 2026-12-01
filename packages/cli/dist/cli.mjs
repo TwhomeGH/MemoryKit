@@ -102,9 +102,9 @@ function editDistance(a, b) {
   }
   return matrix[rows2 - 1][columns - 1];
 }
-function findSimilarScopes(scope, candidates) {
+function findSimilarScopes(scope, candidates2) {
   const target = scope.toLowerCase();
-  return candidates.filter((candidate) => candidate !== scope).filter((candidate) => {
+  return candidates2.filter((candidate) => candidate !== scope).filter((candidate) => {
     const lower = candidate.toLowerCase();
     return lower === target || editDistance(lower, target) <= 2;
   }).slice(0, 3);
@@ -1277,17 +1277,17 @@ var MemoryStore = class {
          WHERE applied_at < ?
          ORDER BY applied_at ASC`
     ).all(cutoff);
-    const candidates = rows2.filter((row) => !protect.has(row.op_id)).slice(0, normalizeLimit(limit, 1e3)).map((row) => ({
+    const candidates2 = rows2.filter((row) => !protect.has(row.op_id)).slice(0, normalizeLimit(limit, 1e3)).map((row) => ({
       opId: row.op_id,
       operation: row.operation,
       scope: row.scope_id,
       appliedAt: row.applied_at
     }));
     const eligible = rows2.filter((row) => !protect.has(row.op_id)).length;
-    if (!dryRun && candidates.length > 0) {
+    if (!dryRun && candidates2.length > 0) {
       const remove = this.db.prepare("DELETE FROM applied_ops WHERE op_id = ?");
       this.transaction(() => {
-        for (const candidate of candidates) {
+        for (const candidate of candidates2) {
           remove.run(candidate.opId);
         }
       });
@@ -1298,9 +1298,9 @@ var MemoryStore = class {
       total: rows2.length,
       eligible,
       protected: rows2.length - eligible,
-      remaining: eligible - candidates.length,
-      deleted: dryRun ? 0 : candidates.length,
-      candidates
+      remaining: eligible - candidates2.length,
+      deleted: dryRun ? 0 : candidates2.length,
+      candidates: candidates2
     };
   }
   /**
@@ -3999,10 +3999,15 @@ function jsonlLogStats(dbPath2, { name = "daemon", maxFiles = DEFAULT_FILES } = 
 }
 
 // ../core/src/i18n/index.mjs
+import { existsSync as existsSync3, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname4, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 var here = dirname4(fileURLToPath(import.meta.url));
-var i18nDirectory = join3(here, "lang");
+var candidates = [
+  join3(here, "lang"),
+  join3(here, "..", "..", "core", "src", "i18n", "lang")
+];
+var i18nDirectory = candidates.find((candidate) => existsSync3(candidate)) ?? candidates[0];
 
 // ../daemon/src/client.mjs
 import { randomUUID as randomUUID2 } from "node:crypto";
@@ -4010,7 +4015,7 @@ import net from "node:net";
 
 // ../daemon/src/endpoint.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { chmodSync as chmodSync2, existsSync as existsSync3, mkdirSync as mkdirSync4 } from "node:fs";
+import { chmodSync as chmodSync2, existsSync as existsSync4, mkdirSync as mkdirSync4 } from "node:fs";
 import { dirname as dirname5, join as join4, resolve } from "node:path";
 function canonicalDbPath(dbPath2) {
   const absolute = resolve(dbPath2);
@@ -4032,7 +4037,7 @@ function daemonStatePath(dbPath2) {
 function ensureEndpointDirectory(dbPath2) {
   if (process.platform === "win32") return;
   const directory = dirname5(daemonEndpoint(dbPath2));
-  if (!existsSync3(directory)) {
+  if (!existsSync4(directory)) {
     mkdirSync4(directory, { recursive: true, mode: 448 });
   }
   try {
@@ -4253,7 +4258,7 @@ function connectDaemon({ dbPath: dbPath2, timeoutMs = 5e3 }) {
 }
 
 // ../daemon/src/server.mjs
-import { chmodSync as chmodSync3, existsSync as existsSync7, readFileSync as readFileSync6, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync8, readFileSync as readFileSync7, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import net2 from "node:net";
 import { randomUUID as randomUUID4 } from "node:crypto";
 
@@ -4572,11 +4577,11 @@ var WriteQueue = class {
 import {
   appendFileSync as appendFileSync2,
   closeSync,
-  existsSync as existsSync4,
+  existsSync as existsSync5,
   fsyncSync,
   mkdirSync as mkdirSync5,
   openSync,
-  readFileSync as readFileSync3,
+  readFileSync as readFileSync4,
   readdirSync,
   renameSync as renameSync3,
   statSync as statSync2,
@@ -4600,7 +4605,7 @@ function spoolFile(dbPath2, { scope, sessionId }) {
 }
 function spoolFiles(dbPath2) {
   const root = spoolRoot(dbPath2);
-  if (!existsSync4(root)) return [];
+  if (!existsSync5(root)) return [];
   const files = [];
   for (const scopeEntry of readdirSync(root, { withFileTypes: true })) {
     if (!scopeEntry.isDirectory()) continue;
@@ -4614,7 +4619,7 @@ function spoolFiles(dbPath2) {
   return files;
 }
 function readEntries(file) {
-  const text = readFileSync3(file, "utf8");
+  const text = readFileSync4(file, "utf8");
   const lines = text.split("\n");
   const entries = [];
   lines.forEach((line, index) => {
@@ -4729,7 +4734,7 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
     const deadLetterPath = join5(root, "dead-letter.jsonl");
     let deadLetters = 0;
     try {
-      deadLetters = readFileSync3(deadLetterPath, "utf8").split("\n").filter((line) => line.trim() !== "").length;
+      deadLetters = readFileSync4(deadLetterPath, "utf8").split("\n").filter((line) => line.trim() !== "").length;
     } catch {
     }
     return { bytes, files: files.length, deadLetters, oldestMs };
@@ -4739,7 +4744,7 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
     let failed = 0;
     for (const file of spoolFiles(dbPath2)) {
       for (; ; ) {
-        if (!existsSync4(file)) break;
+        if (!existsSync5(file)) break;
         const { entries } = readEntries(file);
         const invalid = entries.find((item) => item.entry === null);
         if (invalid) {
@@ -4786,12 +4791,12 @@ function logStats(dbPath2) {
 
 // ../daemon/src/http-status.mjs
 import http from "node:http";
-import { existsSync as existsSync6, readFileSync as readFileSync5 } from "node:fs";
+import { existsSync as existsSync7, readFileSync as readFileSync6 } from "node:fs";
 import { dirname as dirname7, extname, join as join6, resolve as resolve2, sep } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // ../daemon/src/build-info.mjs
-import { existsSync as existsSync5, readFileSync as readFileSync4 } from "node:fs";
+import { existsSync as existsSync6, readFileSync as readFileSync5 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 var CANDIDATES = [
   new URL("./build-info.json", import.meta.url),
@@ -4801,8 +4806,8 @@ function readBuildInfo() {
   for (let index = 0; index < CANDIDATES.length; index += 1) {
     const url = CANDIDATES[index];
     try {
-      if (!existsSync5(fileURLToPath2(url))) continue;
-      const info = JSON.parse(readFileSync4(url, "utf8"));
+      if (!existsSync6(fileURLToPath2(url))) continue;
+      const info = JSON.parse(readFileSync5(url, "utf8"));
       return {
         source: index === 0 ? "bundle" : "workspace",
         info
@@ -4861,12 +4866,12 @@ async function startHttpStatus({
     }
   }
   function serveAsset(res, filePath) {
-    if (!existsSync6(filePath)) {
+    if (!existsSync7(filePath)) {
       sendJson(res, { error: "not found" }, 404);
       return;
     }
     try {
-      const body = readFileSync5(filePath);
+      const body = readFileSync6(filePath);
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
         "cache-control": "no-cache"
@@ -5444,7 +5449,7 @@ async function startDaemon({
   if (await probeDaemon(endpoint)) {
     throw new DaemonAlreadyRunningError(endpoint);
   }
-  if (process.platform !== "win32" && existsSync7(endpoint)) {
+  if (process.platform !== "win32" && existsSync8(endpoint)) {
     try {
       unlinkSync2(endpoint);
     } catch {
@@ -6281,13 +6286,13 @@ async function startDaemon({
       sockets.clear();
       if (process.platform !== "win32") {
         try {
-          if (existsSync7(endpoint)) unlinkSync2(endpoint);
+          if (existsSync8(endpoint)) unlinkSync2(endpoint);
         } catch {
         }
       }
       try {
         const current = JSON.parse(
-          readFileSync6(daemonStatePath(dbPath2), "utf8")
+          readFileSync7(daemonStatePath(dbPath2), "utf8")
         );
         if (current.instanceId === instanceId) {
           unlinkSync2(daemonStatePath(dbPath2));
