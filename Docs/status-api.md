@@ -22,7 +22,7 @@
 | Method | Path | 用途 |
 | --- | --- | --- |
 | GET | `/healthz` | liveness；只回 `{ ok, uptimeMs }` |
-| GET | `/api/version` | `apiVersion`、daemon 版本、schema 版本 |
+| GET | `/api/version` | `apiVersion`、daemon 版本、schema 版本、build（revision／channel／builtAt／MCP protocol） |
 | GET | `/api/status` | 完整 `StatusSnapshot` |
 | GET | `/api/tasks` | queue／spool 任務列表，支援篩選 |
 | GET | `/api/scopes` | scope 清單與 counts |
@@ -39,6 +39,28 @@
 | POST | `/api/pairing-code` | 產生短效配對碼；只允許 localhost admin |
 | POST | `/api/devices/:id/revoke` | 撤銷單一裝置；只允許 localhost admin |
 | POST | `/api/devices/revoke-all` | 撤銷全部裝置；只允許 localhost admin |
+
+### `/api/version`
+
+`GET /api/version` 回傳 API 契約、daemon 版本、DB schema 與 build metadata。build 可能為 null（來源沒有 build-info.json 時），不要用猜測值補上。
+
+```json
+{
+  "apiVersion": 1,
+  "daemonVersion": "0.1.0",
+  "schemaVersion": 8,
+  "buildSource": "bundle",
+  "build": {
+    "version": "0.1.0",
+    "channel": "local",
+    "revision": "015970d...",
+    "dirty": false,
+    "builtAt": "2026-12-01T15:42:43.072Z",
+    "mcpProtocolVersion": "2025-11-25",
+    "mcpSdkVersion": "1.32.2"
+  }
+}
+```
 
 ### `/api/status`
 

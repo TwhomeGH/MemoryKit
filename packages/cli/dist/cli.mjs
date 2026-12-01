@@ -4253,7 +4253,7 @@ function connectDaemon({ dbPath: dbPath2, timeoutMs = 5e3 }) {
 }
 
 // ../daemon/src/server.mjs
-import { chmodSync as chmodSync3, existsSync as existsSync6, readFileSync as readFileSync5, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync7, readFileSync as readFileSync6, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import net2 from "node:net";
 import { randomUUID as randomUUID4 } from "node:crypto";
 
@@ -4786,10 +4786,35 @@ function logStats(dbPath2) {
 
 // ../daemon/src/http-status.mjs
 import http from "node:http";
-import { existsSync as existsSync5, readFileSync as readFileSync4 } from "node:fs";
+import { existsSync as existsSync6, readFileSync as readFileSync5 } from "node:fs";
 import { dirname as dirname7, extname, join as join6, resolve as resolve2, sep } from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+
+// ../daemon/src/build-info.mjs
+import { existsSync as existsSync5, readFileSync as readFileSync4 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-var DASHBOARD_DIR = join6(dirname7(fileURLToPath2(import.meta.url)), "dashboard");
+var CANDIDATES = [
+  new URL("./build-info.json", import.meta.url),
+  new URL("../../cli/dist/build-info.json", import.meta.url)
+];
+function readBuildInfo() {
+  for (let index = 0; index < CANDIDATES.length; index += 1) {
+    const url = CANDIDATES[index];
+    try {
+      if (!existsSync5(fileURLToPath2(url))) continue;
+      const info = JSON.parse(readFileSync4(url, "utf8"));
+      return {
+        source: index === 0 ? "bundle" : "workspace",
+        info
+      };
+    } catch {
+    }
+  }
+  return { source: null, info: null };
+}
+
+// ../daemon/src/http-status.mjs
+var DASHBOARD_DIR = join6(dirname7(fileURLToPath3(import.meta.url)), "dashboard");
 var MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -4836,12 +4861,12 @@ async function startHttpStatus({
     }
   }
   function serveAsset(res, filePath) {
-    if (!existsSync5(filePath)) {
+    if (!existsSync6(filePath)) {
       sendJson(res, { error: "not found" }, 404);
       return;
     }
     try {
-      const body = readFileSync4(filePath);
+      const body = readFileSync5(filePath);
       res.writeHead(200, {
         "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
         "cache-control": "no-cache"
@@ -5183,10 +5208,21 @@ async function startHttpStatus({
     if (url2.pathname === "/api/version") {
       try {
         const status = getStatus();
+        const build = readBuildInfo();
         sendJson(res, {
           apiVersion: status.apiVersion,
           daemonVersion: status.daemon?.version ?? null,
-          schemaVersion: status.db?.schemaVersion ?? null
+          schemaVersion: status.db?.schemaVersion ?? null,
+          buildSource: build.source,
+          build: build.info ? {
+            version: build.info.version ?? null,
+            channel: build.info.channel ?? null,
+            revision: build.info.revision ?? null,
+            dirty: build.info.dirty ?? null,
+            builtAt: build.info.builtAt ?? null,
+            mcpProtocolVersion: build.info.mcpProtocolVersion ?? null,
+            mcpSdkVersion: build.info.mcpSdkVersion ?? null
+          } : null
         });
       } catch (error) {
         sendJson(res, { error: error.message }, 500);
@@ -5408,7 +5444,7 @@ async function startDaemon({
   if (await probeDaemon(endpoint)) {
     throw new DaemonAlreadyRunningError(endpoint);
   }
-  if (process.platform !== "win32" && existsSync6(endpoint)) {
+  if (process.platform !== "win32" && existsSync7(endpoint)) {
     try {
       unlinkSync2(endpoint);
     } catch {
@@ -6221,13 +6257,13 @@ async function startDaemon({
       sockets.clear();
       if (process.platform !== "win32") {
         try {
-          if (existsSync6(endpoint)) unlinkSync2(endpoint);
+          if (existsSync7(endpoint)) unlinkSync2(endpoint);
         } catch {
         }
       }
       try {
         const current = JSON.parse(
-          readFileSync5(daemonStatePath(dbPath2), "utf8")
+          readFileSync6(daemonStatePath(dbPath2), "utf8")
         );
         if (current.instanceId === instanceId) {
           unlinkSync2(daemonStatePath(dbPath2));

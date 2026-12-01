@@ -496,6 +496,9 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     assert.equal(health.ok, true);
     const version = await fetch(`${info.url}/api/version`).then((res) => res.json());
     assert.equal(version.apiVersion, 1);
+    assert.ok(
+      version.build === null || typeof version.build.revision === "string",
+    );
 
     const dashboard = await fetch(`${info.url}/`);
     assert.equal(dashboard.status, 200);
@@ -503,9 +506,12 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     assert.match(dashboardHtml, /MemoryKit Console/);
     assert.match(dashboardHtml, /db-path-toggle/);
     assert.match(dashboardHtml, /db-path-full/);
+    assert.match(dashboardHtml, /build-version/);
     const app = await fetch(`${info.url}/assets/dashboard/app.js`);
     assert.equal(app.status, 200);
-    assert.match(await app.text(), /EventSource/);
+    const appText = await app.text();
+    assert.match(appText, /EventSource/);
+    assert.match(appText, /\/api\/version/);
 
     const tasks = await fetch(`${info.url}/api/tasks`).then((res) => res.json());
     assert.deepEqual(tasks.tasks, []);

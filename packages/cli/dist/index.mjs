@@ -4647,6 +4647,14 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
 // ../daemon/src/http-status.mjs
 import { dirname as dirname9, extname, join as join8, resolve as resolve4, sep } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
+
+// ../daemon/src/build-info.mjs
+var CANDIDATES = [
+  new URL("./build-info.json", import.meta.url),
+  new URL("../../cli/dist/build-info.json", import.meta.url)
+];
+
+// ../daemon/src/http-status.mjs
 var DASHBOARD_DIR = join8(dirname9(fileURLToPath3(import.meta.url)), "dashboard");
 
 // ../daemon/src/server.mjs

@@ -659,6 +659,31 @@ async function refreshStatus() {
 }
 
 
+async function refreshBuild() {
+  try {
+    const version = await fetchJson("/api/version");
+    const build = version.build;
+    const revision = build?.revision ?? null;
+    setText("#build-version", build?.version ?? version.daemonVersion ?? "—");
+    setText("#build-revision", revision ? revision.slice(0, 12) : "—");
+    const revisionElement = $("#build-revision");
+    if (revisionElement) revisionElement.title = revision ?? "";
+    setText("#build-built", build?.builtAt ? formatTime(build.builtAt) : "—");
+    setText("#build-mcp", build?.mcpProtocolVersion ?? "—");
+    setBadge(
+      "#build-channel",
+      build?.channel ?? "—",
+      build?.dirty ? "warn" : "ok",
+    );
+  } catch {
+    setText("#build-version", "—");
+    setText("#build-revision", "—");
+    setText("#build-built", "—");
+    setText("#build-mcp", "—");
+    setBadge("#build-channel", "—", "neutral");
+  }
+}
+
 function appendDeviceCell(row, label, value, className = "") {
   const cell = document.createElement("td");
   cell.dataset.label = label;
@@ -1145,6 +1170,7 @@ async function main() {
   selectTab("overview");
   void refreshStatus();
   void refreshTasks();
+  void refreshBuild();
   connectEvents();
   setInterval(() => {
     void refreshStatus();

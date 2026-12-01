@@ -1,5 +1,24 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 01:14 Dashboard 顯示 build revision 與 protocol
+
+**類型**: 可觀測性 · **檔案**: `packages/daemon/src/build-info.mjs`、`packages/daemon/src/http-status.mjs`、`packages/daemon/src/dashboard/`
+
+### 修改
+
+- daemon 讀取自身 bundle 旁的 `build-info.json`；workspace 模式 fallback 到 CLI `dist/build-info.json`。
+- `/api/version` 新增 `buildSource` 與 `build`：version、channel、revision、dirty、builtAt、MCP protocol／SDK。
+- Dashboard 總覽新增 Build 卡片，顯示版本、revision、建置時間、MCP protocol 與 channel badge。
+- 新增 zh-TW／en i18n keys（188 keys）。
+
+### 驗證
+
+- 暫存 daemon 實測 `/api/version`：`buildSource: workspace`、revision `aeefebe`、MCP `2025-11-25`。
+- daemon test 驗證 `/api/version` build 欄位與 dashboard HTML／app 的 Build 區塊。
+- i18n 188 keys、daemon 18 tests 通過。
+
+---
+
 ## 2026.12.01 23:56 新增 `memorykit inspect` 診斷檢視器
 
 **類型**: 可觀測性 · **檔案**: `packages/cli/src/inspect.mjs`、`packages/cli/test/inspect.test.mjs`

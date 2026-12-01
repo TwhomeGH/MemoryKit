@@ -40,7 +40,8 @@
       "writer": "寫入者",
       "sequence": "序列",
       "durable_fallback": "持久化備援",
-      "daemon_host": "daemon＋host"
+      "daemon_host": "daemon＋host",
+      "build": "建置"
     },
     "label": {
       "daemon_pid": "daemon pid",
@@ -58,7 +59,11 @@
       "busy": "忙碌",
       "usage": "使用量",
       "files": "檔案",
-      "dead_letters": "死信"
+      "dead_letters": "死信",
+      "version": "版本",
+      "revision": "revision",
+      "built": "建置時間",
+      "mcp_protocol": "MCP 協定"
     },
     "table": {
       "scope": "Scope",

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import { i18nDirectory } from "@memorykit/core";
 
+import { readBuildInfo } from "./build-info.mjs";
+
 const DASHBOARD_DIR = join(dirname(fileURLToPath(import.meta.url)), "dashboard");
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -480,10 +482,23 @@ export async function startHttpStatus({
     if (url.pathname === "/api/version") {
       try {
         const status = getStatus();
+        const build = readBuildInfo();
         sendJson(res, {
           apiVersion: status.apiVersion,
           daemonVersion: status.daemon?.version ?? null,
           schemaVersion: status.db?.schemaVersion ?? null,
+          buildSource: build.source,
+          build: build.info
+            ? {
+                version: build.info.version ?? null,
+                channel: build.info.channel ?? null,
+                revision: build.info.revision ?? null,
+                dirty: build.info.dirty ?? null,
+                builtAt: build.info.builtAt ?? null,
+                mcpProtocolVersion: build.info.mcpProtocolVersion ?? null,
+                mcpSdkVersion: build.info.mcpSdkVersion ?? null,
+              }
+            : null,
         });
       } catch (error) {
         sendJson(res, { error: error.message }, 500);

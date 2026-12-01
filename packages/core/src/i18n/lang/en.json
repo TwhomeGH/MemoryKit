@@ -40,7 +40,8 @@
       "writer": "writer",
       "sequence": "sequence",
       "durable_fallback": "durable fallback",
-      "daemon_host": "daemon + host"
+      "daemon_host": "daemon + host",
+      "build": "Build"
     },
     "label": {
       "daemon_pid": "daemon pid",
@@ -58,7 +59,11 @@
       "busy": "busy",
       "usage": "usage",
       "files": "files",
-      "dead_letters": "dead letters"
+      "dead_letters": "dead letters",
+      "version": "version",
+      "revision": "revision",
+      "built": "built",
+      "mcp_protocol": "MCP protocol"
     },
     "table": {
       "scope": "Scope",
