@@ -139,6 +139,20 @@ memorykit-report-<UTC>/
 - 目標目錄已存在時需 `--force`
 - `config.redacted.json` 只包含白名單的 `MEMORYKIT_*` 變數
 
+## 診斷檢視器
+
+report 目錄與 JSONL 可用本機唯讀頁面查看：
+
+```powershell
+node packages\cli\src\index.mjs inspect reports\case-1
+node packages\cli\src\index.mjs inspect data\logs\daemon.jsonl data\logs\host.jsonl
+```
+
+- 預設 `127.0.0.1:19324`；`--port 0` 隨機、`--no-browser` 不開瀏覽器
+- report 模式讀 manifest／info／status／doctor／spool／config，並驗證 SHA-256
+- 日誌可用 level／source／code／component／scope、時間、全文搜尋與 context
+- 不需要 daemon 或 DB，唯讀、不上傳
+
 ## 管線
 
 ```text

@@ -41,11 +41,13 @@ import {
 import { collectStatus, formatStatusSnapshot, watchStatus } from "./observe.mjs";
 import { runTail } from "./tail.mjs";
 import { collectInfo, formatInfo } from "./info.mjs";
+import { openBrowser, startInspectServer } from "./inspect.mjs";
 
 const USAGE = `memorykit <command> [options]
 
 Commands:
   info     Print build revision, protocol versions and runtime details
+  inspect  Open a read-only viewer for a report directory or JSONL logs
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
   tail     Poll recent events (or daemon tasks) for a scope
@@ -90,6 +92,9 @@ Options:
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
   --log-limit <n>     Max log entries in report (default: 1000)
+  --port <n>          Port for inspect viewer (default: 19324; 0 = random)
+  --host <addr>       Bind address for inspect viewer (default: 127.0.0.1)
+  --no-browser        Do not open the inspect viewer in a browser
   --before <iso>      Cutoff timestamp for prune (required)
   --apply             Actually offload payloads (prune) or delete applied_ops
   --include-unconsolidated  Include events without an episode link
@@ -181,6 +186,10 @@ function parseOptions(args) {
     }
     if (arg === "--tasks") {
       options.tasks = true;
+      continue;
+    }
+    if (arg === "--no-browser") {
+      options["no-browser"] = true;
       continue;
     }
     if (arg === "--errors") {
@@ -427,6 +436,7 @@ if (
   command !== "spool" &&
   command !== "applied-ops" &&
   command !== "episode" &&
+  command !== "inspect" &&
   options._?.length > 0
 ) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
@@ -661,6 +671,34 @@ if (command === "info") {
     options.json ? `${JSON.stringify(info, null, 2)}\n` : formatInfo(info),
   );
   process.exit(0);
+}
+
+if (command === "inspect") {
+  try {
+    const inputs = options._ ?? [];
+    if (inputs.length === 0) {
+      throw new Error("inspect requires a report directory or JSONL log path");
+    }
+    const port = options.port === undefined ? 19324 : Number(options.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw new Error("--port must be an integer between 0 and 65535");
+    }
+    const viewer = await startInspectServer({
+      inputs,
+      host: options.host || "127.0.0.1",
+      port,
+    });
+    process.stdout.write(
+      `memorykit inspect: ${viewer.url}\n` +
+        `input: ${inputs.join(", ")} (${viewer.data.entries.length} log lines)\n` +
+        "按 Ctrl+C 停止\n",
+    );
+    if (options["no-browser"] !== true) openBrowser(viewer.url);
+    await new Promise(() => {});
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
 }
 
 if (command === "tail") {

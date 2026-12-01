@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 23:56 新增 `memorykit inspect` 診斷檢視器
+
+**類型**: 可觀測性 · **檔案**: `packages/cli/src/inspect.mjs`、`packages/cli/test/inspect.test.mjs`
+
+### 功能
+
+- 本機唯讀 HTTP viewer，開啟 report 目錄或原始 `daemon.jsonl`／`host.jsonl`。
+- report 模式讀 manifest／info／status／doctor／spool／config，並驗證每個檔案的 SHA-256。
+- 日誌可依 level／source／code／component／scope、時間、全文搜尋與 context 檢視。
+- 預設 `127.0.0.1:19324`；`--port 0` 隨機、`--no-browser` 不開瀏覽器。
+- 不需要 daemon 或 DB；不寫入、不上傳。
+
+### 驗證
+
+- viewer test 讀 report summary、hash 驗證、error log 篩選與 context。
+- 可讀單一 JSONL；不存在的路徑會拒絕。
+- CLI 測試總數 36。
+
+---
+
 ## 2026.12.01 23:53 `report` 納入常規運行日誌與 logs 摘要
 
 **類型**: 可觀測性 · **檔案**: `packages/cli/src/report.mjs`、`Docs/logging.md`

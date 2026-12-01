@@ -164,6 +164,22 @@ build metadata 由 `scripts/write-build-info.mjs` 在 `npm run build:cli` 時寫
 `packages/cli/dist/build-info.json`；全域 tarball 內含這個檔案，因此不需要 git checkout，
 也能知道該 bundle 是哪一個 commit 建出來的。
 
+### 診斷檢視器
+
+report 目錄或原始 JSONL 可用本機唯讀頁面檢視：
+
+```powershell
+memorykit inspect reports\case-1
+memorykit inspect data\logs\daemon.jsonl data\logs\host.jsonl
+memorykit inspect reports\case-1 --port 0 --no-browser
+```
+
+- 只綁 `127.0.0.1`，預設 port `19324`
+- 不需要 daemon／DB，不上傳、不寫入
+- report 模式會驗證 manifest 內每個檔案的 SHA-256
+- 可依 level／source／code／component／scope、時間、全文搜尋，並顯示前後 context
+- 直接開原始 `daemon.jsonl`／`host.jsonl` 也可以
+
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 
