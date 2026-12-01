@@ -87,7 +87,7 @@
 - [x] spool 全域上限 64 MB、`SPOOL_FULL`
 - [x] daemon 結構化日誌、輪替、`memorykit logs`、doctor `logs.errors`
 - [x] host 日誌集中：`logs/host.jsonl`（Codex hook、OpenCode plugin）、`logs --source`
-- [x] 錯誤回報包 `memorykit report`（status／doctor／logs／spool，去識別化）
+- [x] 錯誤回報包 `memorykit report`（manifest／info／status／doctor／logs／spool，去識別化）
 - [x] `opId` 冪等表（schema v6：`applied_ops`；資料與冪等紀錄同一 transaction）
 - [x] `applied_ops` 保留策略：`memorykit applied-ops prune`（預設 dry-run、保留 spool opId）
 - [x] Codex hooks／MCP 實機驗證：hooks 經 daemon，queue 3/3、failed 0

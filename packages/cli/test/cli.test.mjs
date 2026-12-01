@@ -1276,6 +1276,7 @@ test("report 產生去識別化的診斷包", () => {
 
     for (const name of [
       "manifest.json",
+      "info.json",
       "status.json",
       "doctor.json",
       "logs.jsonl",
@@ -1288,6 +1289,11 @@ test("report 產生去識別化的診斷包", () => {
       readFileSync(join(output, "manifest.json"), "utf8"),
     );
     assert.ok(manifest.files.status.sha256);
+    assert.ok(manifest.files.info.sha256);
+    assert.equal(typeof manifest.build.revision, "string");
+    const info = JSON.parse(readFileSync(join(output, "info.json"), "utf8"));
+    assert.equal(info.protocol.schemaVersion, 8);
+    assert.ok(info.protocol.mcpProtocolVersion);
     const config = readFileSync(join(output, "config.redacted.json"), "utf8");
     assert.doesNotMatch(config, /sk-|ghp_|Bearer /);
   });

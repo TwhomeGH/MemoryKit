@@ -5636,9 +5636,9 @@ function runLogsCommand({
 // src/report.mjs
 import { createHash as createHash5 } from "node:crypto";
 import {
-  existsSync as existsSync8,
+  existsSync as existsSync9,
   mkdirSync as mkdirSync8,
-  readFileSync as readFileSync9,
+  readFileSync as readFileSync10,
   rmSync,
   writeFileSync as writeFileSync6
 } from "node:fs";
@@ -5835,6 +5835,126 @@ async function watchStatus({
   }
 }
 
+// src/info.mjs
+import { execFileSync } from "node:child_process";
+import { existsSync as existsSync8, readFileSync as readFileSync9, statSync as statSync6 } from "node:fs";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
+var PACKAGE_JSON = new URL("../package.json", import.meta.url);
+var BUILD_INFO = new URL("../dist/build-info.json", import.meta.url);
+var ENTRY = new URL("../dist/index.mjs", import.meta.url);
+function readJson(url) {
+  try {
+    return JSON.parse(readFileSync9(url, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function readLiveGit(packagePath) {
+  try {
+    const revision = execFileSync("git", ["-C", packagePath, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+    const status = execFileSync(
+      "git",
+      ["-C", packagePath, "status", "--porcelain", "--untracked-files=no"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+    ).trim();
+    return { revision, dirty: status.length > 0 };
+  } catch {
+    return null;
+  }
+}
+function readDatabaseInfo(path) {
+  const info = { path, exists: false, schemaVersion: null, bytes: null };
+  if (!existsSync8(path)) return info;
+  info.exists = true;
+  try {
+    const store2 = new MemoryStore({ path, readOnly: true });
+    try {
+      info.schemaVersion = store2.schemaVersion;
+    } finally {
+      store2.close();
+    }
+  } catch (error) {
+    info.error = error instanceof Error ? error.message : String(error);
+  }
+  try {
+    info.bytes = statSync6(path).size;
+  } catch {
+  }
+  return info;
+}
+function collectInfo({ dbPath: dbPath2 }) {
+  const pkg = readJson(PACKAGE_JSON) ?? {};
+  const build = readJson(BUILD_INFO);
+  const packagePath = fileURLToPath4(new URL(".", PACKAGE_JSON));
+  const liveGit = build === null ? readLiveGit(packagePath) : null;
+  const db2 = readDatabaseInfo(dbPath2);
+  const warnings = [];
+  if (build === null && liveGit === null) {
+    warnings.push("build metadata and git revision are both unavailable");
+  }
+  if (build?.dirty === true) {
+    warnings.push("this build was made from a dirty worktree");
+  } else if (build === null && liveGit?.dirty === true) {
+    warnings.push("current worktree is dirty");
+  }
+  if (db2.exists && db2.schemaVersion !== null && db2.schemaVersion !== SCHEMA_VERSION) {
+    warnings.push(
+      `database schema ${db2.schemaVersion} differs from code schema ${SCHEMA_VERSION}`
+    );
+  }
+  if (db2.error) {
+    warnings.push(`database could not be read: ${db2.error}`);
+  }
+  return {
+    name: pkg.name ?? "@memorykit/cli",
+    version: build?.version ?? pkg.version ?? "unknown",
+    channel: build?.channel ?? "source",
+    source: build === null ? "source" : "bundle",
+    revision: build?.revision ?? liveGit?.revision ?? null,
+    dirty: build?.dirty ?? liveGit?.dirty ?? null,
+    builtAt: build?.builtAt ?? null,
+    entry: fileURLToPath4(build === null ? new URL("../src/index.mjs", import.meta.url) : ENTRY),
+    packagePath,
+    runtime: {
+      node: process.version,
+      platform: process.platform,
+      arch: process.arch,
+      execPath: process.execPath
+    },
+    protocol: {
+      statusApiVersion: STATUS_API_VERSION,
+      schemaVersion: SCHEMA_VERSION,
+      mcpProtocolVersion: build?.mcpProtocolVersion ?? null,
+      mcpSdkVersion: build?.mcpSdkVersion ?? null
+    },
+    database: db2,
+    configPath: configFilePath(),
+    warnings
+  };
+}
+function formatInfo(info) {
+  const lines = [
+    `${info.name} ${info.version} (${info.channel})`,
+    `source:   ${info.source}`,
+    `built:    ${info.builtAt ?? "unknown"}`,
+    `revision: ${info.revision ?? "unknown"}${info.dirty ? " (dirty)" : ""}`,
+    `entry:    ${info.entry}`,
+    `runtime:  node ${info.runtime.node} \xB7 ${info.runtime.platform}/${info.runtime.arch}`,
+    `protocol: status API ${info.protocol.statusApiVersion} \xB7 schema ${info.protocol.schemaVersion}` + (info.protocol.mcpProtocolVersion ? ` \xB7 MCP ${info.protocol.mcpProtocolVersion}` : ""),
+    `database: ${info.database.path}${info.database.exists ? ` \xB7 schema ${info.database.schemaVersion ?? "unknown"}` : " (missing)"}`,
+    `config:   ${info.configPath}`
+  ];
+  if (info.warnings.length > 0) {
+    lines.push("", "warnings:");
+    for (const warning of info.warnings) lines.push(`- ${warning}`);
+  }
+  return `${lines.join("\n")}
+`;
+}
+
 // src/report.mjs
 var REPORT_VERSION = 1;
 function stamp() {
@@ -5848,7 +5968,7 @@ function writeJson(path, value) {
   });
 }
 function sha256(path) {
-  return createHash5("sha256").update(readFileSync9(path)).digest("hex");
+  return createHash5("sha256").update(readFileSync10(path)).digest("hex");
 }
 function safeSpoolEntries(spool) {
   return spool.list().map((entry) => ({
@@ -5863,14 +5983,17 @@ function safeSpoolEntries(spool) {
 }
 async function runReport({ dbPath: dbPath2, scope: scope2, output, force = false }) {
   const directory = output ? resolve7(output) : join12(dirname11(resolve7(dbPath2)), "reports", `memorykit-report-${stamp()}`);
-  if (existsSync8(directory) && !force) {
+  if (existsSync9(directory) && !force) {
     throw new Error(`report directory already exists: ${directory} (use --force)`);
   }
-  if (existsSync8(directory) && force) {
+  if (existsSync9(directory) && force) {
     rmSync(directory, { recursive: true, force: true });
   }
   mkdirSync8(directory, { recursive: true, mode: 448 });
   const files = {};
+  const info = collectInfo({ dbPath: dbPath2 });
+  writeJson(join12(directory, "info.json"), info);
+  files.info = "info.json";
   let status;
   try {
     status = await collectStatus({ dbPath: dbPath2, scope: scope2 });
@@ -5946,6 +6069,13 @@ async function runReport({ dbPath: dbPath2, scope: scope2, output, force = false
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     db: dbPath2,
     scope: scope2,
+    build: {
+      version: info.version,
+      channel: info.channel,
+      revision: info.revision,
+      dirty: info.dirty,
+      builtAt: info.builtAt
+    },
     files: Object.fromEntries(
       Object.entries(files).map(([key, name]) => [
         key,
@@ -6109,126 +6239,6 @@ async function runTail({
     client?.close();
     store2.close();
   }
-}
-
-// src/info.mjs
-import { execFileSync } from "node:child_process";
-import { existsSync as existsSync9, readFileSync as readFileSync10, statSync as statSync6 } from "node:fs";
-import { fileURLToPath as fileURLToPath4 } from "node:url";
-var PACKAGE_JSON = new URL("../package.json", import.meta.url);
-var BUILD_INFO = new URL("../dist/build-info.json", import.meta.url);
-var ENTRY = new URL("../dist/index.mjs", import.meta.url);
-function readJson(url) {
-  try {
-    return JSON.parse(readFileSync10(url, "utf8"));
-  } catch {
-    return null;
-  }
-}
-function readLiveGit(packagePath) {
-  try {
-    const revision = execFileSync("git", ["-C", packagePath, "rev-parse", "HEAD"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"]
-    }).trim();
-    const status = execFileSync(
-      "git",
-      ["-C", packagePath, "status", "--porcelain", "--untracked-files=no"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
-    ).trim();
-    return { revision, dirty: status.length > 0 };
-  } catch {
-    return null;
-  }
-}
-function readDatabaseInfo(path) {
-  const info = { path, exists: false, schemaVersion: null, bytes: null };
-  if (!existsSync9(path)) return info;
-  info.exists = true;
-  try {
-    const store2 = new MemoryStore({ path, readOnly: true });
-    try {
-      info.schemaVersion = store2.schemaVersion;
-    } finally {
-      store2.close();
-    }
-  } catch (error) {
-    info.error = error instanceof Error ? error.message : String(error);
-  }
-  try {
-    info.bytes = statSync6(path).size;
-  } catch {
-  }
-  return info;
-}
-function collectInfo({ dbPath: dbPath2 }) {
-  const pkg = readJson(PACKAGE_JSON) ?? {};
-  const build = readJson(BUILD_INFO);
-  const packagePath = fileURLToPath4(new URL(".", PACKAGE_JSON));
-  const liveGit = build === null ? readLiveGit(packagePath) : null;
-  const db2 = readDatabaseInfo(dbPath2);
-  const warnings = [];
-  if (build === null && liveGit === null) {
-    warnings.push("build metadata and git revision are both unavailable");
-  }
-  if (build?.dirty === true) {
-    warnings.push("this build was made from a dirty worktree");
-  } else if (build === null && liveGit?.dirty === true) {
-    warnings.push("current worktree is dirty");
-  }
-  if (db2.exists && db2.schemaVersion !== null && db2.schemaVersion !== SCHEMA_VERSION) {
-    warnings.push(
-      `database schema ${db2.schemaVersion} differs from code schema ${SCHEMA_VERSION}`
-    );
-  }
-  if (db2.error) {
-    warnings.push(`database could not be read: ${db2.error}`);
-  }
-  return {
-    name: pkg.name ?? "@memorykit/cli",
-    version: build?.version ?? pkg.version ?? "unknown",
-    channel: build?.channel ?? "source",
-    source: build === null ? "source" : "bundle",
-    revision: build?.revision ?? liveGit?.revision ?? null,
-    dirty: build?.dirty ?? liveGit?.dirty ?? null,
-    builtAt: build?.builtAt ?? null,
-    entry: fileURLToPath4(build === null ? new URL("../src/index.mjs", import.meta.url) : ENTRY),
-    packagePath,
-    runtime: {
-      node: process.version,
-      platform: process.platform,
-      arch: process.arch,
-      execPath: process.execPath
-    },
-    protocol: {
-      statusApiVersion: STATUS_API_VERSION,
-      schemaVersion: SCHEMA_VERSION,
-      mcpProtocolVersion: build?.mcpProtocolVersion ?? null,
-      mcpSdkVersion: build?.mcpSdkVersion ?? null
-    },
-    database: db2,
-    configPath: configFilePath(),
-    warnings
-  };
-}
-function formatInfo(info) {
-  const lines = [
-    `${info.name} ${info.version} (${info.channel})`,
-    `source:   ${info.source}`,
-    `built:    ${info.builtAt ?? "unknown"}`,
-    `revision: ${info.revision ?? "unknown"}${info.dirty ? " (dirty)" : ""}`,
-    `entry:    ${info.entry}`,
-    `runtime:  node ${info.runtime.node} \xB7 ${info.runtime.platform}/${info.runtime.arch}`,
-    `protocol: status API ${info.protocol.statusApiVersion} \xB7 schema ${info.protocol.schemaVersion}` + (info.protocol.mcpProtocolVersion ? ` \xB7 MCP ${info.protocol.mcpProtocolVersion}` : ""),
-    `database: ${info.database.path}${info.database.exists ? ` \xB7 schema ${info.database.schemaVersion ?? "unknown"}` : " (missing)"}`,
-    `config:   ${info.configPath}`
-  ];
-  if (info.warnings.length > 0) {
-    lines.push("", "warnings:");
-    for (const warning of info.warnings) lines.push(`- ${warning}`);
-  }
-  return `${lines.join("\n")}
-`;
 }
 
 // src/index.mjs

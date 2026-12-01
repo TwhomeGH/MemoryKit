@@ -122,7 +122,8 @@ node packages\cli\src\index.mjs report --json
 
 ```text
 memorykit-report-<UTC>/
-  manifest.json      # 版本、時間、DB path、scope、每個檔案的 SHA-256
+  manifest.json      # 版本、時間、DB path、scope、build 資訊、每個檔案的 SHA-256
+  info.json          # memorykit info：version／revision／channel／protocol
   status.json        # StatusSnapshot（不含 payload）
   doctor.json        # memorykit doctor --json
   logs.jsonl         # 最近 warn／error／fatal

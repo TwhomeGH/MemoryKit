@@ -13,6 +13,7 @@ import { createSpool, readLogEntries } from "@memorykit/daemon";
 
 import { runDoctor } from "./doctor.mjs";
 import { collectStatus } from "./observe.mjs";
+import { collectInfo } from "./info.mjs";
 
 const REPORT_VERSION = 1;
 
@@ -69,6 +70,10 @@ export async function runReport({ dbPath, scope, output, force = false }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
 
   const files = {};
+
+  const info = collectInfo({ dbPath });
+  writeJson(join(directory, "info.json"), info);
+  files.info = "info.json";
 
   let status;
   try {
@@ -155,6 +160,13 @@ export async function runReport({ dbPath, scope, output, force = false }) {
     generatedAt: new Date().toISOString(),
     db: dbPath,
     scope,
+    build: {
+      version: info.version,
+      channel: info.channel,
+      revision: info.revision,
+      dirty: info.dirty,
+      builtAt: info.builtAt,
+    },
     files: Object.fromEntries(
       Object.entries(files).map(([key, name]) => [
         key,

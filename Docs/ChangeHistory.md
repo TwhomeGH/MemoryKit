@@ -1,5 +1,22 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 23:45 `report` 診斷包納入 `info`
+
+**類型**: 可觀測性 · **檔案**: `packages/cli/src/report.mjs`、`Docs/logging.md`
+
+### 修改
+
+- `memorykit report` 新增 `info.json`，內容為 `memorykit info`（version／channel／revision／dirty／builtAt／protocol／runtime）。
+- `manifest.json` 加入 `build` 摘要，並對 `info.json` 計算 SHA-256。
+- 診斷包現在能直接看出「這份 report 是哪個 commit、哪個 protocol 版本的程式產生」。
+
+### 驗證
+
+- CLI report test 驗證 `info.json` 存在、manifest 有 `files.info.sha256`、manifest 有 `build.revision`。
+- CLI 測試 34 通過。
+
+---
+
 ## 2026.12.01 23:40 新增 `memorykit info`：建置來源與協定版本
 
 **類型**: 可觀測性 · **檔案**: `packages/cli/src/info.mjs`、`scripts/write-build-info.mjs`、`scripts/check-cli.mjs`
