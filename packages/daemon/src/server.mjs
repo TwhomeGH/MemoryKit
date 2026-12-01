@@ -21,6 +21,15 @@ import { startHttpStatus } from "./http-status.mjs";
 const SERVER_VERSION = "0.1.0";
 const DEFAULT_SPOOL_LIMIT_BYTES = 64 * 1024 * 1024;
 
+/** @param {string | undefined} address */
+function isLoopbackAddress(address) {
+  return (
+    address === "127.0.0.1" ||
+    address === "::1" ||
+    address === "::ffff:127.0.0.1"
+  );
+}
+
 function encodeMemoryCursor(value) {
   return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
 }
@@ -96,6 +105,7 @@ export async function startDaemon({
   httpHost = "127.0.0.1",
   httpPort = 0,
   httpEnabled = true,
+  httpLocalTrust = true,
   version = SERVER_VERSION,
 }) {
   if (!Number.isInteger(queueLimit) || queueLimit < 1 || queueLimit > 100_000) {
@@ -161,6 +171,22 @@ export async function startDaemon({
         return store.mergeEpisodes({ ...payload, dryRun: false, opId });
       case "link.create":
         return store.link({ ...payload, opId });
+      case "dashboard.pairing.create":
+        return store.createDashboardPairingCode({
+          ttlMinutes: payload.ttlMinutes,
+          label: payload.label ?? null,
+        });
+      case "dashboard.device.revoke": {
+        const id = String(payload.id ?? "");
+        const result = store.revokeDashboardDevice(id);
+        void httpStatus?.closeDeviceSessions?.(id);
+        return result;
+      }
+      case "dashboard.devices.revoke_all": {
+        const result = store.revokeAllDashboardDevices();
+        void httpStatus?.closeDeviceSessions?.(null);
+        return result;
+      }
       case "applied_ops.prune":
         return store.pruneAppliedOps({
           before: payload.before,
@@ -252,6 +278,8 @@ export async function startDaemon({
         return store.recall(payload);
       case "fact.get":
         return store.getFact(String(payload.id ?? ""));
+      case "dashboard.devices.list":
+        return store.listDashboardDevices();
       default:
         throw new UnknownOperationError(op);
     }
@@ -749,6 +777,24 @@ export async function startDaemon({
         },
         getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),
+        auth: {
+          localTrust: httpLocalTrust,
+          cookieName: "mk_device",
+          isLocal: (req) => isLoopbackAddress(req.socket.remoteAddress),
+          authenticate: (token, req) =>
+            store.authenticateDashboardDevice({
+              token,
+              ip: req.socket.remoteAddress ?? null,
+              userAgent: req.headers["user-agent"] ?? null,
+            }),
+          pair: ({ code, label }, req) =>
+            store.pairDashboardDevice({
+              code,
+              label,
+              ip: req.socket.remoteAddress ?? null,
+              userAgent: req.headers["user-agent"] ?? null,
+            }),
+        },
         logger,
       });
       logger.info("http.start", "status API listening", {

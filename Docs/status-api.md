@@ -14,7 +14,7 @@
 - API 只由 daemon 提供；CLI 在 daemon 不可用時可降級直接讀 SQLite
 - 所有回應都是 JSON；串流使用 SSE
 - `apiVersion` 是整數；破壞性變更才升版
-- 不提供任何寫入端點
+- data plane 不提供任何寫入端點；`POST /api/pair` 只處理認證
 - 預設不顯示 facts／episodes 的完整內容，只顯示 counts、title、summary
 
 ## 端點
@@ -30,11 +30,8 @@
 | GET | `/api/memory/item` | 單筆 fact／episode／event 詳情（含來源與關聯） |
 | GET | `/api/events` | SSE：snapshot／task／event（commit）／heartbeat；支援 `sinceSeq` |
 | GET | `/api/stream` | v1：`/api/events` 的 alias |
-| POST | `/api/pair` | 規劃中：以配對碼換取 device token |
-| POST | `/api/pairing-code` | 規劃中：產生短效配對碼（admin／localhost） |
-| GET | `/api/devices` | 規劃中：列出已配對裝置（admin） |
-| POST | `/api/devices/:id/revoke` | 規劃中：撤銷單一裝置（admin） |
-| POST | `/api/devices/revoke-all` | 規劃中：撤銷全部裝置（admin） |
+| POST | `/api/pair` | 以配對碼換取 device cookie；不需要既有 token |
+| GET | `/pair` | 配對頁；LAN 未配對時導向此頁 |
 
 ### `/api/status`
 
@@ -290,14 +287,14 @@ Query：
 
 | 模式 | 行為 |
 | --- | --- |
-| localhost trust（預設） | `127.0.0.1`／`::1` 免 token；適合本機瀏覽器 |
-| LAN | `--lan` 綁 `0.0.0.0`；必須配對並帶 device token |
-| `--no-local-trust` | 連 localhost 也要求 token；同一台電腦有多使用者時使用 |
+| localhost trust（預設） | `127.0.0.1`／`::1`／`::ffff:127.0.0.1` 免 token；適合本機瀏覽器 |
+| LAN | `--lan` 或 `MEMORYKIT_DASHBOARD_HOST=0.0.0.0` 綁 `0.0.0.0`；遠端必須配對並帶 device cookie |
+| `--no-local-trust` 或 `MEMORYKIT_DASHBOARD_LOCAL_TRUST=0` | 連 localhost 也要求 token；同一台電腦有多使用者時使用 |
 
 ### 配對流程
 
 ```text
-產生配對碼（daemon 啟動或 admin API）
+產生配對碼（CLI：`dashboard pair`）
   ↓
 手機／平板打開 http://<host>:19322/pair
   ↓
@@ -310,11 +307,11 @@ daemon 建立 device + 簽發該裝置專屬 token
 
 規則：
 
-- 配對碼 6–8 位數，TTL 5–10 分鐘
-- 預設一次性；可設定最多 N 台
+- 配對碼固定 6 位數字；預設 TTL 10 分鐘，可用 `--ttl-minutes` 設 1–60 分鐘
+- 同一時間只有一個有效配對碼；產生新碼會讓舊碼失效
+- 一次性；配對成功才建立 device
 - 連續失敗 5 次鎖住該配對碼，不靠重啟解鎖
-- 配對成功才建立 device；失敗不建立
-- 配對碼只存 hash，顯示一次
+- 配對碼只存 salt＋hash，顯示一次
 
 ### Device token
 
@@ -322,8 +319,8 @@ daemon 建立 device + 簽發該裝置專屬 token
 - 只存 `token_hash`；明文只回給裝置一次
 - 比對使用 constant-time
 - 不接受 query string token
-- 預設 90 天 idle 失效、最長 1 年；可用 `last_seen_at` 滑動更新
-- 撤銷後下一個 request 立即失效
+- 目前沒有自動 idle 到期；只用 `last_seen_at` 記錄活動，撤銷是明確動作
+- 撤銷後下一個 request 立即失效；既有 SSE 連線也會被關閉
 
 ### 權限
 
@@ -338,10 +335,9 @@ daemon 建立 device + 簽發該裝置專屬 token
 
 ### 撤銷
 
-- 單筆：`POST /api/devices/:id/revoke`
-- 全部：`POST /api/devices/revoke-all`
-- 撤銷時關閉該裝置的 SSE 連線
 - CLI：`memorykit dashboard devices`／`revoke <id>`／`revoke-all`
+- v1 沒有 HTTP admin endpoint；管理動作走 daemon IPC，避免第二個 writer
+- 撤銷時關閉該裝置的 SSE 連線
 - 撤銷是 soft revoke：保留 `revoked_at` 與稽核紀錄
 
 ### 資料模型
@@ -360,7 +356,10 @@ CREATE TABLE dashboard_devices (
 );
 
 CREATE TABLE dashboard_pairing_codes (
-  code_hash TEXT PRIMARY KEY,
+  id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  label TEXT,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   used_at TEXT,
@@ -371,24 +370,23 @@ CREATE TABLE dashboard_pairing_codes (
 ### Port
 
 - 預設 `127.0.0.1:19322`
-- 可用 `MEMORYKIT_DASHBOARD_PORT` 或 `--port` 覆寫
+- 可用 `MEMORYKIT_DASHBOARD_PORT` 或 daemon `--http-port` 覆寫；`--lan` 綁 `0.0.0.0`
 - 19322 大於 1024，且不在常見 dev port（3000／5000／8000／8080／8787）
 - Port 不是安全邊界；LAN 仍然需要 token
-- 預設不自動跳 port；`EADDRINUSE` 時要明確失敗並提示 `--port`
-- 可選 `--port-range 19322-19332`，但防火牆需一起調整；不建議當預設
-- 若 daemon 自動選 port，必須把實際值寫入 `data/dashboard.json`，CLI 要印完整 URL
+- 預設不自動跳 port；`EADDRINUSE` 時需明確改用 `MEMORYKIT_DASHBOARD_PORT` 或 `--http-port`
+- 目前沒有 `--port-range` 自動選 port；固定 port 讓防火牆與反向代理設定可預測
+- daemon 啟動輸出與 `status.http` 會顯示實際 host／port；沒有另外的 `data/dashboard.json`
 
 ### 綁定與安全
 
 - 預設 `127.0.0.1:19322`
-- `--lan` 才綁 `0.0.0.0`，且必須有 device token
+- `--lan` 才綁 `0.0.0.0`；遠端請求必須有 device cookie
 - Cookie：`HttpOnly; SameSite=Strict`；HTTPS 時加 `Secure`
-- 檢查 `Host`／`Origin`／`Sec-Fetch-Site`，避免 DNS rebinding／CSRF
-- 預設關閉 CORS；需要時只允許明確 origin
+- POST `/api/pair` 會檢查 `Origin` 是否符合 `Host`；其他 API 只接受 cookie
 - 不接受 query string token；token 不進 log
 - LAN 走 HTTP 時 token 可能被同網段竊聽；建議反向代理 TLS、Tailscale／WireGuard，或只開在信任網段
 - 不提供 TLS；LAN 建議放在反向代理後
-- 預設不顯示 payload；`--show-content` 只允許 localhost
+- v1 沒有 `--show-content`；內容 API 仍依 scope/type 白名單回傳
 
 ### 錯誤
 
@@ -431,7 +429,9 @@ CREATE TABLE dashboard_pairing_codes (
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入
 - `tasks` 支援 `state`、`scope`、`limit`，回應含 `total`
-- 沒有 token／配對；只綁 loopback
+- 已實作配對碼／device cookie：`/api/pair`、`/pair`、CLI `dashboard pair|devices|revoke|revoke-all`
+- localhost 預設免 token；LAN 遠端必須配對
+- 認證錯誤目前回 `{ "error": "unauthorized" }`（401）或配對錯誤的 400／409；上表的結構化 `code` 是後續統一格式
 - port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`
 
 ## 限制
@@ -449,4 +449,5 @@ CREATE TABLE dashboard_pairing_codes (
 3. [x] 加 `/api/status`、`/api/tasks`、`/api/events`
 4. [x] 加 SSE（snapshot／task／event／heartbeat、sinceSeq）
 5. [x] Web 靜態頁（唯讀 dashboard）
-6. [ ] LAN token／反向代理
+6. [x] LAN token（配對碼＋per-device cookie）
+7. [ ] 反向代理 TLS 部署說明

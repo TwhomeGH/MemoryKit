@@ -132,6 +132,21 @@
       "source": "Source",
       "payload": "Payload",
       "related": "Related"
+    },
+    "pair": {
+      "title": "Pair device",
+      "intro": "Enter the pairing code shown on the host. The device gets read-only dashboard access.",
+      "label": "Device name",
+      "label_placeholder": "e.g. Living room tablet",
+      "code": "Pairing code",
+      "code_placeholder": "6 digits",
+      "submit": "Pair",
+      "submitting": "Pairing…",
+      "success": "Paired. Opening the dashboard…",
+      "error": "Pairing failed",
+      "invalid": "The pairing code is invalid or expired",
+      "locked": "Too many attempts. Generate a new code on the host.",
+      "note": "Codes are single-use and never appear in URLs or logs."
     }
   },
   "cli": {

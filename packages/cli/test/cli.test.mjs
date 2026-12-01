@@ -910,6 +910,37 @@ test("codex hook 在 daemon 模式自動啟動並經 daemon 寫入", () => {
   });
 });
 
+test("dashboard pair 產生一次性配對碼，devices／revoke-all 可操作", () => {
+  withDatabase((path) => {
+    try {
+      const paired = run([
+        "dashboard",
+        "pair",
+        "--db",
+        path,
+        "--label",
+        "Tablet",
+        "--json",
+      ]);
+      assert.equal(paired.status, 0, paired.stderr);
+      const result = JSON.parse(paired.stdout);
+      assert.match(result.code, /^\d{6}$/);
+      assert.equal(result.label, "Tablet");
+      assert.ok(Date.parse(result.expiresAt) > Date.now());
+
+      const devices = run(["dashboard", "devices", "--db", path, "--json"]);
+      assert.equal(devices.status, 0, devices.stderr);
+      assert.deepEqual(JSON.parse(devices.stdout).devices, []);
+
+      const revoked = run(["dashboard", "revoke-all", "--db", path, "--json"]);
+      assert.equal(revoked.status, 0, revoked.stderr);
+      assert.equal(JSON.parse(revoked.stdout).revoked, 0);
+    } finally {
+      run(["service", "stop", "--db", path]);
+    }
+  });
+});
+
 test("status --watch 可用 count 取單一 snapshot，tail 可印出事件", () => {
   withDatabase((path) => {
     const store = new MemoryStore({ path });

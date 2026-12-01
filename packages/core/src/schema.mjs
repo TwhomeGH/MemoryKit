@@ -136,6 +136,38 @@ CREATE INDEX IF NOT EXISTS scope_aliases_target
   ON scope_aliases(scope_id);
 `;
 
+/** 版本 7：dashboard 配對碼與 per-device token。 */
+export const DASHBOARD_AUTH_SCHEMA = `
+CREATE TABLE IF NOT EXISTS dashboard_pairing_codes (
+  id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  label TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS dashboard_pairing_expires
+  ON dashboard_pairing_codes(expires_at);
+
+CREATE TABLE IF NOT EXISTS dashboard_devices (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  permissions TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT,
+  last_ip TEXT,
+  user_agent TEXT,
+  revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS dashboard_devices_active
+  ON dashboard_devices(revoked_at, created_at);
+`;
+
 /** 版本 6：daemon 寫入冪等紀錄。 */
 export const APPLIED_OP_SCHEMA = `
 CREATE TABLE IF NOT EXISTS applied_ops (
@@ -248,6 +280,11 @@ export const MIGRATIONS = [
     version: 6,
     name: "applied-ops",
     up: (db) => db.exec(APPLIED_OP_SCHEMA),
+  },
+  {
+    version: 7,
+    name: "dashboard-auth",
+    up: (db) => db.exec(DASHBOARD_AUTH_SCHEMA),
   },
 ];
 

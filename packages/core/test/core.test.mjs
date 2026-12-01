@@ -367,9 +367,11 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
   try {
     const legacy = new DatabaseSync(path);
     legacy.exec(SCHEMA);
+    // 這個 fixture 只建立 core＋journal；舊版標記必須對應實際存在的 DDL，
+    // 不能跟著 SCHEMA_VERSION 位移，否則會把缺少的欄位誤當成已存在。
     legacy
       .prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)")
-      .run(String(SCHEMA_VERSION - 4));
+      .run("2");
     legacy.close();
 
     const store = new MemoryStore({ path });
@@ -408,7 +410,9 @@ test("只有版本標記的舊資料庫會以基線接續，不重跑 DDL", () =
       );
       assert.deepEqual(
         rows.map((row) => row.note),
-        ["baseline", "baseline", "", "", "", ""],
+        MIGRATIONS.map((migration) =>
+          migration.version <= 2 ? "baseline" : "",
+        ),
       );
     } finally {
       check.close();
@@ -1812,4 +1816,60 @@ test("episode merge 預設 dry-run，apply 後保留來源事件並刪除來源 
   assert.equal(result.startedAt, first.occurredAt);
   assert.equal(result.endedAt, second.occurredAt);
   store.close();
+});
+
+test("dashboard 配對碼建立 device、驗證 token，撤銷後立即失效", () => {
+  const store = new MemoryStore();
+  try {
+    const pairing = store.createDashboardPairingCode({ ttlMinutes: 5, label: "Tablet" });
+    assert.match(pairing.code, /^\d{6}$/);
+    assert.equal(pairing.label, "Tablet");
+    assert.ok(Date.parse(pairing.expiresAt) > Date.now());
+
+    const wrong = pairing.code === "000000" ? "000001" : "000000";
+    assert.throws(
+      () => store.pairDashboardDevice({ code: wrong, label: "Wrong" }),
+      ValidationError,
+    );
+
+    const paired = store.pairDashboardDevice({
+      code: pairing.code,
+      label: "Tablet",
+      ip: "192.0.2.10",
+      userAgent: "test-browser",
+    });
+    assert.match(paired.token, /^dev_[^.]+\./);
+    assert.equal(paired.device.label, "Tablet");
+    assert.equal(paired.device.permissions, "dashboard:read");
+
+    const devices = store.listDashboardDevices();
+    assert.equal(devices.length, 1);
+    assert.equal(devices[0].id, paired.device.id);
+    assert.equal("tokenHash" in devices[0], false);
+
+    const auth = store.authenticateDashboardDevice({
+      token: paired.token,
+      ip: "192.0.2.10",
+      userAgent: "test-browser",
+    });
+    assert.equal(auth.id, paired.device.id);
+
+    assert.throws(
+      () => store.pairDashboardDevice({ code: pairing.code, label: "Reuse" }),
+      ValidationError,
+    );
+    assert.equal(
+      store.authenticateDashboardDevice({ token: `${paired.device.id}.wrongsecret` }),
+      null,
+    );
+
+    store.revokeDashboardDevice(paired.device.id);
+    assert.equal(
+      store.authenticateDashboardDevice({ token: paired.token }),
+      null,
+    );
+    assert.ok(store.listDashboardDevices()[0].revokedAt);
+  } finally {
+    store.close();
+  }
 });

@@ -1,5 +1,38 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 13:38 LAN dashboard 與配對碼／per-device token
+
+**類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/daemon/src/http-status.mjs`、`packages/cli/src/dashboard.mjs`
+
+### 問題 - dashboard 只能本機使用；要在手機／平板看必須開放 LAN，但沒有配對與可撤銷 token
+
+### 修改
+
+- schema v7：`dashboard_pairing_codes`、`dashboard_devices`。
+- 配對碼固定 6 位、預設 TTL 10 分鐘、一次性；同一時間只有一個有效碼，失敗 5 次鎖住。
+- Token 格式 `dev_<uuid>.<secret>`；DB 只存 SHA-256 hash，比對使用 constant time。
+- `POST /api/pair` 驗證配對碼，設定 `HttpOnly; SameSite=Strict` cookie；遠端未配對時導向 `/pair`。
+- localhost 預設免 token；`--no-local-trust`／`MEMORYKIT_DASHBOARD_LOCAL_TRUST=0` 可關閉。
+- daemon `--lan`／`MEMORYKIT_DASHBOARD_HOST=0.0.0.0` 綁 LAN。
+- CLI：`dashboard pair|devices|revoke|revoke-all`，全部經 daemon IPC。
+- 撤銷時關閉該 device 的 SSE 連線；後續 request 立即 401。
+
+### 驗證
+
+- core：配對、token 驗證、重複使用、錯誤碼、撤銷後失效。
+- daemon：遠端未配對 401、`/pair` 200、配對後 `/api/status` 200、撤銷後 401。
+- 實機 LAN：`http://10.244.176.249:19341/pair` 200、`/api/status` 未配對 401、配對後 200、撤銷後 401；CLI devices 顯示 `lastIp`。
+- 真實 DB 升至 schema 7：8 scopes / 33 events / 8 facts / 2 episodes。
+- 測試：core 38、cli 30、daemon 13、mcp 8、plugin 3；i18n 138 keys。
+
+### 邊界
+
+- v1 沒有 HTTP admin endpoint；device 管理走 CLI／daemon IPC。
+- 沒有自動 idle 到期；目前只有明確撤銷。
+- 沒有內建 TLS；LAN 建議反向代理或 VPN。
+
+---
+
 ## 2026.12.01 13:03 Pages build／deploy 分成兩個 job
 
 **類型**: CI · **檔案**: `.github/workflows/pages.yml`

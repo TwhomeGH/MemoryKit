@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { openDatabase, openDatabaseReadOnly } from "./db.mjs";
 import { ConflictError, NotFoundError, ValidationError } from "./errors.mjs";
@@ -22,6 +22,18 @@ export const STATUS_API_VERSION = 1;
 
 function now() {
   return new Date().toISOString();
+}
+
+/** @param {string} value */
+function sha256Hex(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+/** @param {string} left @param {string} right */
+function safeEqualHex(left, right) {
+  const a = Buffer.from(String(left), "utf8");
+  const b = Buffer.from(String(right), "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function asJson(value) {
@@ -2702,6 +2714,209 @@ export class MemoryStore {
       links: count("links"),
       appliedOps: count("applied_ops"),
     };
+  }
+
+  /**
+   * 產生一次性 dashboard 配對碼。只回傳明文一次，DB 只存 salt＋hash。
+   *
+   * @param {{ ttlMinutes?: number, label?: string | null }} [options]
+   */
+  createDashboardPairingCode({ ttlMinutes = 10, label = null } = {}) {
+    if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 60) {
+      throw new ValidationError("ttlMinutes must be an integer between 1 and 60");
+    }
+    const cleanLabel =
+      label === null || label === undefined ? null : String(label).trim().slice(0, 80);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const salt = randomBytes(16).toString("hex");
+    const createdAt = now();
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
+    const id = `pair_${randomUUID()}`;
+    this.transaction(() => {
+      // 同時只保留一個有效配對碼，避免多個舊碼長期可重複嘗試。
+      this.db
+        .prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE used_at IS NULL")
+        .run(createdAt);
+      this.db
+        .prepare(
+          `INSERT INTO dashboard_pairing_codes(
+            id, code_hash, salt, label, created_at, expires_at, used_at, attempts
+          ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0)`,
+        )
+        .run(id, sha256Hex(`${salt}:${code}`), salt, cleanLabel, createdAt, expiresAt);
+    });
+    return { code, expiresAt, ttlMinutes, label: cleanLabel };
+  }
+
+  /**
+   * 用配對碼建立裝置，回傳一次性 token。
+   *
+   * @param {{ code: string, label?: string | null, ip?: string | null, userAgent?: string | null }} input
+   */
+  pairDashboardDevice({ code, label = null, ip = null, userAgent = null }) {
+    const value = String(code ?? "").trim();
+    if (!/^\d{6}$/.test(value)) {
+      throw new ValidationError("pairing code must be 6 digits");
+    }
+    const active = this.db
+      .prepare(
+        `SELECT * FROM dashboard_pairing_codes
+         WHERE used_at IS NULL AND expires_at > ?
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(now());
+    if (!active) {
+      throw new ValidationError("pairing code is not active");
+    }
+    if (active.attempts >= 5) {
+      this.db
+        .prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE id = ?")
+        .run(now(), active.id);
+      throw new ConflictError("pairing code has too many failed attempts");
+    }
+    if (!safeEqualHex(active.code_hash, sha256Hex(`${active.salt}:${value}`))) {
+      this.transaction(() => {
+        this.db
+          .prepare(
+            "UPDATE dashboard_pairing_codes SET attempts = attempts + 1 WHERE id = ?",
+          )
+          .run(active.id);
+      });
+      throw new ValidationError("invalid pairing code");
+    }
+
+    const deviceId = `dev_${randomUUID()}`;
+    const secret = randomBytes(32).toString("base64url");
+    const token = `${deviceId}.${secret}`;
+    const createdAt = now();
+    const cleanLabel =
+      label === null || label === undefined || String(label).trim() === ""
+        ? `Device ${deviceId.slice(4, 12)}`
+        : String(label).trim().slice(0, 80);
+    const permissions = "dashboard:read";
+    this.transaction(() => {
+      this.db
+        .prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE id = ?")
+        .run(createdAt, active.id);
+      this.db
+        .prepare(
+          `INSERT INTO dashboard_devices(
+            id, label, token_hash, permissions, created_at,
+            last_seen_at, last_ip, user_agent, revoked_at
+          ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)`,
+        )
+        .run(deviceId, cleanLabel, sha256Hex(secret), permissions, createdAt);
+      this.db
+        .prepare(
+          `UPDATE dashboard_devices
+           SET last_seen_at = ?, last_ip = ?, user_agent = ?
+           WHERE id = ?`,
+        )
+        .run(createdAt, ip, userAgent, deviceId);
+    });
+    return {
+      device: {
+        id: deviceId,
+        label: cleanLabel,
+        permissions,
+        createdAt,
+        lastSeenAt: createdAt,
+        lastIp: ip,
+        userAgent,
+        revokedAt: null,
+      },
+      token,
+    };
+  }
+
+  /**
+   * 驗證 device token；無效、撤銷或格式錯誤回 null。
+   *
+   * @param {{ token: string, ip?: string | null, userAgent?: string | null }} input
+   */
+  authenticateDashboardDevice({ token, ip = null, userAgent = null }) {
+    if (typeof token !== "string") return null;
+    const separator = token.lastIndexOf(".");
+    if (separator <= 0 || separator === token.length - 1) return null;
+    const deviceId = token.slice(0, separator);
+    const secret = token.slice(separator + 1);
+    const row = this.db
+      .prepare("SELECT * FROM dashboard_devices WHERE id = ?")
+      .get(deviceId);
+    if (!row || row.revoked_at) return null;
+    if (!safeEqualHex(row.token_hash, sha256Hex(secret))) return null;
+    const seenAt = now();
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE dashboard_devices
+           SET last_seen_at = ?, last_ip = ?, user_agent = ?
+           WHERE id = ? AND revoked_at IS NULL`,
+        )
+        .run(seenAt, ip, userAgent, deviceId);
+    });
+    return {
+      id: row.id,
+      label: row.label,
+      permissions: row.permissions,
+      createdAt: row.created_at,
+      lastSeenAt: seenAt,
+      lastIp: ip,
+      userAgent,
+      revokedAt: null,
+    };
+  }
+
+  /** 列出 dashboard devices；不輸出 token hash。 */
+  listDashboardDevices() {
+    return this.db
+      .prepare(
+        `SELECT id, label, permissions, created_at, last_seen_at,
+                last_ip, user_agent, revoked_at
+         FROM dashboard_devices
+         ORDER BY created_at DESC`,
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        label: row.label,
+        permissions: row.permissions,
+        createdAt: row.created_at,
+        lastSeenAt: row.last_seen_at,
+        lastIp: row.last_ip,
+        userAgent: row.user_agent,
+        revokedAt: row.revoked_at,
+      }));
+  }
+
+  /**
+   * 撤銷單一 device；不刪列，保留稽核。
+   *
+   * @param {string} id
+   */
+  revokeDashboardDevice(id) {
+    const deviceId = String(id ?? "").trim();
+    if (!deviceId) throw new ValidationError("device id is required");
+    const result = this.db
+      .prepare("UPDATE dashboard_devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(now(), deviceId);
+    if (result.changes === 0) {
+      const row = this.db
+        .prepare("SELECT id FROM dashboard_devices WHERE id = ?")
+        .get(deviceId);
+      if (!row) throw new NotFoundError(`dashboard device not found: ${deviceId}`);
+    }
+    return { id: deviceId, revoked: true };
+  }
+
+  /** 撤銷所有仍有效的 device。 */
+  revokeAllDashboardDevices() {
+    const result = this.db
+      .prepare(
+        "UPDATE dashboard_devices SET revoked_at = ? WHERE revoked_at IS NULL",
+      )
+      .run(now());
+    return { revoked: result.changes };
   }
 
   /** 匯出所有資料列，供備份或檢查。 */

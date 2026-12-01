@@ -88,6 +88,8 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_ACCEPT_SPOOLED` | `0` | `1` 時 queue 滿可寫入 daemon spool（回應標 `spooled`） |
 | `MEMORYKIT_HTTP` | 開啟 | `0` 關閉 daemon 的 HTTP status API |
 | `MEMORYKIT_DASHBOARD_PORT` | `19322` | HTTP status API port |
+| `MEMORYKIT_DASHBOARD_HOST` | `127.0.0.1` | `0.0.0.0` 開放 LAN（需配對） |
+| `MEMORYKIT_DASHBOARD_LOCAL_TRUST` | `1` | `0` 時 localhost 也需 device cookie |
 
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
@@ -127,8 +129,30 @@ http://127.0.0.1:19322/api/events   # SSE
 ```
 
 預設只綁 loopback；`MEMORYKIT_HTTP=0` 可關閉，`MEMORYKIT_DASHBOARD_PORT` 可改 port。
-目前沒有 token／LAN 配對，SSE 送 `snapshot`、`task`、`event`、`heartbeat`；dashboard 支援
-`zh-TW`／`en` 切換，細節見 `Docs/status-api.md` 與 `Docs/i18n.md`。
+
+LAN 模式：
+
+```powershell
+# 由 daemon CLI 直接啟動（或設定 MEMORYKIT_DASHBOARD_HOST=0.0.0.0 後用 service start）
+node packages\daemon\src\cli.mjs start --db H:\MemoryKit\data\memory.db --lan
+
+# 在主機產生一次性配對碼
+node packages\cli\src\index.mjs dashboard pair --db H:\MemoryKit\data\memory.db --label "平板"
+```
+
+然後在手機／平板開 `http://<主機 IP>:19322/pair`，輸入配對碼。裝置會取得 HttpOnly
+cookie；localhost 預設免 token，遠端必須配對。管理已配對裝置：
+
+```powershell
+memorykit dashboard devices --db H:\MemoryKit\data\memory.db
+memorykit dashboard revoke <device-id> --db H:\MemoryKit\data\memory.db
+memorykit dashboard revoke-all --db H:\MemoryKit\data\memory.db
+```
+
+LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard
+或只開在信任網段。細節與限制見 `Docs/status-api.md`。
+
+SSE 送 `snapshot`、`task`、`event`、`heartbeat`；dashboard 支援 `zh-TW`／`en` 切換。
 
 `service stop` **不會殺掉 host 啟動的 MCP server 子程序**：那些程序屬於 Codex／
 OpenCode，不是 MemoryKit 的 service。要完全停止 MCP，需停掉 host session 或從 host

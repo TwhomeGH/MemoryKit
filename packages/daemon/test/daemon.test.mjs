@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { MemoryStore } from "@memorykit/core";
+
 import {
   connectDaemon,
   createSpool,
@@ -12,6 +14,7 @@ import {
   readLogEntries,
   startDaemon,
 } from "../src/index.mjs";
+import { startHttpStatus } from "../src/http-status.mjs";
 
 function tempDb() {
   const root = mkdtempSync(join(tmpdir(), "memorykit-daemon-"));
@@ -534,5 +537,77 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
   } finally {
     if (daemon) await daemon.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("dashboard 遠端請求必須配對，token 撤銷後立即失效", async () => {
+  const store = new MemoryStore();
+  const http = await startHttpStatus({
+    host: "127.0.0.1",
+    port: 0,
+    getStatus: () => ({ apiVersion: 1, generatedAt: new Date().toISOString() }),
+    getTasks: () => ({ tasks: [], total: 0 }),
+    getScopes: () => ({ scopes: [] }),
+    subscribe: () => () => {},
+    auth: {
+      localTrust: false,
+      isLocal: () => false,
+      authenticate: (token, req) =>
+        store.authenticateDashboardDevice({
+          token,
+          ip: req.socket.remoteAddress,
+          userAgent: req.headers["user-agent"] ?? null,
+        }),
+      pair: ({ code, label }, req) =>
+        store.pairDashboardDevice({
+          code,
+          label,
+          ip: req.socket.remoteAddress,
+          userAgent: req.headers["user-agent"] ?? null,
+        }),
+    },
+  });
+  try {
+    const base = `http://127.0.0.1:${http.port}`;
+    assert.equal((await fetch(`${base}/api/status`)).status, 401);
+    const redirect = await fetch(`${base}/`, { redirect: "manual" });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get("location"), "/pair");
+    assert.equal((await fetch(`${base}/pair`)).status, 200);
+
+    const pairing = store.createDashboardPairingCode({ label: "Tablet" });
+    const wrong = await fetch(`${base}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: pairing.code === "000000" ? "000001" : "000000" }),
+    });
+    assert.equal(wrong.status, 400);
+
+    const paired = await fetch(`${base}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: pairing.code, label: "Tablet" }),
+    });
+    assert.equal(paired.status, 201);
+    const cookie = paired.headers.get("set-cookie");
+    assert.match(cookie, /mk_device=/);
+    assert.match(cookie, /HttpOnly/);
+    const body = await paired.json();
+    assert.equal(body.device.label, "Tablet");
+    assert.equal(body.token, undefined);
+
+    const authorized = await fetch(`${base}/api/status`, {
+      headers: { cookie: cookie.split(";")[0] },
+    });
+    assert.equal(authorized.status, 200);
+
+    store.revokeDashboardDevice(body.device.id);
+    const revoked = await fetch(`${base}/api/status`, {
+      headers: { cookie: cookie.split(";")[0] },
+    });
+    assert.equal(revoked.status, 401);
+  } finally {
+    await http.close();
+    store.close();
   }
 });

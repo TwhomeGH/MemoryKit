@@ -34,6 +34,14 @@ const MIME = {
  *     commits: Array<Record<string, unknown>>,
  *   },
  *   subscribe: (listener: (event: Record<string, unknown>) => void) => () => void,
+ *   auth?: {
+ *     localTrust?: boolean,
+ *     cookieName?: string,
+ *     isLocal: (req: http.IncomingMessage) => boolean,
+ *     isAllowedHost?: (req: http.IncomingMessage) => boolean,
+ *     authenticate: (token: string, req: http.IncomingMessage) => unknown | null,
+ *     pair: (input: { code: string, label: string | null }, req: http.IncomingMessage) => unknown,
+ *   } | null,
  *   logger?: { warn: Function, error: Function } | null,
  * }} input
  */
@@ -47,9 +55,11 @@ export async function startHttpStatus({
   getMemoryItem = null,
   getCommitsSince = null,
   subscribe,
+  auth = null,
   logger = null,
 }) {
-  const clients = new Set();
+  /** @type {Map<http.ServerResponse, { deviceId: string | null, local: boolean }>} */
+  const clients = new Map();
 
   /** @param {http.ServerResponse} res @param {unknown} value @param {number} [status] */
   function sendJson(res, value, status = 200) {
@@ -90,7 +100,72 @@ export async function startHttpStatus({
     }
   }
 
-  const server = http.createServer((req, res) => {
+
+  /** @param {http.IncomingMessage} req @param {string} name */
+  function cookieValue(req, name) {
+    const header = req.headers.cookie;
+    if (!header) return null;
+    for (const part of header.split(";")) {
+      const index = part.indexOf("=");
+      if (index < 0) continue;
+      if (part.slice(0, index).trim() === name) {
+        return part.slice(index + 1).trim();
+      }
+    }
+    return null;
+  }
+
+  /** @param {http.IncomingMessage} req */
+  function requestIp(req) {
+    return req.socket.remoteAddress ?? null;
+  }
+
+  /** @param {http.IncomingMessage} req */
+  function originAllowed(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      const parsed = new URL(origin);
+      return parsed.host === req.headers.host;
+    } catch {
+      return false;
+    }
+  }
+
+  /** @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {string} token */
+  function setDeviceCookie(req, res, token) {
+    const name = auth?.cookieName ?? "mk_device";
+    const secure = req.socket.encrypted ? "; Secure" : "";
+    res.setHeader(
+      "set-cookie",
+      `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`,
+    );
+  }
+
+  /** @param {http.IncomingMessage} req */
+  function readJsonBody(req, limit = 4096) {
+    return new Promise((resolve, reject) => {
+      let body = "";
+      req.setEncoding("utf8");
+      req.on("data", (chunk) => {
+        body += chunk;
+        if (body.length > limit) {
+          reject(new Error("request body too large"));
+          req.destroy();
+        }
+      });
+      req.on("end", () => {
+        try {
+          resolve(body.trim() === "" ? {} : JSON.parse(body));
+        } catch (error) {
+          reject(new Error(`invalid JSON: ${error.message}`));
+        }
+      });
+      req.on("error", reject);
+    });
+  }
+
+  const server = http.createServer(async (req, res) => {
     let url;
     try {
       url = new URL(req.url ?? "/", `http://${req.headers.host ?? host}`);
@@ -98,8 +173,80 @@ export async function startHttpStatus({
       sendJson(res, { error: "bad request" }, 400);
       return;
     }
+    if (auth?.isAllowedHost && !auth.isAllowedHost(req)) {
+      sendJson(res, { error: "forbidden host" }, 403);
+      return;
+    }
+
+    const pairRoute = url.pathname === "/pair" || url.pathname === "/api/pair";
+    const needsAuth =
+      url.pathname === "/" ||
+      url.pathname === "/dashboard" ||
+      url.pathname === "/healthz" ||
+      url.pathname.startsWith("/api/");
+    const local = auth ? auth.isLocal(req) : true;
+    let device = null;
+    if (auth) {
+      if (local && auth.localTrust !== false) {
+        device = {
+          id: "local",
+          label: "localhost",
+          permissions: "dashboard:admin",
+          local: true,
+        };
+      } else if (needsAuth && url.pathname !== "/api/pair") {
+        const token = cookieValue(req, auth.cookieName ?? "mk_device");
+        device = token ? auth.authenticate(token, req) : null;
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/pair") {
+      if (!auth?.pair) {
+        sendJson(res, { error: "pairing is disabled" }, 404);
+        return;
+      }
+      if (!originAllowed(req)) {
+        sendJson(res, { error: "origin not allowed" }, 403);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await auth.pair(
+          {
+            code: typeof body.code === "string" ? body.code : "",
+            label: typeof body.label === "string" ? body.label : null,
+          },
+          req,
+        );
+        setDeviceCookie(req, res, result.token);
+        sendJson(res, { device: result.device }, 201);
+      } catch (error) {
+        sendJson(res, { error: error.message }, error.code === "CONFLICT" ? 409 : 400);
+      }
+      return;
+    }
+
     if (req.method !== "GET") {
       sendJson(res, { error: "method not allowed" }, 405);
+      return;
+    }
+
+    if (auth && !device && !pairRoute) {
+      if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") {
+        sendJson(res, { error: "unauthorized" }, 401);
+        return;
+      }
+      if (url.pathname.startsWith("/assets/")) {
+        // pair 頁面與靜態資產不需要 token。
+      } else {
+        res.writeHead(302, { location: "/pair" });
+        res.end();
+        return;
+      }
+    }
+
+    if (url.pathname === "/pair") {
+      serveAsset(res, join(DASHBOARD_DIR, "pair.html"));
       return;
     }
 
@@ -222,7 +369,10 @@ export async function startHttpStatus({
         "cache-control": "no-cache, no-transform",
         connection: "keep-alive",
       });
-      clients.add(res);
+      clients.set(res, {
+        deviceId: device?.id ?? null,
+        local: device?.local === true,
+      });
       sendEvent(res, { type: "snapshot", ...getStatus() });
       const sinceParam = url.searchParams.get("sinceSeq");
       if (sinceParam !== null && getCommitsSince) {
@@ -277,9 +427,29 @@ export async function startHttpStatus({
     host,
     port: actualPort,
     url,
+    /**
+     * 撤銷 device 時關閉它的 SSE 連線；下一次 request 也會因 token 失效而 401。
+     *
+     * @param {string | null} deviceId null 代表全部
+     */
+    closeDeviceSessions: (deviceId = null) =>
+      new Promise((resolve) => {
+        let closed = 0;
+        for (const [res, meta] of clients) {
+          if (deviceId !== null && meta.deviceId !== deviceId) continue;
+          try {
+            res.end();
+          } catch {
+            // 已斷線。
+          }
+          clients.delete(res);
+          closed += 1;
+        }
+        resolve(closed);
+      }),
     close: () =>
       new Promise((resolve) => {
-        for (const res of clients) {
+        for (const res of clients.keys()) {
           try {
             res.end();
           } catch {

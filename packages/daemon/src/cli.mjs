@@ -50,12 +50,22 @@ async function main() {
     const httpPort = Number(
       options["http-port"] || process.env.MEMORYKIT_DASHBOARD_PORT || 19322,
     );
+    const httpHost = options.lan
+      ? "0.0.0.0"
+      : options["http-host"] ||
+        process.env.MEMORYKIT_DASHBOARD_HOST ||
+        "127.0.0.1";
+    const httpLocalTrust =
+      options["no-local-trust"] !== true &&
+      process.env.MEMORYKIT_DASHBOARD_LOCAL_TRUST !== "0";
     const daemon = await startDaemon({
       dbPath: db,
       queueLimit: Number(options["queue-limit"] || 1000),
       spoolLimitBytes: Math.round(spoolLimitMb * 1024 * 1024),
       httpEnabled,
+      httpHost,
       httpPort,
+      httpLocalTrust,
     });
     process.stdout.write(
       `${JSON.stringify(

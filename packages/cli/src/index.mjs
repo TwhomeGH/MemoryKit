@@ -20,6 +20,7 @@ import { createArchive } from "./archive.mjs";
 import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
 import { formatService, runServiceCommand } from "./service.mjs";
+import { formatDashboardResult, runDashboardCommand } from "./dashboard.mjs";
 import { formatSpool, runSpoolCommand } from "./spool.mjs";
 import { runLogsCommand } from "./logs.mjs";
 import { runReport } from "./report.mjs";
@@ -41,6 +42,7 @@ Commands:
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   service  Start, stop, restart or inspect the daemon + pause flag
+  dashboard  Pair a device or list/revoke dashboard devices
   spool    List or replay daemon spool entries
   logs     Show recent daemon and host logs (--errors for errors)
   report   Write a redacted diagnostic bundle for bug reports
@@ -83,6 +85,8 @@ Options:
   --tasks             Include daemon pending tasks in tail
   --kind <kind>       Filter tail events by kind
   --reason <text>     Reason recorded by service stop/restart
+  --label <text>      Device label for dashboard pair
+  --ttl-minutes <n>   Pairing code TTL for dashboard pair (default: 10)
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
   --into <id>         Target episode id (or unique prefix) for episode merge
@@ -389,6 +393,7 @@ const scope = resolveScope({
 if (
   command !== "import" &&
   command !== "service" &&
+  command !== "dashboard" &&
   command !== "spool" &&
   command !== "applied-ops" &&
   command !== "episode" &&
@@ -408,6 +413,28 @@ if (command === "service") {
     });
     process.stdout.write(
       options.json ? `${JSON.stringify(result, null, 2)}\n` : formatService(result),
+    );
+    process.exit(0);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
+}
+
+if (command === "dashboard") {
+  const action = options._?.[0] ?? "devices";
+  try {
+    const result = await runDashboardCommand({
+      dbPath: db,
+      action,
+      target: options._?.[1] ?? null,
+      label: options.label || null,
+      ttlMinutes: integerOption(options["ttl-minutes"], "ttl-minutes", 10, 60),
+    });
+    process.stdout.write(
+      options.json
+        ? `${JSON.stringify(result, null, 2)}\n`
+        : formatDashboardResult(result),
     );
     process.exit(0);
   } catch (error) {

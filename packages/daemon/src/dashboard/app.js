@@ -326,6 +326,10 @@ async function openMemoryDetail(type, id) {
   try {
     const url = `/api/memory/item?type=${encodeURIComponent(detailType)}&id=${encodeURIComponent(id)}&scope=${encodeURIComponent(state.currentScope)}`;
     const response = await fetch(url, { headers: { accept: "application/json" } });
+    if (response.status === 401) {
+      window.location.assign("/pair");
+      return;
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     renderMemoryDetail(await response.json());
   } catch (error) {
@@ -419,6 +423,10 @@ async function loadMemory(type, append = false) {
       `/api/memory?scope=${encodeURIComponent(scope)}&type=${type}&limit=50${cursor}`,
       { headers: { accept: "application/json" } },
     );
+    if (response.status === 401) {
+      window.location.assign("/pair");
+      return;
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
     state.memoryItems = append
@@ -623,6 +631,10 @@ function selectTab(tab) {
 
 async function fetchJson(path) {
   const response = await fetch(path, { headers: { accept: "application/json" } });
+  if (response.status === 401) {
+    window.location.assign("/pair");
+    throw new Error(`${path}: unauthorized`);
+  }
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   return response.json();
 }

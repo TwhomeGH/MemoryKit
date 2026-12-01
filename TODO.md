@@ -90,14 +90,14 @@
 - [x] Web memory browser：`/api/memory`＋scope detail（Facts／Episodes／Events）＋cursor pagination＋單筆詳情
 - [x] i18n baseline：core catalog（zh-TW／en）、dashboard 切換、`check:i18n`
 - [ ] CLI 人類輸出與 `--help` 接入 i18n
-- [ ] LAN 存取／token／TLS
+- [x] LAN 存取／per-device token（TLS 由反向代理）
 - [x] Dashboard port 預設 19322；`--port`／`MEMORYKIT_DASHBOARD_PORT` 可覆寫
 - [x] GitHub Pages deploy workflow（TypeDoc＋changelogkit `_site`）
-- [ ] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
-- [ ] device 列表／單筆撤銷／revoke-all（CLI＋admin API）
+- [x] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
+- [x] device 列表／單筆撤銷／revoke-all（CLI；v1 無 HTTP admin API）
 - [ ] queue／spool／dead-letter／commit seq／latency 指標
 - [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
-- [ ] 可選：LAN 存取與 TLS／認證
+- [ ] 可選：反向代理 TLS 部署說明
 
 ## 後續
 
