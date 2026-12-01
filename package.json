@@ -11,6 +11,10 @@
   },
   "scripts": {
     "check:i18n": "node scripts/check-i18n.mjs",
+    "docs:api:spike": "typedoc --options typedoc.json",
     "test": "node scripts/check-i18n.mjs && npm --workspaces --if-present test"
+  },
+  "devDependencies": {
+    "typedoc": "^0.28.20"
   }
 }

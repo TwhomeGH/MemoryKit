@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:01 API 文件 spike：TypeDoc 通過
+
+**類型**: 工具 · **檔案**: `typedoc.json`、`typedoc.tsconfig.json`
+
+### 問題 - 沒有 API HTML；需先確認 `.mjs` + JSDoc 的產生器
+
+### 修改
+
+- 加入 TypeDoc dev dependency 與 `docs:api:spike`。
+- `typedoc.tsconfig.json` 以 `allowJs` 納入 core `.mjs`。
+- Spike 只包 `@memorykit/core`，輸出 `Docs/api-spike`（不進 git）。
+- 實測 JSDoc CLI 對 `.mjs` 回 `There are no input files to process`；TypeDoc 可正確產生 `MemoryStore`／`recall`／`renderResume` 等頁面。
+- 決策：正式 API 文件使用 TypeDoc；JSDoc CLI 不列為第一選擇。
+
+### 邊界
+
+- 這只是 spike，尚未涵蓋 cli／daemon／mcp entry points。
+- 尚未接 changelogkit API 子站或加入正式產生測試。
+- `Migration` 出現在 MIGRATIONS 但不在 entry point，TypeDoc 給出 1 個 warning；正式設定再處理。
+
+---
+
 ## 2026.12.01 11:27 Dashboard 內容瀏覽
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/`

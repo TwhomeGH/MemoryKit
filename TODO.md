@@ -29,7 +29,7 @@
 
 ## API 參考
 
-- [ ] 以 JSDoc 註解為來源，評估 TypeDoc 或 JSDoc CLI 產生 HTML
+- [x] 以 JSDoc 註解為來源，評估 TypeDoc 或 JSDoc CLI 產生 HTML（TypeDoc spike 通過；JSDoc CLI 對 `.mjs` 回 no input files）
 - [ ] 將產物接到 changelogkit 的 `[[tool.changelog.api]]` 子站
 - [ ] 加入 API 文件產生與連結測試
 
