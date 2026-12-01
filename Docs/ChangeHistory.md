@@ -36,6 +36,7 @@
 - 點擊 scope 會自動捲到 detail panel；兩個 scope 表同步標示目前選取。
 - detail panel 支援目前列表搜尋、過濾後筆數、pretty JSON 與 superseded 標示。
 - 內容列表改為 cursor pagination：`limit=50`＋`nextCursor`／「載入更多」；排序以時間加 id，避免新寫入造成 offset 位移。
+- 新增 `GET /api/memory/item` 與詳情頁：fact 顯示完整值、來源事件、取代鏈；episode 顯示完整摘要與來源事件；event 顯示完整 payload。
 - 只讀、分頁上限 100、不新增任何寫入路徑。
 - scope 名稱保留 canonical 小寫，不受 panel heading 的 uppercase 影響。
 

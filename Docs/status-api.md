@@ -27,6 +27,7 @@
 | GET | `/api/tasks` | queue／spool 任務列表，支援篩選 |
 | GET | `/api/scopes` | scope 清單與 counts |
 | GET | `/api/memory` | 唯讀內容瀏覽：`scope`＋`type=facts\|episodes\|events` |
+| GET | `/api/memory/item` | 單筆 fact／episode／event 詳情（含來源與關聯） |
 | GET | `/api/events` | SSE：snapshot／task／event（commit）／heartbeat；支援 `sinceSeq` |
 | GET | `/api/stream` | v1：`/api/events` 的 alias |
 | POST | `/api/pair` | 規劃中：以配對碼換取 device token |
@@ -64,6 +65,18 @@ Query：
 `events` 不回傳完整 payload，只回 `payloadPreview`（最多約 600 字元）；`facts` 預設包含 superseded 版本；`episodes` 含時間範圍與來源 event ids。全部唯讀。
 
 分頁是 cursor-based：把 `nextCursor` 原樣帶回 `cursor` 取得下一頁；排序鍵為時間加 id，避免新寫入造成 offset 位移。
+
+### `/api/memory/item`
+
+Query：
+
+| 參數 | 說明 |
+| --- | --- |
+| `type` | 必填：`fact`／`episode`／`event` |
+| `id` | 必填 |
+| `scope` | 選填；有值時檢查 item 屬於該 scope |
+
+回應包含 `item`、`related`；fact 另有 `sourceEvent`、`supersededChain`，episode 另有來源 `events`（最多 100 筆）。找不到回 404。
 
 ### `/api/tasks`
 

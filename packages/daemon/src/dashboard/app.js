@@ -157,9 +157,12 @@ function renderScopes(scopes) {
   fillScopeRows($("#scope-rows-full"), scopes);
 }
 
-function memoryItem(title, value, meta) {
+function memoryItem(title, value, meta, id = null) {
   const item = document.createElement("li");
   item.className = "memory-item";
+  item.tabIndex = 0;
+  item.setAttribute("role", "button");
+  if (id) item.dataset.memoryId = id;
   const head = document.createElement("div");
   head.className = "memory-item-head";
   const strong = document.createElement("strong");
@@ -199,6 +202,137 @@ function formatPayload(text) {
   }
 }
 
+function detailSection(title, text) {
+  const section = document.createElement("section");
+  section.className = "detail-section";
+  const heading = document.createElement("h4");
+  heading.textContent = title;
+  const body = document.createElement("pre");
+  body.className = "detail-value";
+  body.textContent = text;
+  section.append(heading, body);
+  return section;
+}
+
+function closeMemoryDetail() {
+  const detail = $("#memory-detail");
+  if (detail) detail.hidden = true;
+}
+
+function renderMemoryDetail(payload) {
+  const body = $("#memory-detail-body");
+  const title = $("#memory-detail-title");
+  body.replaceChildren();
+  const item = payload.item;
+  if (payload.type === "fact") {
+    title.textContent = `${item.subject} / ${item.predicate}`;
+    body.append(
+      detailSection(t("dashboard.memory.value"), formatJsonValue(item.value)),
+      detailSection(
+        t("dashboard.memory.metadata"),
+        [
+          `${t("dashboard.memory.confidence")}: ${item.confidence}`,
+          `${t("dashboard.memory.valid_from")}: ${item.validFrom}`,
+          `${t("dashboard.memory.recorded_at")}: ${item.recordedAt}`,
+          `${t("dashboard.memory.superseded_by")}: ${item.supersededBy ?? "—"}`,
+        ].join("\n"),
+      ),
+    );
+    if (payload.sourceEvent) {
+      body.append(
+        detailSection(
+          t("dashboard.memory.source_event"),
+          formatJsonValue(payload.sourceEvent.payloadPreview),
+        ),
+      );
+    }
+    if (payload.supersededChain?.length) {
+      body.append(
+        detailSection(
+          t("dashboard.memory.superseded_chain"),
+          payload.supersededChain
+            .map((entry) => `${entry.id} · ${entry.subject}/${entry.predicate}`)
+            .join("\n"),
+        ),
+      );
+    }
+  } else if (payload.type === "episode") {
+    title.textContent = item.title;
+    body.append(
+      detailSection(t("dashboard.memory.summary"), item.summary || t("common.none")),
+      detailSection(
+        t("dashboard.memory.metadata"),
+        [
+          `${t("dashboard.memory.window")}: ${formatTime(item.startedAt)} → ${formatTime(item.endedAt)}`,
+          `${t("dashboard.memory.session")}: ${item.sessionId ?? "—"}`,
+          `${t("dashboard.memory.source")}: ${item.source}`,
+        ].join("\n"),
+      ),
+    );
+    if (payload.events?.length) {
+      body.append(
+        detailSection(
+          t("dashboard.memory.events"),
+          payload.events
+            .map(
+              (event) =>
+                `${formatTime(event.occurredAt)} · ${event.kind}\n${formatPayload(event.payloadPreview)}`,
+            )
+            .join("\n\n"),
+        ),
+      );
+    }
+  } else {
+    title.textContent = item.kind;
+    body.append(
+      detailSection(
+        t("dashboard.memory.metadata"),
+        [
+          `${t("dashboard.memory.recorded_at")}: ${item.recordedAt}`,
+          `${t("dashboard.memory.session")}: ${item.sessionId ?? "—"}`,
+          `${t("dashboard.memory.source")}: ${item.source}`,
+        ].join("\n"),
+      ),
+      detailSection(t("dashboard.memory.payload"), formatJsonValue(item.payload)),
+    );
+  }
+  if (payload.related?.length) {
+    body.append(
+      detailSection(
+        t("dashboard.memory.related"),
+        payload.related
+          .map(
+            (entry) =>
+              `${entry.type}:${entry.id}${entry.relation ? ` (${entry.relation})` : ""}`,
+          )
+          .join("\n"),
+      ),
+    );
+  }
+  $("#memory-detail").hidden = false;
+}
+
+async function openMemoryDetail(type, id) {
+  if (!state.currentScope) return;
+  const detailType =
+    type === "facts" ? "fact" : type === "episodes" ? "episode" : "event";
+  const detail = $("#memory-detail");
+  detail.hidden = false;
+  requestAnimationFrame(() => {
+    detail.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  setText("#memory-detail-title", t("dashboard.memory.loading"));
+  $("#memory-detail-body").replaceChildren();
+  try {
+    const url = `/api/memory/item?type=${encodeURIComponent(detailType)}&id=${encodeURIComponent(id)}&scope=${encodeURIComponent(state.currentScope)}`;
+    const response = await fetch(url, { headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    renderMemoryDetail(await response.json());
+  } catch (error) {
+    setText("#memory-detail-title", t("dashboard.memory.error", { error: error.message }));
+  }
+}
+
 function renderMemoryItems(type, items) {
   const list = $("#scope-memory-list");
   list.replaceChildren();
@@ -234,6 +368,7 @@ function renderMemoryItems(type, items) {
           `${item.subject} / ${item.predicate}`,
           formatJsonValue(item.value),
           `${t("dashboard.memory.confidence")} ${item.confidence ?? "—"} · ${formatTime(item.recordedAt)}${superseded}`,
+          item.id,
         ),
       );
     } else if (type === "episodes") {
@@ -242,6 +377,7 @@ function renderMemoryItems(type, items) {
           item.title,
           item.summary || "",
           `${formatTime(item.startedAt)} → ${formatTime(item.endedAt)} · ${item.eventIds?.length ?? 0} ${t("dashboard.memory.events")}`,
+          item.id,
         ),
       );
     } else {
@@ -250,6 +386,7 @@ function renderMemoryItems(type, items) {
           item.kind,
           formatPayload(item.payloadPreview),
           `${formatTime(item.occurredAt)} · ${item.source ?? "—"} · ${item.id}`,
+          item.id,
         ),
       );
     }
@@ -259,6 +396,7 @@ function renderMemoryItems(type, items) {
 async function loadMemory(type, append = false) {
   const scope = state.currentScope;
   if (!scope) return;
+  if (!append) closeMemoryDetail();
   state.memoryType = type;
   for (const button of document.querySelectorAll("[data-memory-type]")) {
     button.classList.toggle("active", button.dataset.memoryType === type);
@@ -307,6 +445,7 @@ async function loadMemory(type, append = false) {
 
 function openScope(scope) {
   state.currentScope = scope;
+  closeMemoryDetail();
   const search = $("#memory-search");
   if (search) search.value = "";
   setText("#scope-detail-name", scope);
@@ -320,6 +459,7 @@ function openScope(scope) {
 
 function closeScope() {
   state.currentScope = null;
+  closeMemoryDetail();
   $("#scope-detail").hidden = true;
   renderScopes(state.snapshot?.scopes);
 }
@@ -617,8 +757,22 @@ function wireMemoryBrowser() {
   }
   $("#scope-detail-close")?.addEventListener("click", closeScope);
   $("#memory-search")?.addEventListener("input", () => {
+    closeMemoryDetail();
     renderMemoryItems(state.memoryType, state.memoryItems);
   });
+  $("#scope-memory-list")?.addEventListener("click", (event) => {
+    const item = event.target.closest("[data-memory-id]");
+    if (item) void openMemoryDetail(state.memoryType, item.dataset.memoryId);
+  });
+  $("#scope-memory-list")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const item = event.target.closest("[data-memory-id]");
+    if (item) {
+      event.preventDefault();
+      void openMemoryDetail(state.memoryType, item.dataset.memoryId);
+    }
+  });
+  $("#memory-detail-close")?.addEventListener("click", closeMemoryDetail);
   $("#memory-more")?.addEventListener("click", () => {
     void loadMemory(state.memoryType, true);
   });

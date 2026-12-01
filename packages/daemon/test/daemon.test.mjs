@@ -486,6 +486,15 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
         (fact) => fact.subject === "api" && fact.value === "sse",
       ),
     );
+    const detail = await fetch(
+      `${info.url}/api/memory/item?type=fact&id=${encodeURIComponent(memory.items[0].id)}&scope=project:http`,
+    ).then((res) => res.json());
+    assert.equal(detail.type, "fact");
+    assert.equal(detail.item.id, memory.items[0].id);
+    const missingDetail = await fetch(
+      `${info.url}/api/memory/item?type=fact&id=missing&scope=project:http`,
+    );
+    assert.equal(missingDetail.status, 404);
     const firstPage = await fetch(
       `${info.url}/api/memory?scope=project:http&type=facts&limit=1`,
     ).then((res) => res.json());

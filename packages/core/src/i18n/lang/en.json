@@ -118,7 +118,20 @@
       "count_filtered": "{shown} / {total} items",
       "no_match": "No matching items",
       "superseded": "superseded",
-      "more": "Load more"
+      "more": "Load more",
+      "value": "Value",
+      "metadata": "Metadata",
+      "valid_from": "Valid from",
+      "recorded_at": "Recorded at",
+      "superseded_by": "Superseded by",
+      "source_event": "Source event",
+      "superseded_chain": "Superseded chain",
+      "summary": "Summary",
+      "window": "Window",
+      "session": "session",
+      "source": "Source",
+      "payload": "Payload",
+      "related": "Related"
     }
   },
   "cli": {

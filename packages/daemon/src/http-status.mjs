@@ -28,6 +28,7 @@ const MIME = {
  *   getTasks: (url: URL) => unknown,
  *   getScopes: () => unknown,
  *   getMemory?: (url: URL) => unknown,
+ *   getMemoryItem?: (url: URL) => unknown,
  *   getCommitsSince?: (sinceSeq: string) => {
  *     resync: boolean,
  *     commits: Array<Record<string, unknown>>,
@@ -43,6 +44,7 @@ export async function startHttpStatus({
   getTasks,
   getScopes,
   getMemory = null,
+  getMemoryItem = null,
   getCommitsSince = null,
   subscribe,
   logger = null,
@@ -195,6 +197,22 @@ export async function startHttpStatus({
         sendJson(res, getMemory(url));
       } catch (error) {
         sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+    if (url.pathname === "/api/memory/item") {
+      if (!getMemoryItem) {
+        sendJson(res, { error: "not found" }, 404);
+        return;
+      }
+      try {
+        sendJson(res, getMemoryItem(url));
+      } catch (error) {
+        sendJson(
+          res,
+          { error: error.message },
+          error.code === "NOT_FOUND" ? 404 : 400,
+        );
       }
       return;
     }

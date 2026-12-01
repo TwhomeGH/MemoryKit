@@ -346,6 +346,55 @@ main {
   border-radius: 0.65rem;
   padding: 0.7rem 0.8rem;
   background: rgb(0 0 0 / 12%);
+  cursor: pointer;
+}
+
+.memory-item:hover,
+.memory-item:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.memory-detail {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.memory-detail-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.memory-detail h3 {
+  margin: 0 0 0.7rem;
+  font-size: 0.95rem;
+}
+
+.detail-section {
+  margin-top: 0.7rem;
+}
+
+.detail-section h4 {
+  margin: 0 0 0.3rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.detail-value {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.4rem;
+  background: rgb(0 0 0 / 20%);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 .memory-item-head {

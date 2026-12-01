@@ -664,6 +664,89 @@ export async function startDaemon({
           }
           throw new Error("type must be facts, episodes or events");
         },
+        getMemoryItem: (url) => {
+          const type = url.searchParams.get("type");
+          const id = url.searchParams.get("id");
+          const scope = url.searchParams.get("scope");
+          if (!type || !id) throw new Error("type and id are required");
+          const checkScope = (item) => {
+            if (!item) {
+              const error = new Error(`item not found: ${id}`);
+              error.code = "NOT_FOUND";
+              throw error;
+            }
+            if (scope && item.scope !== scope) {
+              const error = new Error(`item not found in scope: ${id}`);
+              error.code = "NOT_FOUND";
+              throw error;
+            }
+            return item;
+          };
+          const eventPreview = (event) => {
+            if (!event) return null;
+            const { payload, ...rest } = event;
+            const text = JSON.stringify(payload ?? {});
+            return {
+              ...rest,
+              payloadPreview:
+                text.length > 600 ? `${text.slice(0, 599)}…` : text,
+            };
+          };
+          if (type === "fact") {
+            const item = checkScope(store.getFact(id));
+            if (!item) {
+              const error = new Error(`fact not found: ${id}`);
+              error.code = "NOT_FOUND";
+              throw error;
+            }
+            const chain = [];
+            let current = item;
+            while (current?.supersededBy && chain.length < 20) {
+              current = store.getFact(current.supersededBy);
+              if (!current) break;
+              chain.push(current);
+            }
+            return {
+              type,
+              item,
+              sourceEvent: item.sourceEventId
+                ? eventPreview(store.getEvent(item.sourceEventId))
+                : null,
+              supersededChain: chain,
+              related: store.getRelated({ type: "fact", id, limit: 20 }),
+            };
+          }
+          if (type === "episode") {
+            const item = checkScope(store.getEpisode(id));
+            if (!item) {
+              const error = new Error(`episode not found: ${id}`);
+              error.code = "NOT_FOUND";
+              throw error;
+            }
+            return {
+              type,
+              item,
+              events: item.eventIds
+                .slice(0, 100)
+                .map((eventId) => eventPreview(store.getEvent(eventId))),
+              related: store.getRelated({ type: "episode", id, limit: 20 }),
+            };
+          }
+          if (type === "event") {
+            const item = checkScope(store.getEvent(id));
+            if (!item) {
+              const error = new Error(`event not found: ${id}`);
+              error.code = "NOT_FOUND";
+              throw error;
+            }
+            return {
+              type,
+              item,
+              related: store.getRelated({ type: "event", id, limit: 20 }),
+            };
+          }
+          throw new Error("type must be fact, episode or event");
+        },
         getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),
         logger,

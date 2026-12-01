@@ -118,7 +118,20 @@
       "count_filtered": "{shown} / {total} 筆",
       "no_match": "沒有符合的項目",
       "superseded": "已被取代",
-      "more": "載入更多"
+      "more": "載入更多",
+      "value": "值",
+      "metadata": "中繼資料",
+      "valid_from": "生效時間",
+      "recorded_at": "記錄時間",
+      "superseded_by": "取代者",
+      "source_event": "來源事件",
+      "superseded_chain": "取代鏈",
+      "summary": "摘要",
+      "window": "時間範圍",
+      "session": "session",
+      "source": "來源",
+      "payload": "Payload",
+      "related": "關聯"
     }
   },
   "cli": {
