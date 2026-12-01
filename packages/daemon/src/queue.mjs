@@ -59,11 +59,13 @@ export class WriteQueue {
    * @param {{
    *   limit?: number,
    *   dispatch: (op: string, payload: Record<string, unknown>) => unknown,
+   *   metrics?: { recordWrite: Function, recordRejected: Function } | null,
    * }} input
    */
-  constructor({ limit = 1000, dispatch }) {
+  constructor({ limit = 1000, dispatch, metrics = null }) {
     this.limit = limit;
     this.dispatch = dispatch;
+    this.metrics = metrics;
     this.tasks = new Map();
     this.queue = [];
     this.submitted = 0;
@@ -108,6 +110,7 @@ export class WriteQueue {
   enqueue({ op, payload, client = null, opId = null }) {
     if (this.tasks.size >= this.limit) {
       this.rejected += 1;
+      this.metrics?.recordRejected(new QueueFullError(this.limit));
       throw new QueueFullError(this.limit);
     }
 
@@ -283,6 +286,21 @@ export class WriteQueue {
       }));
   }
 
+  /** @param {Record<string, unknown>} task @param {boolean} success @param {unknown} [error] */
+  recordMetrics(task, success, error) {
+    if (!this.metrics) return;
+    const started = Date.parse(task.startedAt);
+    const submitted = Date.parse(task.submittedAt);
+    const finished = Date.now();
+    this.metrics.recordWrite({
+      operation: task.op,
+      queueWaitMs: started - submitted,
+      executionMs: finished - started,
+      success,
+      error,
+    });
+  }
+
   /** @param {Record<string, unknown>} task @param {unknown} result @param {number}
  seq */
   recordCommit(task, result, seq, at) {
@@ -344,11 +362,13 @@ export class WriteQueue {
         this.committed += 1;
         this.lastCommitAt = now();
         task.state = "committed";
+        this.recordMetrics(task, true);
         this.recordCommit(task, result, this.commitSeq, this.lastCommitAt);
         task.resolve({ result, commitSeq: this.commitSeq });
       } catch (error) {
         this.failed += 1;
         task.state = "failed";
+        this.recordMetrics(task, false, error);
         task.reject(error);
       } finally {
         this.tasks.delete(task.opId);

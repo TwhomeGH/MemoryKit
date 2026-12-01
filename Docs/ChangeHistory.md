@@ -1,5 +1,30 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 02:14 Daemon 效能指標 v1
+
+**類型**: 可觀測性 · **檔案**: `packages/daemon/src/metrics.mjs`、`packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/spool.mjs`、`packages/cli/src/observe.mjs`、`packages/daemon/src/dashboard/`
+
+### 修改
+
+- 新增 in-memory metrics：write queue wait／execution、read latency、spool 溢寫、dead-letter 錯誤碼；預設窗口 1000 筆。
+- queue 記錄每次 write 的排隊與執行時間；read 在 daemon dispatch 層記錄。
+- spool dead-letter 透過 callback 回報 metrics，不記錄 payload。
+- `StatusSnapshot.metrics` 提供計數、p50／p95／avg／max 與 per-operation 次數。
+- CLI `memorykit status` 新增 metrics 行；dashboard 新增「效能」卡片。
+
+### 驗證
+
+- daemon 測試：write／search 後 status 有 write execution、queue wait、read latency 與 search operation 計數。
+- HTTP／dashboard 測試涵蓋 `metrics` 與新卡片 id。
+- daemon 19 tests、CLI 36 tests 通過。
+
+### 邊界
+
+- 指標只存在記憶體，daemon 重啟後歸零；不是歷史報表。
+- 不記錄 payload、fact value、token 或使用者內容。
+
+---
+
 ## 2026.12.02 01:48 修正 bundle 版 dashboard 資產缺失
 
 **類型**: 打包 · **檔案**: `scripts/copy-cli-assets.mjs`、`packages/cli/package.json`、`scripts/check-cli.mjs`、`packages/core/src/i18n/index.mjs`

@@ -41,7 +41,9 @@
       "sequence": "序列",
       "durable_fallback": "持久化備援",
       "daemon_host": "daemon＋host",
-      "build": "建置"
+      "build": "建置",
+      "metrics": "效能",
+      "daemon_window": "daemon 視窗"
     },
     "label": {
       "daemon_pid": "daemon pid",
@@ -63,7 +65,12 @@
       "version": "版本",
       "revision": "revision",
       "built": "建置時間",
-      "mcp_protocol": "MCP 協定"
+      "mcp_protocol": "MCP 協定",
+      "write_p50": "write p50",
+      "write_p95": "write p95",
+      "read_p50": "read p50",
+      "read_p95": "read p95",
+      "spilled": "已溢寫"
     },
     "table": {
       "scope": "Scope",

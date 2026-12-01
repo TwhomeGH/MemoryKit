@@ -491,6 +491,8 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     assert.equal(status.source, "daemon");
     assert.ok(status.db.bytes > 0);
     assert.equal(status.http.enabled, true);
+    assert.equal(typeof status.metrics.writes.completed, "number");
+    assert.equal(typeof status.metrics.reads.latency.count, "number");
 
     const health = await fetch(`${info.url}/healthz`).then((res) => res.json());
     assert.equal(health.ok, true);
@@ -507,11 +509,13 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     assert.match(dashboardHtml, /db-path-toggle/);
     assert.match(dashboardHtml, /db-path-full/);
     assert.match(dashboardHtml, /build-version/);
+    assert.match(dashboardHtml, /metrics-write-p50/);
     const app = await fetch(`${info.url}/assets/dashboard/app.js`);
     assert.equal(app.status, 200);
     const appText = await app.text();
     assert.match(appText, /EventSource/);
     assert.match(appText, /\/api\/version/);
+    assert.match(appText, /metrics-write-p50/);
 
     const tasks = await fetch(`${info.url}/api/tasks`).then((res) => res.json());
     assert.deepEqual(tasks.tasks, []);
@@ -839,5 +843,44 @@ test("dashboard settings 變更 port 會 live rebind，config 寫入新 port", a
     if (previousConfig === undefined) delete process.env.MEMORYKIT_CONFIG;
     else process.env.MEMORYKIT_CONFIG = previousConfig;
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("daemon 指標記錄 write／read 延遲與樣本窗口", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-metrics-"));
+  const db = join(root, "memory.db");
+  let daemon;
+  let client;
+
+  try {
+    daemon = await startDaemon({ dbPath: db });
+    client = await connectDaemon({ dbPath: db });
+    await client.write(
+      "fact.write",
+      {
+        scope: "project:test",
+        subject: "metrics",
+        predicate: "write",
+        value: "recorded",
+      },
+      { opId: "op_metrics_test" },
+    );
+    await client.read("search", {
+      scope: "project:test",
+      query: "metrics",
+      limit: 5,
+    });
+
+    const status = (await client.status()).result;
+    assert.ok(status.metrics.writes.completed >= 1);
+    assert.ok(status.metrics.writes.execution.count >= 1);
+    assert.ok(status.metrics.writes.queueWait.count >= 1);
+    assert.ok(status.metrics.reads.latency.count >= 1);
+    assert.ok(status.metrics.reads.byOperation.search >= 1);
+    assert.equal(status.metrics.window.limit, 1000);
+  } finally {
+    client?.close();
+    if (daemon) await daemon.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

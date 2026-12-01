@@ -191,7 +191,7 @@ node packages\daemon\src\cli.mjs start
 ```
 
 - `auto` 時 write 走 daemon；daemon 不在時 **write 失敗**，不默默 direct。
-- 讀取使用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon。
+- 讀取工具（recall／search／related／journal／digest／audit／session 查詢）走 daemon；`memory_status` 在 daemon 不可用時才降級讀 SQLite。
 - `auto` 會在 daemon 不在時自動啟動；`MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉自動啟動。
 
 總開關：
@@ -423,8 +423,8 @@ Codex 的 MCP／hooks／scope、OpenCode 的 MCP／plugin／scope。有 `fail` �
 `--json` 可供腳本使用。
 
 `status` 輸出 `apiVersion: 1` 的 `StatusSnapshot`：db、stats、scopes、intents、warnings。
-daemon 可用時顯示 live `queue`／`commit`／`writes`；daemon 不在時降級讀 SQLite，標
-`degraded: true`，這些欄位為 `null`。
+daemon 可用時顯示 live `queue`／`commit`／`writes`／`metrics`；daemon 不在時降級讀 SQLite，標
+`degraded: true`，這些欄位為 `null`。`metrics` 是最近 1000 筆的 write queue wait／execution、read latency、spool 與 dead-letter 錯誤碼統計，重啟後歸零。
 
 `status --watch` 輪詢同一份 snapshot，預設每 2 秒；`--interval <ms>` 可調整，`--count <n>`
 供腳本只取固定次數。`--json` 每次輸出一行 JSON。

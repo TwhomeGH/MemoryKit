@@ -100,9 +100,12 @@ function removeLine(file, lineNumber) {
  * Spool 只儲存 `acceptSpooled: true` 的寫入；預設 queue 滿仍回 QUEUE_FULL。
  *
  * @param {string} dbPath
- * @param {{ limitBytes?: number }} [options]
+ * @param {{ limitBytes?: number, onDeadLetter?: (error: unknown) => void }} [options]
  */
-export function createSpool(dbPath, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
+export function createSpool(
+  dbPath,
+  { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES, onDeadLetter = null } = {},
+) {
   const root = spoolRoot(dbPath);
 
   /** @param {{ op: string, payload: Record<string, unknown>, client?: Record<string, unknown> | null, opId?: string | null }} input */
@@ -166,6 +169,7 @@ export function createSpool(dbPath, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } =
       })}\n`,
       { encoding: "utf8", mode: 0o600 },
     );
+    onDeadLetter?.(error);
   }
 
   function stats() {

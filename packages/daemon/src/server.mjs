@@ -15,6 +15,7 @@ import {
 } from "./errors.mjs";
 import { WriteQueue } from "./queue.mjs";
 import { createSpool } from "./spool.mjs";
+import { createMetrics } from "./metrics.mjs";
 import { createLogger, logStats } from "./log.mjs";
 import { startHttpStatus } from "./http-status.mjs";
 
@@ -214,8 +215,16 @@ export async function startDaemon({
     }
   };
 
-  const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
-  const spool = createSpool(dbPath, { limitBytes: spoolLimitBytes });
+  const metrics = createMetrics();
+  const queue = new WriteQueue({
+    limit: queueLimit,
+    dispatch: dispatchWrite,
+    metrics,
+  });
+  const spool = createSpool(dbPath, {
+    limitBytes: spoolLimitBytes,
+    onDeadLetter: (error) => metrics.recordDeadLetter(error),
+  });
   let httpStatus = null;
   let httpOptions = null;
   let dashboardAuth = null;
@@ -332,6 +341,7 @@ export async function startDaemon({
         instanceId,
       },
       queue: queue.stats(),
+      metrics: metrics.snapshot(),
       spool: {
         ...spool.stats(),
         limit: spoolLimitBytes,
@@ -412,7 +422,7 @@ export async function startDaemon({
       .filter(Boolean);
 
   /** @param {string} op @param {Record<string, unknown>} payload */
-  const dispatchRead = async (op, payload) => {
+  const dispatchReadImpl = async (op, payload) => {
     switch (op) {
       case "status":
         return buildStatus();
@@ -483,6 +493,27 @@ export async function startDaemon({
         });
       default:
         throw new UnknownOperationError(op);
+    }
+  };
+
+  const dispatchRead = async (op, payload) => {
+    const startedAt = Date.now();
+    try {
+      const result = await dispatchReadImpl(op, payload);
+      metrics.recordRead({
+        operation: op,
+        durationMs: Date.now() - startedAt,
+        success: true,
+      });
+      return result;
+    } catch (error) {
+      metrics.recordRead({
+        operation: op,
+        durationMs: Date.now() - startedAt,
+        success: false,
+        error,
+      });
+      throw error;
     }
   };
 
@@ -628,6 +659,7 @@ export async function startDaemon({
               client: request.client ?? null,
               opId: request.opId ?? null,
             });
+            metrics.recordSpooled();
             logger.warn("spool.write", "write moved to spool", {
               op,
               opId: entry.opId,
@@ -645,6 +677,7 @@ export async function startDaemon({
             });
             return;
           } catch (spoolError) {
+            metrics.recordSpoolRejected(spoolError);
             logger.error("spool.full", spoolError.message, {
               op,
               code: spoolError.code,

@@ -41,7 +41,9 @@
       "sequence": "sequence",
       "durable_fallback": "durable fallback",
       "daemon_host": "daemon + host",
-      "build": "Build"
+      "build": "Build",
+      "metrics": "Metrics",
+      "daemon_window": "daemon window"
     },
     "label": {
       "daemon_pid": "daemon pid",
@@ -63,7 +65,12 @@
       "version": "version",
       "revision": "revision",
       "built": "built",
-      "mcp_protocol": "MCP protocol"
+      "mcp_protocol": "MCP protocol",
+      "write_p50": "write p50",
+      "write_p95": "write p95",
+      "read_p50": "read p50",
+      "read_p95": "read p95",
+      "spilled": "spilled"
     },
     "table": {
       "scope": "Scope",

@@ -43,6 +43,12 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
+function formatMs(value) {
+  if (!Number.isFinite(value)) return "—";
+  if (value < 1000) return `${value}ms`;
+  return `${(value / 1000).toFixed(1)}s`;
+}
+
 function formatDuration(ms) {
   if (!Number.isFinite(ms)) return "—";
   const seconds = Math.floor(ms / 1000);
@@ -521,6 +527,14 @@ function renderStatus(snapshot) {
   setText("#queue-depth", snapshot.queue ? `${snapshot.queue.depth} / ${snapshot.queue.limit}` : "—");
   setText("#queue-committed", snapshot.queue?.committed ?? "—");
   setText("#queue-failed", snapshot.queue?.failed ?? "—");
+
+  const metrics = snapshot.metrics;
+  setText("#metrics-write-p50", formatMs(metrics?.writes?.execution?.p50Ms));
+  setText("#metrics-write-p95", formatMs(metrics?.writes?.execution?.p95Ms));
+  setText("#metrics-read-p50", formatMs(metrics?.reads?.latency?.p50Ms));
+  setText("#metrics-read-p95", formatMs(metrics?.reads?.latency?.p95Ms));
+  setText("#metrics-spilled", metrics?.spool?.spilled ?? "—");
+  setText("#metrics-dead", metrics?.spool?.deadLetters ?? "—");
   setText("#commit-seq", snapshot.commit?.seq ?? "—");
   setText("#commit-retained", snapshot.commit?.retained ?? "—");
   setText("#writes-total", snapshot.writes?.total ?? "—");

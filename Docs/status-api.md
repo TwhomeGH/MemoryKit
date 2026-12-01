@@ -66,6 +66,40 @@
 
 回傳一份 `StatusSnapshot`。這是 CLI `status` 與 Web 首頁的主要資料。
 
+### 效能指標
+
+`StatusSnapshot.metrics` 是 daemon 重啟後累積的 in-memory 窗口，預設保留最近 1000 筆樣本；重啟後歸零，不是歷史報表。
+
+```json
+{
+  "window": { "limit": 1000, "writeSamples": 12, "readSamples": 40 },
+  "writes": {
+    "completed": 10,
+    "failed": 0,
+    "rejected": 2,
+    "queueWait": { "count": 12, "p50Ms": 0.2, "p95Ms": 1.1, "avgMs": 0.4, "maxMs": 1.5 },
+    "execution": { "count": 12, "p50Ms": 3.2, "p95Ms": 8.4, "avgMs": 4.0, "maxMs": 9.1 },
+    "byOperation": { "fact.write": 10 },
+    "errors": { "QUEUE_FULL": 2 }
+  },
+  "reads": {
+    "completed": 40,
+    "failed": 0,
+    "latency": { "count": 40, "p50Ms": 0.4, "p95Ms": 2.0, "avgMs": 0.7, "maxMs": 2.5 },
+    "byOperation": { "search": 30, "status": 10 },
+    "errors": {}
+  },
+  "spool": {
+    "spilled": 2,
+    "rejected": 0,
+    "deadLetters": 1,
+    "deadLetterCodes": { "INVALID_SPOOL": 1 }
+  }
+}
+```
+
+只記錄 operation、時間與錯誤碼，不記錄 payload、fact value 或使用者內容。
+
 ### `/api/memory`
 
 Query：

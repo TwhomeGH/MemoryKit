@@ -4309,11 +4309,13 @@ var WriteQueue = class {
    * @param {{
    *   limit?: number,
    *   dispatch: (op: string, payload: Record<string, unknown>) => unknown,
+   *   metrics?: { recordWrite: Function, recordRejected: Function } | null,
    * }} input
    */
-  constructor({ limit = 1e3, dispatch }) {
+  constructor({ limit = 1e3, dispatch, metrics = null }) {
     this.limit = limit;
     this.dispatch = dispatch;
+    this.metrics = metrics;
     this.tasks = /* @__PURE__ */ new Map();
     this.queue = [];
     this.submitted = 0;
@@ -4354,6 +4356,7 @@ var WriteQueue = class {
   enqueue({ op, payload, client = null, opId = null }) {
     if (this.tasks.size >= this.limit) {
       this.rejected += 1;
+      this.metrics?.recordRejected(new QueueFullError(this.limit));
       throw new QueueFullError(this.limit);
     }
     const task = {
@@ -4499,6 +4502,20 @@ var WriteQueue = class {
       submittedAt: task.submittedAt
     }));
   }
+  /** @param {Record<string, unknown>} task @param {boolean} success @param {unknown} [error] */
+  recordMetrics(task, success, error) {
+    if (!this.metrics) return;
+    const started = Date.parse(task.startedAt);
+    const submitted = Date.parse(task.submittedAt);
+    const finished = Date.now();
+    this.metrics.recordWrite({
+      operation: task.op,
+      queueWaitMs: started - submitted,
+      executionMs: finished - started,
+      success,
+      error
+    });
+  }
   /** @param {Record<string, unknown>} task @param {unknown} result @param {number}
   seq */
   recordCommit(task, result, seq, at) {
@@ -4551,11 +4568,13 @@ var WriteQueue = class {
         this.committed += 1;
         this.lastCommitAt = now2();
         task.state = "committed";
+        this.recordMetrics(task, true);
         this.recordCommit(task, result, this.commitSeq, this.lastCommitAt);
         task.resolve({ result, commitSeq: this.commitSeq });
       } catch (error) {
         this.failed += 1;
         task.state = "failed";
+        this.recordMetrics(task, false, error);
         task.reject(error);
       } finally {
         this.tasks.delete(task.opId);
@@ -4659,7 +4678,7 @@ function removeLine(file, lineNumber) {
     }
   }
 }
-function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
+function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES, onDeadLetter = null } = {}) {
   const root = spoolRoot(dbPath2);
   function append({ op, payload, client = null, opId = null }) {
     const scope = typeof payload.scope === "string" ? payload.scope : "_unknown";
@@ -4717,6 +4736,7 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
 `,
       { encoding: "utf8", mode: 384 }
     );
+    onDeadLetter?.(error);
   }
   function stats() {
     const files = spoolFiles(dbPath2);
@@ -4772,6 +4792,134 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
     return { replayed, failed };
   }
   return { root, append, list, stats, replayAll };
+}
+
+// ../daemon/src/metrics.mjs
+var DEFAULT_LIMIT2 = 1e3;
+function summarize(samples) {
+  if (samples.length === 0) {
+    return { count: 0, p50Ms: null, p95Ms: null, avgMs: null, maxMs: null };
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const at = (ratio) => sorted[Math.min(sorted.length - 1, Math.floor(ratio * sorted.length))];
+  const total = sorted.reduce((sum, value) => sum + value, 0);
+  return {
+    count: sorted.length,
+    p50Ms: Math.round(at(0.5) * 10) / 10,
+    p95Ms: Math.round(at(0.95) * 10) / 10,
+    avgMs: Math.round(total / sorted.length * 10) / 10,
+    maxMs: Math.round(sorted[sorted.length - 1] * 10) / 10
+  };
+}
+function errorCode(error) {
+  return error?.code ?? "UNKNOWN";
+}
+function createMetrics({ limit = DEFAULT_LIMIT2 } = {}) {
+  const windowLimit = Math.max(1, Number(limit) || DEFAULT_LIMIT2);
+  const queueWaitSamples = [];
+  const executionSamples = [];
+  const readSamples = [];
+  const writesByOperation = /* @__PURE__ */ new Map();
+  const readsByOperation = /* @__PURE__ */ new Map();
+  const writeErrors = /* @__PURE__ */ new Map();
+  const readErrors = /* @__PURE__ */ new Map();
+  let writesCompleted = 0;
+  let writesFailed = 0;
+  let writesRejected = 0;
+  let readsCompleted = 0;
+  let readsFailed = 0;
+  let spilled = 0;
+  let spoolRejected = 0;
+  let deadLetters = 0;
+  const deadLetterCodes = /* @__PURE__ */ new Map();
+  function push(samples, value) {
+    samples.push(Math.max(0, Number(value) || 0));
+    if (samples.length > windowLimit) {
+      samples.splice(0, samples.length - windowLimit);
+    }
+  }
+  function bump(map, key) {
+    map.set(key, (map.get(key) ?? 0) + 1);
+  }
+  return {
+    recordWrite({ operation, queueWaitMs, executionMs, success, error }) {
+      push(queueWaitSamples, queueWaitMs);
+      push(executionSamples, executionMs);
+      bump(writesByOperation, String(operation ?? "unknown"));
+      if (success) {
+        writesCompleted += 1;
+      } else {
+        writesFailed += 1;
+        bump(writeErrors, errorCode(error));
+      }
+    },
+    recordRejected(error) {
+      writesRejected += 1;
+      if (error) bump(writeErrors, errorCode(error));
+    },
+    recordRead({ operation, durationMs, success, error }) {
+      push(readSamples, durationMs);
+      bump(readsByOperation, String(operation ?? "unknown"));
+      if (success) {
+        readsCompleted += 1;
+      } else {
+        readsFailed += 1;
+        bump(readErrors, errorCode(error));
+      }
+    },
+    recordSpooled() {
+      spilled += 1;
+    },
+    recordSpoolRejected(error) {
+      spoolRejected += 1;
+      if (error) bump(writeErrors, errorCode(error));
+    },
+    recordDeadLetter(error) {
+      deadLetters += 1;
+      bump(deadLetterCodes, errorCode(error));
+    },
+    snapshot() {
+      return {
+        window: {
+          limit: windowLimit,
+          writeSamples: queueWaitSamples.length,
+          readSamples: readSamples.length
+        },
+        writes: {
+          completed: writesCompleted,
+          failed: writesFailed,
+          rejected: writesRejected,
+          queueWait: summarize(queueWaitSamples),
+          execution: summarize(executionSamples),
+          byOperation: Object.fromEntries(
+            [...writesByOperation.entries()].sort((a, b) => b[1] - a[1])
+          ),
+          errors: Object.fromEntries(
+            [...writeErrors.entries()].sort((a, b) => b[1] - a[1])
+          )
+        },
+        reads: {
+          completed: readsCompleted,
+          failed: readsFailed,
+          latency: summarize(readSamples),
+          byOperation: Object.fromEntries(
+            [...readsByOperation.entries()].sort((a, b) => b[1] - a[1])
+          ),
+          errors: Object.fromEntries(
+            [...readErrors.entries()].sort((a, b) => b[1] - a[1])
+          )
+        },
+        spool: {
+          spilled,
+          rejected: spoolRejected,
+          deadLetters,
+          deadLetterCodes: Object.fromEntries(
+            [...deadLetterCodes.entries()].sort((a, b) => b[1] - a[1])
+          )
+        }
+      };
+    }
+  };
 }
 
 // ../daemon/src/log.mjs
@@ -5531,8 +5679,16 @@ async function startDaemon({
         throw new UnknownOperationError(op);
     }
   };
-  const queue = new WriteQueue({ limit: queueLimit, dispatch: dispatchWrite });
-  const spool = createSpool(dbPath2, { limitBytes: spoolLimitBytes });
+  const metrics = createMetrics();
+  const queue = new WriteQueue({
+    limit: queueLimit,
+    dispatch: dispatchWrite,
+    metrics
+  });
+  const spool = createSpool(dbPath2, {
+    limitBytes: spoolLimitBytes,
+    onDeadLetter: (error) => metrics.recordDeadLetter(error)
+  });
   let httpStatus = null;
   let httpOptions = null;
   let dashboardAuth = null;
@@ -5638,6 +5794,7 @@ async function startDaemon({
         instanceId
       },
       queue: queue.stats(),
+      metrics: metrics.snapshot(),
       spool: {
         ...spool.stats(),
         limit: spoolLimitBytes
@@ -5708,7 +5865,7 @@ async function startDaemon({
     };
   };
   const pendingFactsFor = (scope) => queue.pendingFactWrites(scope).map(projectPendingFact).filter(Boolean);
-  const dispatchRead = async (op, payload) => {
+  const dispatchReadImpl = async (op, payload) => {
     switch (op) {
       case "status":
         return buildStatus();
@@ -5773,6 +5930,26 @@ async function startDaemon({
         });
       default:
         throw new UnknownOperationError(op);
+    }
+  };
+  const dispatchRead = async (op, payload) => {
+    const startedAt2 = Date.now();
+    try {
+      const result = await dispatchReadImpl(op, payload);
+      metrics.recordRead({
+        operation: op,
+        durationMs: Date.now() - startedAt2,
+        success: true
+      });
+      return result;
+    } catch (error) {
+      metrics.recordRead({
+        operation: op,
+        durationMs: Date.now() - startedAt2,
+        success: false,
+        error
+      });
+      throw error;
     }
   };
   const sockets = /* @__PURE__ */ new Set();
@@ -5899,6 +6076,7 @@ async function startDaemon({
               client: request.client ?? null,
               opId: request.opId ?? null
             });
+            metrics.recordSpooled();
             logger.warn("spool.write", "write moved to spool", {
               op,
               opId: entry.opId,
@@ -5916,6 +6094,7 @@ async function startDaemon({
             });
             return;
           } catch (spoolError) {
+            metrics.recordSpoolRejected(spoolError);
             logger.error("spool.full", spoolError.message, {
               op,
               code: spoolError.code,

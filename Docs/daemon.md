@@ -408,7 +408,8 @@ Minimal：
 - write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.merge`、`episode.repair_windows`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
 - read ops：`status`、`pending`、`recall`、`fact.get`、`search`、`related`、`journal`、`journal.today`、`projects`、`rollup`、`digest`、`audit`、`session.draft`、`session.latest`、`session.episode`、`session.latest_unconsolidated`、`dashboard.devices.list`、`dashboard.audit.list`
 - `recall` 支援 `includePending` 與 `minCommitSeq`；後者最多等 5 秒，逾時回 `barrier.stale: true`
-- `StatusSnapshot` 的 queue／commit／writes 欄位
+- `StatusSnapshot` 的 queue／commit／writes／metrics 欄位
+- metrics：write queue wait／execution、read latency、spool 溢寫／dead-letter 錯誤碼（in-memory 最近 1000 筆，重啟歸零）
 - CLI：`memorykit-daemon start|stop|status|pending`
 - `ensureDaemon()`：daemon 不在時可自動啟動
 - daemon client 斷線後自動重連（下一次 request）

@@ -4534,7 +4534,7 @@ function removeLine(file, lineNumber) {
     }
   }
 }
-function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
+function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES, onDeadLetter = null } = {}) {
   const root = spoolRoot(dbPath2);
   function append({ op, payload, client = null, opId = null }) {
     const scope2 = typeof payload.scope === "string" ? payload.scope : "_unknown";
@@ -4592,6 +4592,7 @@ function createSpool(dbPath2, { limitBytes = DEFAULT_SPOOL_LIMIT_BYTES } = {}) {
 `,
       { encoding: "utf8", mode: 384 }
     );
+    onDeadLetter?.(error);
   }
   function stats() {
     const files = spoolFiles(dbPath2);
@@ -5777,6 +5778,11 @@ function formatDuration(ms) {
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h${minutes % 60}m`;
 }
+function formatMs(value) {
+  if (!Number.isFinite(value)) return "\u2014";
+  if (value < 1e3) return `${value}ms`;
+  return `${(value / 1e3).toFixed(1)}s`;
+}
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return "unknown";
   if (bytes < 1024) return `${bytes} B`;
@@ -5789,6 +5795,10 @@ function formatStatusSnapshot(snapshot) {
   const writes = snapshot.writes ? `total ${snapshot.writes.total}, busy ${snapshot.writes.busy}, failed ${snapshot.writes.failed}` : "unavailable";
   const spool = snapshot.spool ? `${formatBytes(snapshot.spool.bytes)} / ${formatBytes(snapshot.spool.limit)}, files ${snapshot.spool.files}, dead ${snapshot.spool.deadLetters}` : "unavailable";
   const logs = snapshot.logs ? `${formatBytes(snapshot.logs.bytes)}, ${snapshot.logs.files} files` : "unavailable";
+  const metrics = snapshot.metrics;
+  const writeLatency = metrics?.writes?.execution;
+  const readLatency = metrics?.reads?.latency;
+  const metricsLine = metrics ? `write p50 ${formatMs(writeLatency?.p50Ms)} / p95 ${formatMs(writeLatency?.p95Ms)} (${metrics.writes.completed} ok, ${metrics.writes.failed} fail) \xB7 read p50 ${formatMs(readLatency?.p50Ms)} / p95 ${formatMs(readLatency?.p95Ms)} \xB7 spilled ${metrics.spool.spilled}, dead ${metrics.spool.deadLetters}` : "unavailable";
   const service = readServiceState(snapshot.db.path);
   const lines = [
     `MemoryKit status \xB7 ${snapshot.generatedAt ?? (/* @__PURE__ */ new Date()).toISOString()}`,
@@ -5798,6 +5808,7 @@ function formatStatusSnapshot(snapshot) {
     `db: ${snapshot.db.path} \xB7 schema ${snapshot.db.schemaVersion ?? "?"} \xB7 ${snapshot.db.bytes === null ? "size unknown" : `${(snapshot.db.bytes / 1024 / 1024).toFixed(2)} MB`}`,
     `queue: ${queue}`,
     `writes: ${writes}`,
+    `metrics: ${metricsLine}`,
     `spool: ${spool}`,
     `logs: ${logs}`,
     `data: ${snapshot.stats.scopes} scopes \xB7 ${snapshot.stats.events} events \xB7 ${snapshot.stats.facts} facts \xB7 ${snapshot.stats.episodes} episodes \xB7 ${snapshot.stats.appliedOps ?? 0} applied ops`,

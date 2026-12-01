@@ -105,6 +105,21 @@
 
           <article class="card">
             <div class="card-head">
+              <h2 data-i18n="dashboard.card.metrics">效能</h2>
+              <span class="hint" data-i18n="dashboard.card.daemon_window">daemon window</span>
+            </div>
+            <dl class="facts">
+              <div><dt data-i18n="dashboard.label.write_p50">write p50</dt><dd id="metrics-write-p50">—</dd></div>
+              <div><dt data-i18n="dashboard.label.write_p95">write p95</dt><dd id="metrics-write-p95">—</dd></div>
+              <div><dt data-i18n="dashboard.label.read_p50">read p50</dt><dd id="metrics-read-p50">—</dd></div>
+              <div><dt data-i18n="dashboard.label.read_p95">read p95</dt><dd id="metrics-read-p95">—</dd></div>
+              <div><dt data-i18n="dashboard.label.spilled">spilled</dt><dd id="metrics-spilled">—</dd></div>
+              <div><dt data-i18n="dashboard.label.dead_letters">死信</dt><dd id="metrics-dead">—</dd></div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
               <h2 data-i18n="dashboard.card.commit">Commit</h2>
               <span class="hint" data-i18n="dashboard.card.sequence">sequence</span>
             </div>

@@ -104,7 +104,7 @@
 - [x] GitHub Pages deploy workflow（TypeDoc＋changelogkit `_site`）
 - [x] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
 - [x] device 列表／單筆撤銷／revoke-all（CLI；v1 無 HTTP admin API）
-- [ ] queue／spool／dead-letter／commit seq／latency 指標
+- [x] queue／spool／dead-letter／commit seq／latency 指標（in-memory 最近 1000 筆；status／CLI／dashboard）
 - [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
 - [x] 反向代理 TLS 部署說明（`Docs/dashboard-lan.md`）
 - [x] Dashboard devices 管理頁（本機 admin：列 device、產生配對碼、撤銷）
