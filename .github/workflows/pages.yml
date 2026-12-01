@@ -48,6 +48,9 @@ jobs:
         run: pip install changelogkit==0.15.1
 
       - name: Build static site
+        env:
+          # changelogkit 的 workflow health 需要 token 才能查 action.yml runtime。
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           changelogkit export _site
           test -f _site/index.html

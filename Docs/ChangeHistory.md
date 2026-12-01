@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 13:02 修正 Pages workflow health 全部 Unknown
+
+**類型**: CI · **檔案**: `.github/workflows/pages.yml`
+
+### 問題 - `development/workflows.html` 顯示 12 actions · 0 EOL · 12 unknown
+
+原因：Pages workflow 的 `changelogkit export` 沒有帶 `GITHUB_TOKEN`，changelogkit 無法查詢各 action 的 `action.yml` runtime。
+
+### 修改
+
+- `Build static site` step 加 `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`。
+- 本機以 `gh auth token` 重建驗證：12 actions、0 EOL、0 unknown，runtime 顯示 `node24`／`composite`。
+- `Docs/ci.md` 記錄 export token 需求。
+
+### 驗證
+
+- 本機 `_site/development/workflows.html` 顯示正常。
+- 待 push 後確認 Pages 版本。
+
+---
+
 ## 2026.12.01 12:53 Pages deploy 等 artifact 可見後才部署
 
 **類型**: CI · **檔案**: `.github/workflows/pages.yml`
