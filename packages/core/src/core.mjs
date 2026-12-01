@@ -651,9 +651,23 @@ export class MemoryStore {
    *   limit?: number,
    * }} input
    */
-  listEvents({ scope, kind = null, sessionId = null, limit = DEFAULT_LIMIT }) {
+  listEvents({
+    scope,
+    kind = null,
+    sessionId = null,
+    limit = DEFAULT_LIMIT,
+    beforeOccurredAt = null,
+    beforeId = null,
+  }) {
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
+    const cursorTime = optionalTimestamp(beforeOccurredAt, "beforeOccurredAt");
+    if (cursorTime === null && beforeId === null) {
+      // no cursor
+    } else if (cursorTime === null || beforeId === null) {
+      throw new ValidationError("beforeOccurredAt and beforeId must be provided together");
+    }
+    const cursorId = beforeId === null ? null : requireText(beforeId, "beforeId");
     const clauses = ["scope_id = ?"];
     const params = [scope];
     if (kind !== null) {
@@ -664,13 +678,19 @@ export class MemoryStore {
       clauses.push("session_id = ?");
       params.push(requireText(sessionId, "sessionId"));
     }
+    if (cursorTime !== null) {
+      clauses.push(
+        "(occurred_at < ? OR (occurred_at = ? AND id < ?))",
+      );
+      params.push(cursorTime, cursorTime, cursorId);
+    }
     params.push(maxRows);
 
     return this.db
       .prepare(
         `SELECT * FROM events
          WHERE ${clauses.join(" AND ")}
-         ORDER BY occurred_at DESC
+         ORDER BY occurred_at DESC, id DESC
          LIMIT ?`,
       )
       .all(...params)
@@ -818,6 +838,8 @@ export class MemoryStore {
     asOf = null,
     includeSuperseded = false,
     limit = DEFAULT_LIMIT,
+    beforeRecordedAt = null,
+    beforeId = null,
   }) {
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     if (typeof query !== "string") {
@@ -828,6 +850,13 @@ export class MemoryStore {
     }
     const at = optionalTimestamp(asOf, "asOf") ?? now();
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
+    const cursorTime = optionalTimestamp(beforeRecordedAt, "beforeRecordedAt");
+    if (cursorTime === null && beforeId === null) {
+      // no cursor
+    } else if (cursorTime === null || beforeId === null) {
+      throw new ValidationError("beforeRecordedAt and beforeId must be provided together");
+    }
+    const cursorId = beforeId === null ? null : requireText(beforeId, "beforeId");
 
     const clauses = ["scope_id = ?"];
     const params = [scope];
@@ -855,11 +884,17 @@ export class MemoryStore {
     }
 
     params.push(maxRows);
+    if (cursorTime !== null) {
+      clauses.push(
+        "(recorded_at < ? OR (recorded_at = ? AND id < ?))",
+      );
+      params.splice(params.length - 1, 0, cursorTime, cursorTime, cursorId);
+    }
     const rows = this.db
       .prepare(
         `SELECT * FROM facts
          WHERE ${clauses.join(" AND ")}
-         ORDER BY recorded_at DESC
+         ORDER BY recorded_at DESC, id DESC
          LIMIT ?`,
       )
       .all(...params);
@@ -1651,11 +1686,25 @@ export class MemoryStore {
    *   limit?: number,
    * }} input
    */
-  listEpisodes({ scope, from = null, to = null, limit = DEFAULT_LIMIT }) {
+  listEpisodes({
+    scope,
+    from = null,
+    to = null,
+    limit = DEFAULT_LIMIT,
+    beforeStartedAt = null,
+    beforeId = null,
+  }) {
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     const fromTime = optionalTimestamp(from, "from");
     const toTime = optionalTimestamp(to, "to");
     const maxRows = normalizeLimit(limit, DEFAULT_LIMIT);
+    const cursorTime = optionalTimestamp(beforeStartedAt, "beforeStartedAt");
+    if (cursorTime === null && beforeId === null) {
+      // no cursor
+    } else if (cursorTime === null || beforeId === null) {
+      throw new ValidationError("beforeStartedAt and beforeId must be provided together");
+    }
+    const cursorId = beforeId === null ? null : requireText(beforeId, "beforeId");
 
     const clauses = ["scope_id = ?"];
     const params = [scope];
@@ -1667,13 +1716,19 @@ export class MemoryStore {
       clauses.push("started_at <= ?");
       params.push(toTime);
     }
+    if (cursorTime !== null) {
+      clauses.push(
+        "(started_at < ? OR (started_at = ? AND id < ?))",
+      );
+      params.push(cursorTime, cursorTime, cursorId);
+    }
     params.push(maxRows);
 
     return this.db
       .prepare(
         `SELECT * FROM episodes
          WHERE ${clauses.join(" AND ")}
-         ORDER BY started_at DESC
+         ORDER BY started_at DESC, id DESC
          LIMIT ?`,
       )
       .all(...params)

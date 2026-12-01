@@ -48,6 +48,7 @@ Query：
 | `scope` | 必填；精確 scope 或 alias |
 | `type` | `facts`（預設）／`episodes`／`events` |
 | `limit` | 1–100；預設 20 |
+| `cursor` | 上一頁回傳的 `nextCursor`；first page 省略 |
 
 回應形狀：
 
@@ -55,11 +56,14 @@ Query：
 {
   "scope": "project:openbuildnet",
   "type": "episodes",
-  "items": []
+  "items": [],
+  "nextCursor": null
 }
 ```
 
 `events` 不回傳完整 payload，只回 `payloadPreview`（最多約 600 字元）；`facts` 預設包含 superseded 版本；`episodes` 含時間範圍與來源 event ids。全部唯讀。
+
+分頁是 cursor-based：把 `nextCursor` 原樣帶回 `cursor` 取得下一頁；排序鍵為時間加 id，避免新寫入造成 offset 位移。
 
 ### `/api/tasks`
 

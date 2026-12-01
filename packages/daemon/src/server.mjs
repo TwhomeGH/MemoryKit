@@ -21,6 +21,28 @@ import { startHttpStatus } from "./http-status.mjs";
 const SERVER_VERSION = "0.1.0";
 const DEFAULT_SPOOL_LIMIT_BYTES = 64 * 1024 * 1024;
 
+function encodeMemoryCursor(value) {
+  return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+}
+
+function decodeMemoryCursor(value) {
+  if (!value) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    throw new Error("invalid cursor");
+  }
+  if (
+    !parsed ||
+    typeof parsed.at !== "string" ||
+    typeof parsed.id !== "string"
+  ) {
+    throw new Error("invalid cursor");
+  }
+  return parsed;
+}
+
 /** @param {net.Socket} socket @param {Record<string, unknown>} value */
 function writeLine(socket, value) {
   if (!socket.destroyed) {
@@ -589,29 +611,47 @@ export async function startDaemon({
           const limit = Number.isInteger(requested)
             ? Math.min(Math.max(requested, 1), 100)
             : 20;
+          const cursor = decodeMemoryCursor(url.searchParams.get("cursor"));
+          const page = (items, at) => ({
+            scope,
+            type,
+            items,
+            nextCursor:
+              items.length === limit
+                ? encodeMemoryCursor({
+                    at: at(items[items.length - 1]),
+                    id: items[items.length - 1].id,
+                  })
+                : null,
+          });
           if (type === "facts") {
-            return {
+            const items = store.recall({
               scope,
-              type,
-              items: store.recall({
-                scope,
-                includeSuperseded: true,
-                limit,
-              }),
-            };
+              includeSuperseded: true,
+              limit,
+              beforeRecordedAt: cursor?.at ?? null,
+              beforeId: cursor?.id ?? null,
+            });
+            return page(items, (item) => item.recordedAt);
           }
           if (type === "episodes") {
-            return {
+            const items = store.listEpisodes({
               scope,
-              type,
-              items: store.listEpisodes({ scope, limit }),
-            };
+              limit,
+              beforeStartedAt: cursor?.at ?? null,
+              beforeId: cursor?.id ?? null,
+            });
+            return page(items, (item) => item.startedAt);
           }
           if (type === "events") {
-            return {
-              scope,
-              type,
-              items: store.listEvents({ scope, limit }).map((event) => {
+            const items = store
+              .listEvents({
+                scope,
+                limit,
+                beforeOccurredAt: cursor?.at ?? null,
+                beforeId: cursor?.id ?? null,
+              })
+              .map((event) => {
                 const { payload, ...rest } = event;
                 const text = JSON.stringify(payload ?? {});
                 return {
@@ -619,8 +659,8 @@ export async function startDaemon({
                   payloadPreview:
                     text.length > 600 ? `${text.slice(0, 599)}…` : text,
                 };
-              }),
-            };
+              });
+            return page(items, (item) => item.occurredAt);
           }
           throw new Error("type must be facts, episodes or events");
         },

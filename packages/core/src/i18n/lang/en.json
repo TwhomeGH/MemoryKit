@@ -117,7 +117,8 @@
       "search": "Search this list…",
       "count_filtered": "{shown} / {total} items",
       "no_match": "No matching items",
-      "superseded": "superseded"
+      "superseded": "superseded",
+      "more": "Load more"
     }
   },
   "cli": {

@@ -24,6 +24,7 @@ const state = {
   currentScope: null,
   memoryType: "facts",
   memoryItems: [],
+  memoryCursor: null,
 };
 
 const TABS = ["overview", "tasks", "events", "scopes"];
@@ -255,26 +256,48 @@ function renderMemoryItems(type, items) {
   }
 }
 
-async function loadMemory(type) {
+async function loadMemory(type, append = false) {
   const scope = state.currentScope;
   if (!scope) return;
   state.memoryType = type;
   for (const button of document.querySelectorAll("[data-memory-type]")) {
     button.classList.toggle("active", button.dataset.memoryType === type);
   }
+  if (!append) {
+    state.memoryItems = [];
+    state.memoryCursor = null;
+  }
+  const more = $("#memory-more");
+  if (more) {
+    more.disabled = true;
+    if (!append) more.hidden = true;
+  }
   setText("#scope-detail-meta", t("dashboard.memory.loading"));
   try {
+    const cursor = append && state.memoryCursor
+      ? `&cursor=${encodeURIComponent(state.memoryCursor)}`
+      : "";
     const response = await fetch(
-      `/api/memory?scope=${encodeURIComponent(scope)}&type=${type}&limit=100`,
+      `/api/memory?scope=${encodeURIComponent(scope)}&type=${type}&limit=50${cursor}`,
       { headers: { accept: "application/json" } },
     );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
-    state.memoryItems = payload.items ?? [];
+    state.memoryItems = append
+      ? [...state.memoryItems, ...(payload.items ?? [])]
+      : payload.items ?? [];
+    state.memoryCursor = payload.nextCursor ?? null;
+    if (more) {
+      more.hidden = !state.memoryCursor;
+      more.disabled = false;
+    }
     renderMemoryItems(type, state.memoryItems);
   } catch (error) {
-    state.memoryItems = [];
-    renderMemoryItems(type, []);
+    if (more) {
+      more.hidden = true;
+      more.disabled = false;
+    }
+    renderMemoryItems(type, state.memoryItems);
     setText(
       "#scope-detail-meta",
       t("dashboard.memory.error", { error: error.message }),
@@ -595,6 +618,9 @@ function wireMemoryBrowser() {
   $("#scope-detail-close")?.addEventListener("click", closeScope);
   $("#memory-search")?.addEventListener("input", () => {
     renderMemoryItems(state.memoryType, state.memoryItems);
+  });
+  $("#memory-more")?.addEventListener("click", () => {
+    void loadMemory(state.memoryType, true);
   });
   for (const button of document.querySelectorAll("[data-memory-type]")) {
     button.addEventListener("click", () => {

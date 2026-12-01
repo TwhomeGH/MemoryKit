@@ -87,7 +87,7 @@
 - [x] CLI `memorykit status --watch`（無 port、可腳本）
 - [x] CLI `memorykit tail`（events／tasks polling，--scope／--kind／--json）
 - [x] Web dashboard（唯讀靜態頁；預設 127.0.0.1:19322）
-- [x] Web memory browser：`/api/memory`＋scope detail（Facts／Episodes／Events）
+- [x] Web memory browser：`/api/memory`＋scope detail（Facts／Episodes／Events）＋cursor pagination
 - [x] i18n baseline：core catalog（zh-TW／en）、dashboard 切換、`check:i18n`
 - [ ] CLI 人類輸出與 `--help` 接入 i18n
 - [ ] LAN 存取／token／TLS

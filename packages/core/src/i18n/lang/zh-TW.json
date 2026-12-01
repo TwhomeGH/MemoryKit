@@ -117,7 +117,8 @@
       "search": "搜尋目前列表…",
       "count_filtered": "{shown} / {total} 筆",
       "no_match": "沒有符合的項目",
-      "superseded": "已被取代"
+      "superseded": "已被取代",
+      "more": "載入更多"
     }
   },
   "cli": {

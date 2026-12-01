@@ -470,6 +470,12 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
       predicate: "marker",
       value: "sse",
     });
+    await client.write("fact.write", {
+      scope: "project:http",
+      subject: "api",
+      predicate: "second",
+      value: "cursor",
+    });
     client.close();
 
     const memory = await fetch(
@@ -480,6 +486,16 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
         (fact) => fact.subject === "api" && fact.value === "sse",
       ),
     );
+    const firstPage = await fetch(
+      `${info.url}/api/memory?scope=project:http&type=facts&limit=1`,
+    ).then((res) => res.json());
+    assert.equal(firstPage.items.length, 1);
+    assert.ok(firstPage.nextCursor);
+    const secondPage = await fetch(
+      `${info.url}/api/memory?scope=project:http&type=facts&limit=1&cursor=${encodeURIComponent(firstPage.nextCursor)}`,
+    ).then((res) => res.json());
+    assert.equal(secondPage.items.length, 1);
+    assert.notEqual(secondPage.items[0].id, firstPage.items[0].id);
     const badMemory = await fetch(
       `${info.url}/api/memory?scope=project:http&type=unknown`,
     );

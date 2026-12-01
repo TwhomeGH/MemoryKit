@@ -332,6 +332,15 @@ main {
   border-color: var(--accent);
 }
 
+.memory-more {
+  margin-top: 0.7rem;
+}
+
+.memory-more:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
 .memory-item {
   border: 1px solid var(--line);
   border-radius: 0.65rem;
