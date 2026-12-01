@@ -11,7 +11,17 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { MemoryStore, createHostLogger, isServicePaused, resolveScope } from "@memorykit/core";
+import {
+  MemoryStore,
+  configFilePath,
+  createHostLogger,
+  isServicePaused,
+  readMemoryKitConfig,
+  resolveDashboardConfig,
+  resolveDbPath,
+  resolveScope,
+  writeMemoryKitConfig,
+} from "@memorykit/core";
 
 import { ensureDaemon, connectDaemon } from "@memorykit/daemon";
 
@@ -41,6 +51,7 @@ Commands:
   archive  Write a verified snapshot + manifest to a directory (--output <dir>)
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
+  config   Show or set persistent DB/dashboard settings
   service  Start, stop, restart or inspect the daemon + pause flag
   dashboard  Pair a device, list/revoke devices, or show auth audit
   spool    List or replay daemon spool entries
@@ -60,7 +71,7 @@ Commands:
 
 Options:
   --scope <id>        MemoryKit scope (default: project:<repo name>)
-  --db <path>         SQLite path (default: MEMORYKIT_DB or ~/.memorykit/memory.db)
+  --db <path>         SQLite path (default: MEMORYKIT_DB, config.json, then ~/.memorykit/memory.db)
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
@@ -107,7 +118,7 @@ function defaultScope() {
 }
 
 function dbPath(value) {
-  return value || process.env.MEMORYKIT_DB || join(homedir(), ".memorykit", "memory.db");
+  return resolveDbPath({ explicit: value || null, env: process.env });
 }
 
 function isHookCommand(value) {
@@ -393,6 +404,7 @@ const scope = resolveScope({
 
 if (
   command !== "import" &&
+  command !== "config" &&
   command !== "service" &&
   command !== "dashboard" &&
   command !== "spool" &&
@@ -402,6 +414,77 @@ if (
 ) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
   process.exit(1);
+}
+
+if (command === "config") {
+  const action = options._?.[0] ?? "show";
+  try {
+    if (action === "show" || action === "init") {
+      const stored = readMemoryKitConfig();
+      const dashboard = resolveDashboardConfig({
+        env: process.env,
+        config: stored,
+      });
+      const result = {
+        action: "show",
+        path: configFilePath(),
+        exists: stored.exists,
+        db: resolveDbPath({ env: process.env }),
+        dashboard,
+        data: stored.data,
+      };
+      process.stdout.write(
+        options.json
+          ? `${JSON.stringify(result, null, 2)}\n`
+          : [
+              `config: ${result.path} (${result.exists ? "exists" : "defaults"})`,
+              `db: ${result.db}`,
+              `dashboard: ${dashboard.host}:${dashboard.port} localTrust=${dashboard.localTrust} trustProxy=${dashboard.trustProxy}`,
+              "",
+            ].join("\n"),
+      );
+      process.exit(0);
+    }
+    if (action === "set") {
+      const key = options._?.[1];
+      const value = options._?.[2];
+      if (!key || value === undefined) {
+        throw new Error("config set requires <key> <value>");
+      }
+      const patch = {};
+      if (key === "db") {
+        if (String(value).trim() === "") throw new Error("config db cannot be empty");
+        patch.db = value;
+      } else if (key === "dashboard.host") {
+        if (String(value).trim() === "") throw new Error("dashboard host cannot be empty");
+        patch.dashboard = { host: String(value) };
+      } else if (key === "dashboard.port") {
+        const port = Number(value);
+        if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+          throw new Error("dashboard.port must be 1-65535");
+        }
+        patch.dashboard = { port };
+      } else if (key === "dashboard.localTrust" || key === "dashboard.trustProxy") {
+        if (!["true", "false"].includes(String(value))) {
+          throw new Error(`${key} must be true or false`);
+        }
+        patch.dashboard = { [key.slice("dashboard.".length)]: value === "true" };
+      } else {
+        throw new Error(`unknown config key: ${key}`);
+      }
+      const written = writeMemoryKitConfig(patch);
+      process.stdout.write(
+        options.json
+          ? `${JSON.stringify({ action: "set", path: written.path, data: written.data }, null, 2)}\n`
+          : `config updated: ${written.path}\n`,
+      );
+      process.exit(0);
+    }
+    throw new Error(`unknown config action: ${action}`);
+  } catch (error) {
+    fail(error);
+    process.exit(1);
+  }
 }
 
 if (command === "service") {

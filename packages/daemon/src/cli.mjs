@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { readMemoryKitConfig, resolveDashboardConfig, resolveDbPath } from "@memorykit/core";
 
 import { connectDaemon } from "./client.mjs";
 import { startDaemon } from "./server.mjs";
@@ -30,7 +29,7 @@ function parseOptions(args) {
 }
 
 function dbPath() {
-  return options.db || process.env.MEMORYKIT_DB || join(homedir(), ".memorykit", "memory.db");
+  return resolveDbPath({ explicit: options.db || null, env: process.env });
 }
 
 function fail(error) {
@@ -47,20 +46,22 @@ async function main() {
     );
     const httpEnabled =
       options["no-http"] !== true && process.env.MEMORYKIT_HTTP !== "0";
-    const httpPort = Number(
-      options["http-port"] || process.env.MEMORYKIT_DASHBOARD_PORT || 19322,
-    );
-    const httpHost = options.lan
-      ? "0.0.0.0"
-      : options["http-host"] ||
-        process.env.MEMORYKIT_DASHBOARD_HOST ||
-        "127.0.0.1";
-    const httpLocalTrust =
-      options["no-local-trust"] !== true &&
-      process.env.MEMORYKIT_DASHBOARD_LOCAL_TRUST !== "0";
-    const httpTrustProxy =
-      options["trust-proxy"] === true ||
-      process.env.MEMORYKIT_DASHBOARD_TRUST_PROXY === "1";
+    const stored = readMemoryKitConfig();
+    const dashboard = resolveDashboardConfig({
+      cli: {
+        lan: options.lan === true,
+        host: options["http-host"],
+        port: options["http-port"],
+        noLocalTrust: options["no-local-trust"] === true,
+        trustProxy: options["trust-proxy"] === true,
+      },
+      env: process.env,
+      config: stored,
+    });
+    const httpPort = dashboard.port;
+    const httpHost = dashboard.host;
+    const httpLocalTrust = dashboard.localTrust;
+    const httpTrustProxy = dashboard.trustProxy;
     const daemon = await startDaemon({
       dbPath: db,
       queueLimit: Number(options["queue-limit"] || 1000),

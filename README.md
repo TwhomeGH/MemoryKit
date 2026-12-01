@@ -82,7 +82,8 @@ node packages\mcp\src\index.mjs
 
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
-| `MEMORYKIT_DB` | `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
+| `MEMORYKIT_CONFIG` | `~/.memorykit/config.json` | 使用者設定檔路徑 |
+| `MEMORYKIT_DB` | config `db` 或 `~/.memorykit/memory.db` | 共用 SQLite 路徑 |
 | `MEMORYKIT_PROJECT` | `project:<repo root>` | 選填；覆寫自動推導的 scope |
 | `MEMORYKIT_DAEMON` | `off` | `off`／`auto`；`auto` 時寫入走 daemon |
 | `MEMORYKIT_ACCEPT_SPOOLED` | `0` | `1` 時 queue 滿可寫入 daemon spool（回應標 `spooled`） |
@@ -92,13 +93,40 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_DASHBOARD_LOCAL_TRUST` | `1` | `0` 時 localhost 也需 device cookie；反向代理模式必設 |
 | `MEMORYKIT_DASHBOARD_TRUST_PROXY` | `0` | `1` 時信任 `X-Forwarded-Proto: https` 並加 Secure cookie |
 
+### 設定檔（建議）
+
+DB 與 dashboard 預設值可存在使用者設定檔，不必每次帶 `--db`：
+
+```powershell
+memorykit config set db H:\MemoryKit\data\memory.db
+memorykit config set dashboard.port 19322
+memorykit config show
+```
+
+預設位置：
+
+```text
+~/.memorykit/config.json
+```
+
+解析順序：
+
+```text
+--db / CLI 旗標
+→ MEMORYKIT_DB / 對應環境變數
+→ config.json
+→ 預設值
+```
+
+設定檔只存本機環境資訊，不進 git；MCP、plugin、CLI 與 daemon 共用同一份 DB 設定。
+
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 
 daemon 模式（Phase 1b）：
 
 ```powershell
-node packages\daemon\src\cli.mjs start --db H:\MemoryKit\data\memory.db
+node packages\daemon\src\cli.mjs start
 # MCP env: MEMORYKIT_DAEMON=auto
 ```
 
@@ -135,20 +163,20 @@ LAN 模式：
 
 ```powershell
 # 由 daemon CLI 直接啟動（或設定 MEMORYKIT_DASHBOARD_HOST=0.0.0.0 後用 service start）
-node packages\daemon\src\cli.mjs start --db H:\MemoryKit\data\memory.db --lan
+node packages\daemon\src\cli.mjs start --lan
 
 # 在主機產生一次性配對碼
-node packages\cli\src\index.mjs dashboard pair --db H:\MemoryKit\data\memory.db --label "平板"
+node packages\cli\src\index.mjs dashboard pair --label "平板"
 ```
 
 然後在手機／平板開 `http://<主機 IP>:19322/pair`，輸入配對碼。裝置會取得 HttpOnly
 cookie；localhost 預設免 token，遠端必須配對。管理已配對裝置：
 
 ```powershell
-memorykit dashboard devices --db H:\MemoryKit\data\memory.db
-memorykit dashboard revoke <device-id> --db H:\MemoryKit\data\memory.db
-memorykit dashboard revoke-all --db H:\MemoryKit\data\memory.db
-memorykit dashboard audit --db H:\MemoryKit\data\memory.db --limit 20
+memorykit dashboard devices
+memorykit dashboard revoke <device-id>
+memorykit dashboard revoke-all
+memorykit dashboard audit --limit 20
 ```
 
 LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard

@@ -7,10 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { homedir } from "node:os";
-
-import { MemoryStore, ConflictError, NotFoundError, ValidationError, resolveScope, isServicePaused } from "@memorykit/core";
+import { MemoryStore, ConflictError, NotFoundError, ValidationError, resolveDbPath, resolveScope, isServicePaused } from "@memorykit/core";
 import { ensureDaemon as ensureDaemonProcess } from "@memorykit/daemon";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -28,7 +25,7 @@ function defaultScope() {
 }
 
 function dbPath() {
-  return process.env.MEMORYKIT_DB || join(homedir(), ".memorykit", "memory.db");
+  return resolveDbPath({ env: process.env });
 }
 
 function scopeFrom(args) {

@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 16:18 使用者設定檔：DB 與 dashboard 預設值
+
+**類型**: 功能 · **檔案**: `packages/core/src/config.mjs`、`packages/cli/src/index.mjs`、`packages/daemon/src/cli.mjs`
+
+### 問題 - 每次 CLI 都要重複 `--db`；db/dashboard 設定沒有共同來源
+
+### 修改
+
+- 新增 `~/.memorykit/config.json`（可用 `MEMORYKIT_CONFIG` 覆寫）。
+- DB 解析：`--db` → `MEMORYKIT_DB` → `config.db` → `~/.memorykit/memory.db`。
+- Dashboard 解析：CLI → 環境變數 → `config.dashboard` → 預設值。
+- CLI：`config show`、`config set db`、`config set dashboard.host|port|localTrust|trustProxy`。
+- MCP、OpenCode plugin、CLI、daemon 共用同一個 resolver。
+- 設定檔只存本機環境資訊，不進 git。
+
+### 驗證
+
+- core config resolver：檔案不存在、db/dashboard 讀寫、CLI／env 覆寫。
+- cli：`config set/show` 使用 `MEMORYKIT_CONFIG`，不必帶 `--db`。
+- 完整套件：core 39 / cli 31 / daemon 14 / mcp 8 / plugin 3；i18n 168 keys。
+
+---
+
 ## 2026.12.01 16:05 changelogkit 文件分組
 
 **類型**: 文件 · **檔案**: `.changelog.toml`

@@ -13,10 +13,14 @@ import {
   MemoryStore,
   MIGRATIONS,
   NotFoundError,
+  readMemoryKitConfig,
+  resolveDashboardConfig,
+  resolveDbPath,
   resolveScope,
   SCHEMA_VERSION,
   SchemaVersionError,
   ValidationError,
+  writeMemoryKitConfig,
 } from "../src/index.mjs";
 import { SCHEMA } from "../src/schema.mjs";
 
@@ -1878,5 +1882,40 @@ test("dashboard 配對碼建立 device、驗證 token，撤銷後立即失效", 
     assert.equal(JSON.stringify(audit).includes(pairing.code), false);
   } finally {
     store.close();
+  }
+});
+
+test("config 檔案提供 db 與 dashboard 預設，CLI/env 可覆寫", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-config-"));
+  const configPath = join(root, "config.json");
+  const env = { MEMORYKIT_CONFIG: configPath };
+  try {
+    assert.equal(readMemoryKitConfig({ env }).exists, false);
+    writeMemoryKitConfig(
+      {
+        db: join(root, "memory.db"),
+        dashboard: { host: "0.0.0.0", port: 19323, localTrust: false, trustProxy: true },
+      },
+      { env },
+    );
+    const stored = readMemoryKitConfig({ env });
+    assert.equal(stored.exists, true);
+    assert.equal(stored.data.db, join(root, "memory.db"));
+    assert.equal(resolveDbPath({ env }), join(root, "memory.db"));
+    assert.equal(
+      resolveDbPath({ env, explicit: join(root, "explicit.db") }),
+      join(root, "explicit.db"),
+    );
+    assert.equal(
+      resolveDbPath({ env: { ...env, MEMORYKIT_DB: join(root, "env.db") } }),
+      join(root, "env.db"),
+    );
+    const dashboard = resolveDashboardConfig({ env, config: stored });
+    assert.equal(dashboard.host, "0.0.0.0");
+    assert.equal(dashboard.port, 19323);
+    assert.equal(dashboard.localTrust, false);
+    assert.equal(dashboard.trustProxy, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

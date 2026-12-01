@@ -18,6 +18,13 @@ function run(args) {
   });
 }
 
+function runWithEnv(args, extraEnv) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, MEMORYKIT_DB: "", MEMORYKIT_PROJECT: "", ...extraEnv },
+  });
+}
+
 function runHook(args, payload) {
   return spawnSync(process.execPath, [cli, ...args], {
     input: JSON.stringify(payload),
@@ -1205,5 +1212,30 @@ test("applied-ops prune 預設 dry-run，--apply 才刪除", () => {
     } finally {
       run(["service", "stop", "--db", path]);
     }
+  });
+});
+
+test("config set/show 使用 MEMORYKIT_CONFIG，不必每次帶 --db", () => {
+  withDatabase((dbPath, root) => {
+    const configPath = join(root, "config.json");
+    const env = { MEMORYKIT_CONFIG: configPath };
+    const set = runWithEnv(["config", "set", "db", dbPath, "--json"], env);
+    assert.equal(set.status, 0, set.stderr);
+    const written = JSON.parse(set.stdout);
+    assert.equal(written.data.db, dbPath);
+
+    const port = runWithEnv(
+      ["config", "set", "dashboard.port", "19324", "--json"],
+      env,
+    );
+    assert.equal(port.status, 0, port.stderr);
+    assert.equal(JSON.parse(port.stdout).data.dashboard.port, 19324);
+
+    const shown = runWithEnv(["config", "show", "--json"], env);
+    assert.equal(shown.status, 0, shown.stderr);
+    const result = JSON.parse(shown.stdout);
+    assert.equal(result.db, dbPath);
+    assert.equal(result.dashboard.port, 19324);
+    assert.equal(result.exists, true);
   });
 });

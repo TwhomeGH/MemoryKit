@@ -1,6 +1,15 @@
 export { MemoryStore, STATUS_API_VERSION } from "./core.mjs";
 export { openDatabase, openDatabaseReadOnly } from "./db.mjs";
 export {
+  configFilePath,
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_DB_PATH,
+  readMemoryKitConfig,
+  resolveDashboardConfig,
+  resolveDbPath,
+  writeMemoryKitConfig,
+} from "./config.mjs";
+export {
   isServicePaused,
   readServiceState,
   serviceStatePath,

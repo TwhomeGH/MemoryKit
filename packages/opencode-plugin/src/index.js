@@ -5,10 +5,7 @@
  * 而不是改寫使用者輸入。任何失敗都只寫 log，不阻斷 session。
  */
 
-import { homedir } from "node:os";
-import { join } from "node:path";
-
-import { MemoryStore, createHostLogger, isServicePaused, resolveScope } from "@memorykit/core";
+import { MemoryStore, createHostLogger, isServicePaused, resolveDbPath, resolveScope } from "@memorykit/core";
 
 const PLUGIN_ID = "memorykit";
 const CONTEXT_KEY = "memorykit-context";
@@ -22,11 +19,10 @@ function log(level, code, message, fields = {}) {
 }
 
 function dbPath(options) {
-  return (
-    options?.dbPath ||
-    process.env.MEMORYKIT_DB ||
-    join(homedir(), ".memorykit", "memory.db")
-  );
+  return resolveDbPath({
+    explicit: options?.dbPath || null,
+    env: process.env,
+  });
 }
 
 // OpenCode 2.4.2 的 `Plugin.define()` 只是回傳原物件；這裡直接提供相同形狀，
