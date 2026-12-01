@@ -410,7 +410,7 @@ episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` �
 `episodeWindowMismatches` 會列出不一致的 episode。
 
 `digest` 是唯讀主題視圖：事實依 `subject` 前綴分組，episode 用標題／摘要關鍵字對應；
-無法對應的 episode 放 `unthemedEpisodes`。可加 `--max-themes` 限制主題數，超過時合併為 `other`。
+無法對應的 episode 放 `unthemedEpisodes`。同一主題內重複標題會收斂成 `episodeGroups`（count／first／last）。可加 `--max-themes` 限制主題數，超過時合併為 `other`。
 
 `rollup` 產生專案層級的近期摘要（預設 30 天）：目前事實＋期間內 episodes，輸出長度
 有上限。`--json` 給腳本用，`--no-facts` 只列工作。`resume --rollup-days <n>` 可選擇

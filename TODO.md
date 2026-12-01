@@ -133,7 +133,8 @@
 - [x] `BEGIN IMMEDIATE`＋`busy_timeout`（C1–C4 強化）
 - [x] `domain:media`／`domain:rtmp` 基礎事實
 - [x] 主題式長期 digest v1：`memory_digest`／`memorykit digest`（唯讀分組）
-- [ ] 主題式 digest 的跨 episode 歸納與衝突整理
+- [x] 主題式 digest v1.1：重複 episode 分組、same-key 觀察與 theme summary
+- [ ] 主題式 digest 的語意歸納（需人工確認）
 - [ ] 自動排程 archive／prune（目前為明確指令）
 - [x] CLI 匯出／匯入（merge）
 - [ ] 定期備份／排程

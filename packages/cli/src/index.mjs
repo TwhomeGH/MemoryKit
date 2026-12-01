@@ -835,7 +835,16 @@ try {
         lines.push(
           `## ${theme.title}（${theme.factCount} facts, ${theme.episodeCount} episodes）`,
           "",
+          `- ${theme.summary}`,
         );
+        for (const group of theme.episodeGroups) {
+          if (group.count > 1) {
+            lines.push(
+              `- 重複 ${group.count} 次 · ${group.title}（${group.firstStartedAt.slice(0, 10)} → ${group.lastEndedAt.slice(0, 10)}）`,
+            );
+          }
+        }
+        lines.push("");
         for (const fact of theme.facts) {
           lines.push(
             `- 事實 ${fact.subject}/${fact.predicate}: ${shortValue(fact.value)}`,

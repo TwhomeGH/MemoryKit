@@ -8,6 +8,7 @@
 
 - 新增 `buildProjectDigest`：事實依 `subject` 前綴分組，episode 用標題／摘要關鍵字對應主題。
 - 輸出 `themes`、`unthemedEpisodes`、每個主題的 facts／episodes／references／same-key 觀察。
+- 主題加上 deterministic `summary` 與 `episodeGroups`：重複標題會收斂成 count／first／last，不生成未引用句子。
 - `maxThemes` 超過時合併為 `other`。
 - 新增 CLI `memorykit digest --days 90 --max-themes 10` 與 MCP `memory_digest`。
 - 全程唯讀，不寫入 fact／episode，也不放進預設 resume。

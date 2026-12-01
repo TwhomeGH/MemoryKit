@@ -1064,6 +1064,13 @@ test("buildProjectDigest 依 subject 前綴分組，並標記 unthemed episode",
   });
   store.createEpisode({
     scope,
+    title: "RTMP GOP 檢查",
+    summary: "第二次檢查 rtmp.gop",
+    startedAt: "2026-12-01T01:20:00.000Z",
+    endedAt: "2026-12-01T01:30:00.000Z",
+  });
+  store.createEpisode({
+    scope,
     title: "Media codec 筆記",
     summary: "media.codec 與 timestamp",
     startedAt: "2026-12-01T02:00:00.000Z",
@@ -1088,10 +1095,13 @@ test("buildProjectDigest 依 subject 前綴分組，並標記 unthemed episode",
     ["media", "opencode", "rtmp"],
   );
   assert.equal(digest.factCount, 3);
-  assert.equal(digest.episodeCount, 3);
+  assert.equal(digest.episodeCount, 4);
   const rtmp = digest.themes.find((theme) => theme.key === "rtmp");
   assert.equal(rtmp.factCount, 1);
-  assert.equal(rtmp.episodes.length, 1);
+  assert.equal(rtmp.episodes.length, 2);
+  assert.equal(rtmp.episodeGroups.length, 1);
+  assert.equal(rtmp.episodeGroups[0].count, 2);
+  assert.match(rtmp.summary, /1 facts · 2 episodes/);
   assert.equal(rtmp.episodes[0].title, "RTMP GOP 檢查");
   assert.equal(digest.unthemedEpisodes.length, 1);
   assert.equal(digest.unthemedEpisodes[0].title, "一般部署筆記");

@@ -2887,6 +2887,36 @@ ${episode.summary}` : episode.summary;
         count: row.count
       });
     }
+    const groupEpisodes = (items) => {
+      const groups = /* @__PURE__ */ new Map();
+      for (const episode of items) {
+        const key = episode.title.trim().toLowerCase();
+        if (!groups.has(key)) {
+          groups.set(key, {
+            title: episode.title,
+            count: 0,
+            episodeIds: [],
+            firstStartedAt: episode.startedAt,
+            lastEndedAt: episode.endedAt
+          });
+        }
+        const group = groups.get(key);
+        group.count += 1;
+        group.episodeIds.push(episode.id);
+        if (Date.parse(episode.startedAt) < Date.parse(group.firstStartedAt)) {
+          group.firstStartedAt = episode.startedAt;
+        }
+        if (Date.parse(episode.endedAt) > Date.parse(group.lastEndedAt)) {
+          group.lastEndedAt = episode.endedAt;
+        }
+      }
+      return [...groups.values()].map((group) => ({
+        ...group,
+        episodeIds: group.episodeIds.sort()
+      })).sort(
+        (a, b) => (b.lastEndedAt ?? "").localeCompare(a.lastEndedAt ?? "") || a.title.localeCompare(b.title)
+      );
+    };
     const themeOutput = [...themes.values()].map((theme) => {
       const references = [];
       for (const fact of theme.facts) {
@@ -2923,7 +2953,9 @@ ${episode.summary}` : episode.summary;
         references: [...uniqueReferences.values()].sort(
           (a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id)
         ),
-        conflicts: theme.conflicts
+        conflicts: theme.conflicts,
+        summary: `${theme.facts.length} facts \xB7 ${theme.episodes.length} episodes \xB7 last ${theme.lastActivityAt?.slice(0, 10) ?? "never"}`,
+        episodeGroups: groupEpisodes(theme.episodes)
       };
     });
     themeOutput.sort(
@@ -2943,7 +2975,9 @@ ${episode.summary}` : episode.summary;
         facts: rest2.flatMap((theme) => theme.facts),
         episodes: rest2.flatMap((theme) => theme.episodes),
         references: rest2.flatMap((theme) => theme.references),
-        conflicts: rest2.flatMap((theme) => theme.conflicts)
+        conflicts: rest2.flatMap((theme) => theme.conflicts),
+        summary: `${rest2.reduce((sum, theme) => sum + theme.factCount, 0)} facts \xB7 ${rest2.reduce((sum, theme) => sum + theme.episodeCount, 0)} episodes`,
+        episodeGroups: groupEpisodes(rest2.flatMap((theme) => theme.episodes))
       };
       outputThemes = [...kept, other];
     }
@@ -6800,8 +6834,17 @@ try {
       for (const theme of digest.themes) {
         lines.push(
           `## ${theme.title}\uFF08${theme.factCount} facts, ${theme.episodeCount} episodes\uFF09`,
-          ""
+          "",
+          `- ${theme.summary}`
         );
+        for (const group of theme.episodeGroups) {
+          if (group.count > 1) {
+            lines.push(
+              `- \u91CD\u8907 ${group.count} \u6B21 \xB7 ${group.title}\uFF08${group.firstStartedAt.slice(0, 10)} \u2192 ${group.lastEndedAt.slice(0, 10)}\uFF09`
+            );
+          }
+        }
+        lines.push("");
         for (const fact of theme.facts) {
           lines.push(
             `- \u4E8B\u5BE6 ${fact.subject}/${fact.predicate}: ${shortValue(fact.value)}`

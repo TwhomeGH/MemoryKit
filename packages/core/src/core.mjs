@@ -2384,6 +2384,41 @@ export class MemoryStore {
       });
     }
 
+    const groupEpisodes = (items) => {
+      const groups = new Map();
+      for (const episode of items) {
+        const key = episode.title.trim().toLowerCase();
+        if (!groups.has(key)) {
+          groups.set(key, {
+            title: episode.title,
+            count: 0,
+            episodeIds: [],
+            firstStartedAt: episode.startedAt,
+            lastEndedAt: episode.endedAt,
+          });
+        }
+        const group = groups.get(key);
+        group.count += 1;
+        group.episodeIds.push(episode.id);
+        if (Date.parse(episode.startedAt) < Date.parse(group.firstStartedAt)) {
+          group.firstStartedAt = episode.startedAt;
+        }
+        if (Date.parse(episode.endedAt) > Date.parse(group.lastEndedAt)) {
+          group.lastEndedAt = episode.endedAt;
+        }
+      }
+      return [...groups.values()]
+        .map((group) => ({
+          ...group,
+          episodeIds: group.episodeIds.sort(),
+        }))
+        .sort(
+          (a, b) =>
+            (b.lastEndedAt ?? "").localeCompare(a.lastEndedAt ?? "") ||
+            a.title.localeCompare(b.title),
+        );
+    };
+
     const themeOutput = [...themes.values()].map((theme) => {
       const references = [];
       for (const fact of theme.facts) {
@@ -2421,6 +2456,8 @@ export class MemoryStore {
           (a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id),
         ),
         conflicts: theme.conflicts,
+        summary: `${theme.facts.length} facts · ${theme.episodes.length} episodes · last ${theme.lastActivityAt?.slice(0, 10) ?? "never"}`,
+        episodeGroups: groupEpisodes(theme.episodes),
       };
     });
 
@@ -2448,6 +2485,8 @@ export class MemoryStore {
         episodes: rest.flatMap((theme) => theme.episodes),
         references: rest.flatMap((theme) => theme.references),
         conflicts: rest.flatMap((theme) => theme.conflicts),
+        summary: `${rest.reduce((sum, theme) => sum + theme.factCount, 0)} facts · ${rest.reduce((sum, theme) => sum + theme.episodeCount, 0)} episodes`,
+        episodeGroups: groupEpisodes(rest.flatMap((theme) => theme.episodes)),
       };
       outputThemes = [...kept, other];
     }
