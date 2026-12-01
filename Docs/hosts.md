@@ -15,6 +15,7 @@ codex mcp add memorykit `
 - `MEMORYKIT_DAEMON=auto` 已是目前 Codex／OpenCode 的設定：write 走 daemon，並在 daemon 不在時自動啟動。
 - Codex hook wrapper 也預設 `MEMORYKIT_DAEMON=auto`，避免 hooks 變成第二個 writer。
 - `MEMORYKIT_DAEMON_AUTOSTART=0` 可關閉自動啟動。
+- MCP 的 16 個工具都宣告 `readOnlyHint`／`destructiveHint`／`idempotentHint`／`openWorldHint`；唯讀工具不應被 host 當成破壞性操作，OpenAI 目錄也要求這四個都是明確布林值。
 - 總開關：`memorykit service start|stop|status|restart`；`stop` 會讓 MCP write 回 `SERVICE_PAUSED`
   並跳過 hook／plugin 注入，但不會殺掉 host 啟動的 MCP 子程序。
 - scope 由 MCP server 的 cwd（session 的 repo root）自動推導並正規化為小寫；`MEMORYKIT_PROJECT` 只在需要固定共用 scope 時才設定。

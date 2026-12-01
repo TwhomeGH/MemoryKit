@@ -164,6 +164,27 @@ if (daemonEnabled) {
   }
 }
 
+const READ_ONLY_ANNOTATIONS = Object.freeze({
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+});
+
+const WRITE_ANNOTATIONS = Object.freeze({
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+});
+
+const IDEMPOTENT_WRITE_ANNOTATIONS = Object.freeze({
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+});
+
 const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
 server.registerTool(
   "memory_recall",
@@ -177,6 +198,7 @@ server.registerTool(
       includeSuperseded: z.boolean().optional(),
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     return store.recall({
@@ -201,6 +223,7 @@ server.registerTool(
       scopes: z.array(z.string()).optional(),
       limit: z.number().int().min(1).max(50).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     return store.searchMemory({
@@ -223,6 +246,7 @@ server.registerTool(
       id: z.string().min(1),
       limit: z.number().int().min(1).max(50).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     return store.getRelated({
@@ -247,6 +271,7 @@ server.registerTool(
       payload: z.unknown().optional(),
       metadata: z.unknown().optional(),
     },
+    annotations: WRITE_ANNOTATIONS,
   },
   tool(async (args) => {
     const payload = {
@@ -280,6 +305,7 @@ server.registerTool(
       visibility: z.string().optional(),
       supersedes: z.string().optional(),
     },
+    annotations: WRITE_ANNOTATIONS,
   },
   tool(async (args) => {
     const payload = {
@@ -308,6 +334,7 @@ server.registerTool(
       confidence: z.number().min(0).max(1).optional(),
       visibility: z.string().optional(),
     },
+    annotations: WRITE_ANNOTATIONS,
   },
   tool(async (args) => {
     const payload = {
@@ -347,6 +374,7 @@ server.registerTool(
       timeZone: z.string().optional(),
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     return store.renderJournal({
@@ -369,6 +397,7 @@ server.registerTool(
       timeZone: z.string().optional(),
       limit: z.number().int().min(1).max(100).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     const limit = args.limit || 50;
@@ -402,6 +431,7 @@ server.registerTool(
       scope: z.string().optional(),
       sessionId: z.string().optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     const scope = scopeFrom(args);
@@ -430,6 +460,7 @@ server.registerTool(
       manual: z.boolean().optional(),
       visibility: z.string().optional(),
     },
+    annotations: WRITE_ANNOTATIONS,
   },
   tool(async (args) => {
     const scope = scopeFrom(args);
@@ -503,6 +534,7 @@ server.registerTool(
       toId: z.string().min(1),
       relation: z.string().optional(),
     },
+    annotations: IDEMPOTENT_WRITE_ANNOTATIONS,
   },
   tool(async (args) =>
     writeThrough("link.create", args, () => store.link(args)),
@@ -517,6 +549,7 @@ server.registerTool(
     inputSchema: {
       limit: z.number().int().min(1).max(50).optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     const projects = store
@@ -539,6 +572,7 @@ server.registerTool(
       timeZone: z.string().optional(),
       includeFacts: z.boolean().optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     return store.buildProjectRollup({
@@ -557,6 +591,7 @@ server.registerTool(
     description:
       "Read-only audit: cross-scope same-key facts, cross-scope links, episodes without events, unconsolidated sessions and archive state.",
     inputSchema: {},
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async () => store.auditMemory()),
 );
@@ -569,6 +604,7 @@ server.registerTool(
     inputSchema: {
       scope: z.string().optional(),
     },
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
     if (!daemonEnabled) {
@@ -587,6 +623,7 @@ server.registerTool(
   {
     description: "Show MemoryKit database path, default scope and table counts.",
     inputSchema: {},
+    annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async () => {
     const scope = defaultScope();

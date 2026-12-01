@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 19:18 MCP 工具補齊 annotations hints
+
+**類型**: 相容性 · **檔案**: `packages/mcp/src/index.mjs`、`packages/mcp/test/mcp.test.mjs`
+
+### 問題 - 16 個 MCP 工具在 `tools/list` 沒有任何 annotations，OpenAI 目錄會拒絕
+
+### 修改
+
+- 新增 `READ_ONLY_ANNOTATIONS`、`WRITE_ANNOTATIONS`、`IDEMPOTENT_WRITE_ANNOTATIONS`。
+- 11 個唯讀工具標為 `readOnlyHint: true`、`destructiveHint: false`、`idempotentHint: true`、`openWorldHint: false`。
+- `memory_observe`／`memory_fact_write`／`memory_fact_supersede`／`memory_session_end` 標為寫入、非破壞、非冪等、封閉世界。
+- `memory_link` 因 unique 約束與 `INSERT OR IGNORE` 標為冪等寫入。
+- 新增 `tools/list` 測試：16 個工具、四個值都必須是 boolean，且唯讀集合固定。
+
+### 驗證
+
+- `npm --workspace @memorykit/mcp test`：9 passed。
+- 完整套件：core 39 / cli 31 / daemon 16 / mcp 9 / plugin 3；i18n 183 keys。
+
+---
+
 ## 2026.12.01 16:27 Dashboard 設定頁與 live rebind
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/http-status.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/dashboard/`

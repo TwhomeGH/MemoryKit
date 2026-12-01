@@ -68,6 +68,58 @@ async function connectAt(db, cwd) {
   return client;
 }
 
+
+test("所有 MCP 工具都宣告四個 annotations hints，且全為 boolean", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-annotations-"));
+  const db = join(root, "memory.db");
+  let client;
+  try {
+    client = await connect(db);
+    const { tools } = await client.listTools();
+    assert.equal(tools.length, 16);
+    for (const tool of tools) {
+      for (const key of [
+        "readOnlyHint",
+        "destructiveHint",
+        "idempotentHint",
+        "openWorldHint",
+      ]) {
+        assert.equal(
+          typeof tool.annotations?.[key],
+          "boolean",
+          `${tool.name} missing boolean ${key}`,
+        );
+      }
+    }
+    const readOnly = tools
+      .filter((tool) => tool.annotations.readOnlyHint)
+      .map((tool) => tool.name)
+      .sort();
+    assert.deepEqual(readOnly, [
+      "memory_audit",
+      "memory_consolidate",
+      "memory_journal",
+      "memory_journal_today",
+      "memory_pending",
+      "memory_projects",
+      "memory_recall",
+      "memory_related",
+      "memory_rollup",
+      "memory_search",
+      "memory_status",
+    ]);
+    const link = tools.find((tool) => tool.name === "memory_link");
+    assert.equal(link.annotations.idempotentHint, true);
+    assert.equal(
+      tools.some((tool) => tool.annotations.openWorldHint),
+      false,
+    );
+  } finally {
+    if (client) await client.close();
+    removeDir(root);
+  }
+});
+
 test("MCP scope 由 server cwd 的 repo root 推導", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-scope-"));
   const repo = join(root, "scope-demo");
