@@ -242,6 +242,18 @@ session instructions（key: `memorykit-context`），不需要模型主動呼叫
 plugin 的 scope 由 `ctx.location` 的 repo root 推導；DB 路徑可用 `dbPath` 或
 `MEMORYKIT_DB`。同一個 session 只注入一次。
 
+plugin 實際載入的是 `dist/index.js`，`@memorykit/core` 已 bundle 進去；不要在 runtime
+直接 import workspace source，否則 OpenCode 熱重載會保留舊 core module cache。
+改動 plugin 或 core 後執行：
+
+```powershell
+npm run build:plugin
+opencode service restart
+```
+
+`npm test` 會先 build；`memorykit doctor` 會檢查 plugin 是否指向 `dist`、bundle 是否自包含、
+dist 是否比 source 舊。
+
 ### Codex
 
 已用 `codex mcp add` 註冊為 `memorykit`（`index.mjs`，不是 `index.js`）：

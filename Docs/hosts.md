@@ -118,6 +118,9 @@ OpenCode 已在 `~/.config/opencode/opencode.jsonc` 的 `mcp` 加入同一個 st
 - 同一 session 只注入一次；scope 由 `ctx.location` 的 repo root 解析。
 - 空 scope 不注入；plugin 失敗只寫 log，不阻斷 prompt。
 - 已驗證：在獨立 repo 以只存在 DB 的標記提問，模型正確回答且未使用工具。
+- plugin 以 `dist/index.js` 載入，core 已 bundle；`npm run build:plugin` 後重啟 OpenCode service。
+- 不要讓 plugin runtime import `@memorykit/core` 的 workspace source：OpenCode 熱重載會保留舊 module cache，可能出現 `Export named ... not found`。
+- `memorykit doctor` 會檢查 plugin entry、bundle 自包含與 dist 鮮度。
 
 `opencode run` 的預設模型 `seaglass-alpha-free` API key 過期時會直接失敗；測試需指定可用模型，例如：
 

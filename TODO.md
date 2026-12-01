@@ -50,6 +50,7 @@
 - [x] `memorykit resume` 共用 context 輸出（CLI + core）
 - [x] Codex `SessionStart` hook 自動注入
 - [x] OpenCode plugin 自動注入
+- [x] OpenCode plugin 改為自包含 `dist/index.js` bundle；doctor 檢查 entry／bundle／鮮度
 - [x] 跨專案 scope：MCP 由 cwd 的 repo root 推導（移除硬編碼 MEMORYKIT_PROJECT）
 - [x] `memorykit doctor`：DB／scope／MCP／hook 唯讀檢查（`--json`）
 - [ ] session 結束自動 session_end（依 host 能力）

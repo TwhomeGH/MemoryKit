@@ -1,5 +1,42 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 20:26 OpenCode plugin 改為自包含 bundle
+
+**類型**: 可靠性 · **檔案**: `packages/opencode-plugin/`、`packages/cli/src/doctor.mjs`、`scripts/check-plugin.mjs`
+
+### 問題 - OpenCode 熱重載 plugin 時保留舊 core module cache
+
+實際 log：
+
+```text
+ref=err_63fdabf0
+failed to load plugin target=H:/MemoryKit/packages/opencode-plugin
+SyntaxError: Export named 'resolveDbPath' not found in module
+'H:\MemoryKit\packages\core\src\index.mjs'.
+```
+
+plugin 原始碼直接 import workspace `@memorykit/core`；core 新增 export 後，OpenCode 只重載
+plugin，沒有清掉 core module cache，因此持續失敗，直到 server 重新啟動。
+
+### 修改
+
+- plugin 新增 esbuild build，產出 `dist/index.js`，將 core 一併 bundle。
+- `package.json` 的 `exports` 改指向 `dist/index.js`；runtime 不再 import `@memorykit/core`。
+- 新增 `npm run build:plugin`、`npm run check:plugin`。
+- `npm test` 先 build plugin，再檢查 bundle 與 workspace 測試。
+- `memorykit doctor` 新增 `opencode.plugin.entry`／`opencode.plugin.bundle`：entry 存在、
+  自包含、dist 不舊於 source。
+
+### 驗證
+
+- `opencode run --standalone` log：
+  `entrypoint=file:///H:/MemoryKit/packages/opencode-plugin/dist/index.js`
+  且 `[memorykit] injected scope=project:memorykit`。
+- `memorykit doctor`：plugin entry／bundle ok。
+- 完整套件：core 40 / cli 32 / daemon 18 / mcp 10 / plugin 4；i18n 183 keys。
+
+---
+
 ## 2026.12.01 20:12 MCP 讀取一致性：includePending 與 minCommitSeq
 
 **類型**: 一致性 · **檔案**: `packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/mcp/src/index.mjs`

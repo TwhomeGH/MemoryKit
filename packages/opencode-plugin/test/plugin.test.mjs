@@ -7,6 +7,7 @@ import test from "node:test";
 import { MemoryStore, readHostLogs, setServicePaused } from "@memorykit/core";
 
 import plugin from "../src/index.js";
+import bundledPlugin from "../dist/index.js";
 
 function fakeContext({ dbPath, directory }) {
   const puts = [];
@@ -31,6 +32,11 @@ function fakeContext({ dbPath, directory }) {
   };
   return { ctx, puts, fire: (sessionID) => promptHook({ sessionID }) };
 }
+
+test("bundle 可獨立載入，且與 source plugin 相同 id", () => {
+  assert.equal(bundledPlugin.id, plugin.id);
+  assert.equal(typeof bundledPlugin.setup, "function");
+});
 
 test("第一個 prompt 會注入 resume context，同一 session 不重複", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-"));

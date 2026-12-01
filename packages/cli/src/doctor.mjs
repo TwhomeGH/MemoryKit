@@ -5,7 +5,7 @@
  * 有 `fail` 時 CLI exit code 為 1。
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, dirname, join, normalize } from "node:path";
 
@@ -14,6 +14,20 @@ import { readLogEntries } from "@memorykit/daemon";
 
 function check(checks, id, status, message, hint) {
   checks.push({ id, status, message, ...(hint ? { hint } : {}) });
+}
+
+function newestMtime(directory) {
+  let newest = 0;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const child = join(directory, entry.name);
+    newest = Math.max(
+      newest,
+      entry.isDirectory()
+        ? newestMtime(child)
+        : statSync(child).mtimeMs,
+    );
+  }
+  return newest;
 }
 
 function readText(path) {
@@ -232,6 +246,76 @@ function checkOpencode({ checks, configPath }) {
     check(checks, "opencode.plugin", "warn", `plugin path missing: ${pluginPath}`);
   } else {
     check(checks, "opencode.plugin", "ok", "plugin path exists");
+    const pluginPackagePath = join(pluginPath, "package.json");
+    let pluginPackage = null;
+    try {
+      pluginPackage = JSON.parse(readFileSync(pluginPackagePath, "utf8"));
+    } catch (error) {
+      check(
+        checks,
+        "opencode.plugin.package",
+        "warn",
+        `cannot read ${pluginPackagePath}`,
+        error.message,
+      );
+    }
+    const entry = pluginPackage?.exports?.["."];
+    if (typeof entry !== "string") {
+      check(
+        checks,
+        "opencode.plugin.entry",
+        "warn",
+        "plugin exports are missing",
+        "Run npm run build:plugin.",
+      );
+    } else {
+      const entryPath = normalize(join(pluginPath, entry));
+      if (!existsSync(entryPath)) {
+        check(
+          checks,
+          "opencode.plugin.entry",
+          "fail",
+          `plugin entry missing: ${entryPath}`,
+          "Run npm run build:plugin.",
+        );
+      } else {
+        check(checks, "opencode.plugin.entry", "ok", `plugin entry: ${entryPath}`);
+        const bundle = readFileSync(entryPath, "utf8");
+        const hasRuntimeCore = /from\s+["']@memorykit\/core["']/.test(bundle);
+        if (entryPath === normalize(join(pluginPath, "dist", "index.js"))) {
+          check(
+            checks,
+            "opencode.plugin.bundle",
+            hasRuntimeCore ? "warn" : "ok",
+            hasRuntimeCore
+              ? "plugin bundle still imports @memorykit/core at runtime"
+              : "plugin bundle is self-contained",
+            hasRuntimeCore ? "Run npm run build:plugin." : undefined,
+          );
+          if (!hasRuntimeCore && existsSync(join(pluginPath, "src"))) {
+            const sourceMtime = newestMtime(join(pluginPath, "src"));
+            const distMtime = statSync(entryPath).mtimeMs;
+            if (distMtime + 1000 < sourceMtime) {
+              check(
+                checks,
+                "opencode.plugin.bundle",
+                "warn",
+                "plugin bundle is older than source",
+                "Run npm run build:plugin.",
+              );
+            }
+          }
+        } else {
+          check(
+            checks,
+            "opencode.plugin.bundle",
+            "warn",
+            "plugin entry points to source, not dist/index.js",
+            "Run npm run build:plugin and point exports at dist/index.js.",
+          );
+        }
+      }
+    }
   }
 }
 
