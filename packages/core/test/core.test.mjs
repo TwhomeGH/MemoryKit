@@ -1758,3 +1758,58 @@ test("session episode 自動連結 session events，後續事件也會補上", (
   assert.ok(linked.eventIds.includes(later.id));
   store.close();
 });
+
+test("episode merge 預設 dry-run，apply 後保留來源事件並刪除來源 episode", () => {
+  const store = new MemoryStore();
+  const scope = "project:merge";
+  const first = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { message: "first" },
+    occurredAt: "2026-12-01T01:00:00.000Z",
+  });
+  const second = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { message: "second" },
+    occurredAt: "2026-12-01T02:00:00.000Z",
+  });
+  const target = store.createEpisode({
+    scope,
+    title: "target",
+    summary: "first",
+    startedAt: first.occurredAt,
+    endedAt: first.occurredAt,
+    eventIds: [first.id],
+  });
+  const source = store.createEpisode({
+    scope,
+    title: "source",
+    summary: "second",
+    startedAt: second.occurredAt,
+    endedAt: second.occurredAt,
+    eventIds: [second.id],
+  });
+
+  const plan = store.mergeEpisodes({
+    into: target.id,
+    from: [source.id.slice(0, 4)],
+  });
+  assert.equal(plan.dryRun, true);
+  assert.equal(plan.eventIds.length, 2);
+  assert.match(plan.summary, /first[\s\S]*second/);
+  assert.equal(store.getEpisode(source.id).id, source.id);
+
+  const merged = store.mergeEpisodes({
+    into: target.id,
+    from: [source.id],
+    dryRun: false,
+  });
+  assert.equal(merged.dryRun, false);
+  assert.equal(store.getEpisode(source.id), null);
+  const result = store.getEpisode(target.id);
+  assert.deepEqual(result.eventIds.sort(), [first.id, second.id].sort());
+  assert.equal(result.startedAt, first.occurredAt);
+  assert.equal(result.endedAt, second.occurredAt);
+  store.close();
+});

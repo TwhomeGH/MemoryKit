@@ -46,6 +46,7 @@ Commands:
   applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
+  episode   Merge or inspect episodes (merge is dry-run by default)
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
   scope-alias  Add, list or remove scope aliases
@@ -83,6 +84,9 @@ Options:
   --reason <text>     Reason recorded by service stop/restart
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
+  --into <id>         Target episode id (or unique prefix) for episode merge
+  --from <ids>        Comma-separated source episode ids (or unique prefixes)
+  --dry-run           Preview episode merge; default when --apply is omitted
   --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
@@ -179,6 +183,10 @@ function parseOptions(args) {
     }
     if (arg === "--apply") {
       options.apply = true;
+      continue;
+    }
+    if (arg === "--dry-run") {
+      options["dry-run"] = true;
       continue;
     }
     if (arg === "--include-unconsolidated") {
@@ -382,6 +390,7 @@ if (
   command !== "service" &&
   command !== "spool" &&
   command !== "applied-ops" &&
+  command !== "episode" &&
   options._?.length > 0
 ) {
   fail(new Error(`unexpected argument: ${options._[0]}`));
@@ -811,6 +820,63 @@ try {
     process.stdout.write(
       `${JSON.stringify(store.importJson(data), null, 2)}\n`,
     );
+  } else if (command === "episode") {
+    const action = options._?.[0] ?? "";
+    if (action !== "merge") {
+      throw new Error(`unknown episode action: ${action || "(none)"}`);
+    }
+    if (!options.into) {
+      throw new Error("episode merge requires --into <episode-id>");
+    }
+    if (!options.from) {
+      throw new Error("episode merge requires --from <id>[,<id>...]");
+    }
+    if (options.apply === true && options["dry-run"] === true) {
+      throw new Error("use either --dry-run or --apply, not both");
+    }
+    const from = String(options.from)
+      .split(/[\s,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const dryRun = options.apply !== true;
+    let archive = null;
+    if (!dryRun) {
+      archive = createArchive({
+        store,
+        dbPath: db,
+        outputDir: options.output || join(dirname(db), "archives"),
+      });
+    }
+    const result = store.mergeEpisodes({
+      into: options.into,
+      from,
+      title: options.title || null,
+      dryRun,
+    });
+    if (options.json) {
+      process.stdout.write(
+        `${JSON.stringify({ ...result, archive: archive?.directory ?? null }, null, 2)}\n`,
+      );
+    } else {
+      const lines = [
+        `Episode merge (${dryRun ? "dry-run" : "applied"})`,
+        `Into: ${result.into} · ${result.title}`,
+        `Window: ${result.startedAt} → ${result.endedAt}`,
+        `Events: ${result.eventIds.length}`,
+        `Explicit links: ${result.explicitLinks}`,
+        "",
+        "Sources:",
+        ...result.sources.map(
+          (episode) =>
+            `- ${episode.id} · ${episode.title} (${episode.eventCount} events)`,
+        ),
+        "",
+        "Merged summary:",
+        result.summary || "(empty)",
+      ];
+      if (archive) lines.push("", `Archive: ${archive.directory}`);
+      process.stdout.write(`${lines.join("\n")}\n`);
+    }
   } else if (command === "consolidate") {
     const sessionId = options.session;
     if (!sessionId) {

@@ -1440,6 +1440,208 @@ export class MemoryStore {
   }
 
   /**
+   * 解析完整 id 或唯一前綴；只用在維護指令。
+   *
+   * @param {string} idOrPrefix
+   */
+  resolveEpisodeRef(idOrPrefix) {
+    const text = requireText(idOrPrefix, "episode id");
+    const exact = this.db
+      .prepare("SELECT id FROM episodes WHERE id = ?")
+      .get(text);
+    if (exact) return exact.id;
+    const rows = this.db
+      .prepare(
+        "SELECT id FROM episodes WHERE id LIKE ? ORDER BY recorded_at DESC LIMIT 2",
+      )
+      .all(`${text}%`);
+    if (rows.length === 0) {
+      throw new NotFoundError(`episode not found: ${text}`);
+    }
+    if (rows.length > 1) {
+      throw new ConflictError(
+        `ambiguous episode prefix: ${text} (${rows.map((row) => row.id).join(", ")})`,
+      );
+    }
+    return rows[0].id;
+  }
+
+  /**
+   * 合併多個同 scope 的 episode；預設只產生計畫，不寫入。
+   *
+   * @param {{
+   *   into: string,
+   *   from: string[],
+   *   title?: string | null,
+   *   dryRun?: boolean,
+   *   opId?: string | null,
+   * }} input
+   */
+  mergeEpisodes({ into, from, title = null, dryRun = true, opId = null }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
+    if (!Array.isArray(from) || from.length === 0) {
+      throw new ValidationError("from must contain at least one episode id");
+    }
+
+    const target = this.getEpisode(this.resolveEpisodeRef(into));
+    if (!target) throw new NotFoundError(`episode not found: ${into}`);
+
+    const sources = [];
+    const seen = new Set([target.id]);
+    for (const reference of from) {
+      const id = this.resolveEpisodeRef(reference);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const episode = this.getEpisode(id);
+      if (!episode) throw new NotFoundError(`episode not found: ${id}`);
+      if (episode.scope !== target.scope) {
+        throw new ConflictError(
+          `cannot merge episodes across scopes: ${episode.id} (${episode.scope}) != ${target.scope}`,
+        );
+      }
+      sources.push(episode);
+    }
+    if (sources.length === 0) {
+      throw new ValidationError("no source episodes to merge");
+    }
+
+    const sessions = new Set(
+      [target.sessionId, ...sources.map((episode) => episode.sessionId)].filter(
+        Boolean,
+      ),
+    );
+    if (sessions.size > 1) {
+      throw new ConflictError(
+        `cannot merge episodes from different sessions: ${[...sessions].join(", ")}`,
+      );
+    }
+    const sessionId = target.sessionId ?? [...sessions][0] ?? null;
+    if (!target.sessionId && sessionId) {
+      const existing = this.getEpisodeBySession({
+        scope: target.scope,
+        sessionId,
+      });
+      if (existing && existing.id !== target.id) {
+        throw new ConflictError(
+          `episode already exists for session ${sessionId}: ${existing.id}`,
+        );
+      }
+    }
+
+    const eventIds = new Set(target.eventIds);
+    for (const episode of sources) {
+      for (const eventId of episode.eventIds) eventIds.add(eventId);
+    }
+
+    const ordered = [...sources].sort((a, b) =>
+      a.startedAt.localeCompare(b.startedAt),
+    );
+    let summary = target.summary;
+    for (const episode of ordered) {
+      if (!episode.summary) continue;
+      if (!summary.includes(episode.summary)) {
+        summary = summary ? `${summary}\n\n${episode.summary}` : episode.summary;
+      }
+    }
+    const startedAt = [target, ...sources]
+      .map((episode) => episode.startedAt)
+      .sort()[0];
+    const endedAt = [target, ...sources]
+      .map((episode) => episode.endedAt)
+      .sort()
+      .at(-1);
+    const mergedTitle = title?.trim() || target.title;
+
+    const sourceIds = sources.map((episode) => episode.id);
+    const placeholders = sourceIds.map(() => "?").join(", ");
+    const explicitLinks = this.db
+      .prepare(
+        `SELECT * FROM links
+         WHERE (from_type = 'episode' AND from_id IN (${placeholders}))
+            OR (to_type = 'episode' AND to_id IN (${placeholders}))`,
+      )
+      .all(...sourceIds, ...sourceIds);
+
+    const result = {
+      into: target.id,
+      scope: target.scope,
+      title: mergedTitle,
+      summary,
+      startedAt,
+      endedAt,
+      sessionId,
+      eventIds: [...eventIds],
+      sources: sources.map((episode) => ({
+        id: episode.id,
+        title: episode.title,
+        startedAt: episode.startedAt,
+        endedAt: episode.endedAt,
+        eventCount: episode.eventIds.length,
+      })),
+      explicitLinks: explicitLinks.length,
+      dryRun: dryRun !== false,
+    };
+    if (dryRun !== false) return result;
+
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE episodes
+           SET title = ?, summary = ?, started_at = ?, ended_at = ?, session_id = ?
+           WHERE id = ?`,
+        )
+        .run(mergedTitle, summary, startedAt, endedAt, sessionId, target.id);
+
+      const insertEvent = this.db.prepare(
+        "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
+      );
+      for (const eventId of eventIds) insertEvent.run(target.id, eventId);
+
+      const insertLink = this.db.prepare(
+        `INSERT OR IGNORE INTO links(
+          id, from_type, from_id, to_type, to_id, relation, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const deleteLink = this.db.prepare("DELETE FROM links WHERE id = ?");
+      for (const link of explicitLinks) {
+        const fromId =
+          link.from_type === "episode" && sourceIds.includes(link.from_id)
+            ? target.id
+            : link.from_id;
+        const toId =
+          link.to_type === "episode" && sourceIds.includes(link.to_id)
+            ? target.id
+            : link.to_id;
+        if (fromId === link.from_id && toId === link.to_id) continue;
+        insertLink.run(
+          randomUUID(),
+          link.from_type,
+          fromId,
+          link.to_type,
+          toId,
+          link.relation,
+          link.created_at,
+        );
+        deleteLink.run(link.id);
+      }
+
+      const deleteEpisode = this.db.prepare("DELETE FROM episodes WHERE id = ?");
+      for (const episode of sources) deleteEpisode.run(episode.id);
+
+      result.dryRun = false;
+      result.eventIds = [...eventIds];
+      this.recordAppliedOp({
+        opId,
+        operation: "episode.merge",
+        scope: target.scope,
+        result,
+      });
+      return result;
+    });
+  }
+
+  /**
    * 列出指定 scope 的 episode，依開始時間由新到舊。
    *
    * @param {{

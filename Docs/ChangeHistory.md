@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 11:20 Episode merge 維護指令
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`
+
+### 問題 - 舊流程留下多筆同 session 的未綁定 episode，沒有安全合併方式
+
+### 修改
+
+- 新增 `store.mergeEpisodes()`：合併同 scope episodes，支援 dry-run 與 transaction apply。
+- 合併時：摘要去重串接、時間範圍取 min/max、事件連結 union、explicit links 改指向 target、刪除來源 episode。
+- 拒絕跨 scope、跨 session 或會撞 session unique index 的合併。
+- CLI：`memorykit episode merge --into <id> --from <ids> [--dry-run|--apply]`。
+- `--apply` 先建立並驗證 archive，再執行合併。
+- episode id 支援唯一前綴；`--from` 接受逗號或空白分隔。
+
+### 驗證
+
+- core：dry-run 不改資料；apply 後來源 episode 移除、來源 event 保留在 target。
+- 實機：`memorykit episode merge --into d35 --from a292,c449 --dry-run` 成功列出合併摘要與時間範圍。
+
+---
+
 ## 2026.12.01 11:00 Episode provenance 自動連結
 
 **類型**: 修正 · **檔案**: `packages/core/src/core.mjs`
