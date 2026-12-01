@@ -17,9 +17,9 @@ const MIME = {
 };
 
 /**
- * 唯讀 HTTP／SSE status API。
+ * HTTP／SSE status API 與 dashboard。
  *
- * 只綁 loopback；不提供 mutation endpoint。
+ * memory data plane 唯讀；另有配對與本機 admin device 管理端點。
  *
  * @param {{
  *   host?: string,
@@ -36,11 +36,16 @@ const MIME = {
  *   subscribe: (listener: (event: Record<string, unknown>) => void) => () => void,
  *   auth?: {
  *     localTrust?: boolean,
+ *     trustProxy?: boolean,
  *     cookieName?: string,
  *     isLocal: (req: http.IncomingMessage) => boolean,
  *     isAllowedHost?: (req: http.IncomingMessage) => boolean,
  *     authenticate: (token: string, req: http.IncomingMessage) => unknown | null,
  *     pair: (input: { code: string, label: string | null }, req: http.IncomingMessage) => unknown,
+ *     getDevices?: () => unknown,
+ *     createPairingCode?: (input: { ttlMinutes: number, label: string | null }) => unknown,
+ *     revokeDevice?: (id: string) => unknown,
+ *     revokeAllDevices?: () => unknown,
  *   } | null,
  *   logger?: { warn: Function, error: Function } | null,
  * }} input
@@ -135,7 +140,12 @@ export async function startHttpStatus({
   /** @param {http.IncomingMessage} req @param {http.ServerResponse} res @param {string} token */
   function setDeviceCookie(req, res, token) {
     const name = auth?.cookieName ?? "mk_device";
-    const secure = req.socket.encrypted ? "; Secure" : "";
+    const secure =
+      req.socket.encrypted ||
+      (auth?.trustProxy === true &&
+        req.headers["x-forwarded-proto"] === "https")
+        ? "; Secure"
+        : "";
     res.setHeader(
       "set-cookie",
       `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`,
@@ -175,6 +185,11 @@ export async function startHttpStatus({
     }
     if (auth?.isAllowedHost && !auth.isAllowedHost(req)) {
       sendJson(res, { error: "forbidden host" }, 403);
+      return;
+    }
+    if (url.pathname === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
       return;
     }
 
@@ -226,8 +241,101 @@ export async function startHttpStatus({
       return;
     }
 
+
+    const admin = device?.permissions === "dashboard:admin" || device?.local === true;
+    if (req.method === "POST" && url.pathname === "/api/pairing-code") {
+      if (!auth?.createPairingCode) {
+        sendJson(res, { error: "pairing is disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      if (!originAllowed(req)) {
+        sendJson(res, { error: "origin not allowed" }, 403);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const ttlMinutes = Number(body.ttlMinutes ?? 10);
+        if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 60) {
+          throw new Error("ttlMinutes must be an integer between 1 and 60");
+        }
+        const result = auth.createPairingCode({
+          ttlMinutes,
+          label: typeof body.label === "string" ? body.label : null,
+        });
+        sendJson(res, result, 201);
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+
+    const revokeMatch = url.pathname.match(/^\/api\/devices\/([^/]+)\/revoke$/);
+    if (req.method === "POST" && revokeMatch) {
+      if (!auth?.revokeDevice) {
+        sendJson(res, { error: "device management is disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      if (!originAllowed(req)) {
+        sendJson(res, { error: "origin not allowed" }, 403);
+        return;
+      }
+      try {
+        const id = decodeURIComponent(revokeMatch[1]);
+        sendJson(res, auth.revokeDevice(id));
+      } catch (error) {
+        sendJson(res, { error: error.message }, error.code === "NOT_FOUND" ? 404 : 400);
+      }
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/devices/revoke-all") {
+      if (!auth?.revokeAllDevices) {
+        sendJson(res, { error: "device management is disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      if (!originAllowed(req)) {
+        sendJson(res, { error: "origin not allowed" }, 403);
+        return;
+      }
+      try {
+        sendJson(res, auth.revokeAllDevices());
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+
     if (req.method !== "GET") {
       sendJson(res, { error: "method not allowed" }, 405);
+      return;
+    }
+
+    if (url.pathname === "/api/devices") {
+      if (!auth?.getDevices) {
+        sendJson(res, { error: "device management is disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      try {
+        sendJson(res, { devices: auth.getDevices() });
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
       return;
     }
 

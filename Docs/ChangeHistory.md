@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 13:49 Dashboard devices 管理頁與反向代理 TLS 說明
+
+**類型**: 功能 · 文件 · **檔案**: `packages/daemon/src/dashboard/`、`Docs/dashboard-lan.md`
+
+### 問題 - 配對與撤銷只能從 CLI；反向代理模式下 localhost 信任會讓代理請求免 token
+
+### 修改
+
+- 新增本機 admin HTTP endpoint：`GET /api/devices`、`POST /api/pairing-code`、`POST /api/devices/:id/revoke`、`POST /api/devices/revoke-all`；遠端 device 一律 403。
+- Dashboard 新增「裝置」頁：列出 device、產生配對碼、單筆／全部撤銷；remote 顯示只允許本機管理。
+- 新增 `Docs/dashboard-lan.md`：Caddy／Nginx 反向代理、SSE 設定、Tailscale，以及 `LOCAL_TRUST`／`TRUST_PROXY`。
+- 新增 `MEMORYKIT_DASHBOARD_TRUST_PROXY=1`：信任 `X-Forwarded-Proto: https` 時加 `Secure` cookie。
+- 反向代理模式必須設 `MEMORYKIT_DASHBOARD_LOCAL_TRUST=0`，否則代理請求會被當成本機 admin。
+
+### 驗證
+
+- daemon 測試：本機 admin 列 devices、產生配對碼、建立 device、撤銷；遠端 device 403；代理模式 Secure cookie。
+- 完整套件：core 38 / cli 30 / daemon 14 / mcp 8 / plugin 3；i18n 161 keys。
+- 實機：`/` 含 devices tab、`/api/devices` 回 200 空清單。
+
+---
+
 ## 2026.12.01 13:38 LAN dashboard 與配對碼／per-device token
 
 **類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/daemon/src/http-status.mjs`、`packages/cli/src/dashboard.mjs`

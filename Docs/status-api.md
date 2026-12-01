@@ -7,7 +7,7 @@
 - CLI 與 Web 不各自實作狀態邏輯
 - 預設不暴露 payload／secret
 - 預設只綁 localhost；LAN 必須明確開啟並帶 token
-- v1 唯讀，不提供 prune／scope move／刪除
+- memory data plane 唯讀，不提供 prune／scope move／刪除；認證與 device 管理是獨立端點
 
 ## 基本原則
 
@@ -32,6 +32,10 @@
 | GET | `/api/stream` | v1：`/api/events` 的 alias |
 | POST | `/api/pair` | 以配對碼換取 device cookie；不需要既有 token |
 | GET | `/pair` | 配對頁；LAN 未配對時導向此頁 |
+| GET | `/api/devices` | 列出已配對裝置；只允許 localhost admin |
+| POST | `/api/pairing-code` | 產生短效配對碼；只允許 localhost admin |
+| POST | `/api/devices/:id/revoke` | 撤銷單一裝置；只允許 localhost admin |
+| POST | `/api/devices/revoke-all` | 撤銷全部裝置；只允許 localhost admin |
 
 ### `/api/status`
 
@@ -278,8 +282,8 @@ Query：
 - 首頁：`/api/status` 顯示狀態卡與 warnings
 - 任務頁：`/api/tasks`＋SSE `task`
 - 事件頁：`/api/events`＋SSE `event`
-- 全部唯讀
-- 不提供任何 mutation 按鈕
+- 記憶內容唯讀；本機 admin 的「裝置」頁可產生配對碼與撤銷 device
+- 沒有 fact／episode／event 編輯按鈕
 
 ## 認證與綁定
 
@@ -336,7 +340,8 @@ daemon 建立 device + 簽發該裝置專屬 token
 ### 撤銷
 
 - CLI：`memorykit dashboard devices`／`revoke <id>`／`revoke-all`
-- v1 沒有 HTTP admin endpoint；管理動作走 daemon IPC，避免第二個 writer
+- 本機 dashboard「裝置」頁使用 `/api/devices`、`/api/pairing-code` 與撤銷端點；遠端 device 一律 403
+- HTTP 管理動作仍由 daemon process 執行，不形成第二個 writer
 - 撤銷時關閉該裝置的 SSE 連線
 - 撤銷是 soft revoke：保留 `revoked_at` 與稽核紀錄
 
@@ -382,6 +387,7 @@ CREATE TABLE dashboard_pairing_codes (
 - 預設 `127.0.0.1:19322`
 - `--lan` 才綁 `0.0.0.0`；遠端請求必須有 device cookie
 - Cookie：`HttpOnly; SameSite=Strict`；HTTPS 時加 `Secure`
+- 反向代理模式：設 `MEMORYKIT_DASHBOARD_LOCAL_TRUST=0`，並用 `MEMORYKIT_DASHBOARD_TRUST_PROXY=1` 讓 `X-Forwarded-Proto: https` 加上 Secure；見 `Docs/dashboard-lan.md`
 - POST `/api/pair` 會檢查 `Origin` 是否符合 `Host`；其他 API 只接受 cookie
 - 不接受 query string token；token 不進 log
 - LAN 走 HTTP 時 token 可能被同網段竊聽；建議反向代理 TLS、Tailscale／WireGuard，或只開在信任網段
@@ -423,13 +429,14 @@ CREATE TABLE dashboard_pairing_codes (
 - daemon 預設在 `127.0.0.1:19322` 啟動 HTTP server
 - `MEMORYKIT_HTTP=0` 可關閉；`MEMORYKIT_DASHBOARD_PORT` 可改 port
 - 已實作：`/` dashboard、`/api/status`、`/api/tasks`、`/api/scopes`、`/api/events`（SSE；`/api/stream` 為 alias）
-- Dashboard 是靜態 HTML／CSS／JS，直接由 daemon serve；沒有 build step，也沒有寫入端點
+- Dashboard 是靜態 HTML／CSS／JS，直接由 daemon serve；沒有 build step；memory data plane 沒有寫入端點，另有本機 admin 的裝置管理 API
 - Dashboard 預設只顯示 DB basename；完整 path 需點「顯示路徑」。這只影響截圖，`/api/status` 仍回傳完整 path
 - SSE 事件：`snapshot`、`task`、`event`（commit）、`heartbeat`；`sinceSeq` 可補送最近 1000 筆 commit
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入
 - `tasks` 支援 `state`、`scope`、`limit`，回應含 `total`
 - 已實作配對碼／device cookie：`/api/pair`、`/pair`、CLI `dashboard pair|devices|revoke|revoke-all`
+- 已實作本機 admin：`/api/devices`、`/api/pairing-code`、撤銷端點與 dashboard「裝置」頁
 - localhost 預設免 token；LAN 遠端必須配對
 - 認證錯誤目前回 `{ "error": "unauthorized" }`（401）或配對錯誤的 400／409；上表的結構化 `code` 是後續統一格式
 - port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`
@@ -438,7 +445,7 @@ CREATE TABLE dashboard_pairing_codes (
 
 - v1 沒有歷史查詢；只看目前狀態與最近事件
 - v1 沒有跨機器同步
-- v1 沒有寫入端點
+- v1 memory data plane 沒有寫入端點；`/api/pair` 與本機 admin device 端點是認證／管理例外
 - SQLite 仍是唯一真相；API 只是視圖
 - 不保證 snapshot 與所有 counters 同一瞬間；`generatedAt` 是最後取樣時間
 
@@ -448,6 +455,6 @@ CREATE TABLE dashboard_pairing_codes (
 2. [x] CLI `status` 直接呼叫同一函式（daemon 未上線時可降級）
 3. [x] 加 `/api/status`、`/api/tasks`、`/api/events`
 4. [x] 加 SSE（snapshot／task／event／heartbeat、sinceSeq）
-5. [x] Web 靜態頁（唯讀 dashboard）
+5. [x] Web 靜態頁（記憶內容唯讀；本機 admin 可管理裝置）
 6. [x] LAN token（配對碼＋per-device cookie）
 7. [ ] 反向代理 TLS 部署說明

@@ -551,6 +551,7 @@ test("dashboard 遠端請求必須配對，token 撤銷後立即失效", async (
     subscribe: () => () => {},
     auth: {
       localTrust: false,
+      trustProxy: true,
       isLocal: () => false,
       authenticate: (token, req) =>
         store.authenticateDashboardDevice({
@@ -585,13 +586,17 @@ test("dashboard 遠端請求必須配對，token 撤銷後立即失效", async (
 
     const paired = await fetch(`${base}/api/pair`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-proto": "https",
+      },
       body: JSON.stringify({ code: pairing.code, label: "Tablet" }),
     });
     assert.equal(paired.status, 201);
     const cookie = paired.headers.get("set-cookie");
     assert.match(cookie, /mk_device=/);
     assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /Secure/);
     const body = await paired.json();
     assert.equal(body.device.label, "Tablet");
     assert.equal(body.token, undefined);
@@ -606,6 +611,68 @@ test("dashboard 遠端請求必須配對，token 撤銷後立即失效", async (
       headers: { cookie: cookie.split(";")[0] },
     });
     assert.equal(revoked.status, 401);
+  } finally {
+    await http.close();
+    store.close();
+  }
+});
+
+test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async () => {
+  const store = new MemoryStore();
+  const auth = {
+    localTrust: true,
+    isLocal: () => true,
+    authenticate: (token) => store.authenticateDashboardDevice({ token }),
+    pair: ({ code, label }) => store.pairDashboardDevice({ code, label }),
+    getDevices: () => store.listDashboardDevices(),
+    createPairingCode: ({ ttlMinutes, label }) =>
+      store.createDashboardPairingCode({ ttlMinutes, label }),
+    revokeDevice: (id) => store.revokeDashboardDevice(id),
+    revokeAllDevices: () => store.revokeAllDashboardDevices(),
+  };
+  const http = await startHttpStatus({
+    host: "127.0.0.1",
+    port: 0,
+    getStatus: () => ({ apiVersion: 1, generatedAt: new Date().toISOString() }),
+    getTasks: () => ({ tasks: [], total: 0 }),
+    getScopes: () => ({ scopes: [] }),
+    subscribe: () => () => {},
+    auth,
+  });
+  try {
+    const base = `http://127.0.0.1:${http.port}`;
+    const empty = await fetch(`${base}/api/devices`);
+    assert.equal(empty.status, 200);
+    assert.deepEqual((await empty.json()).devices, []);
+
+    const created = await fetch(`${base}/api/pairing-code`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ttlMinutes: 5, label: "Local UI" }),
+    });
+    assert.equal(created.status, 201);
+    const pairing = await created.json();
+    assert.match(pairing.code, /^\d{6}$/);
+
+    const paired = await fetch(`${base}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: pairing.code, label: "Local UI" }),
+    });
+    assert.equal(paired.status, 201);
+    const device = (await paired.json()).device;
+
+    const listed = await fetch(`${base}/api/devices`);
+    const devices = (await listed.json()).devices;
+    assert.equal(devices.length, 1);
+    assert.equal(devices[0].id, device.id);
+
+    const revoked = await fetch(`${base}/api/devices/${device.id}/revoke`, {
+      method: "POST",
+    });
+    assert.equal(revoked.status, 200);
+    const after = await fetch(`${base}/api/devices`);
+    assert.ok((await after.json()).devices[0].revokedAt);
   } finally {
     await http.close();
     store.close();

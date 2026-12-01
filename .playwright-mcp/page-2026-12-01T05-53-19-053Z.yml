@@ -1,0 +1,187 @@
+- generic [active] [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - generic [ref=f1e4]: MK
+      - generic [ref=f1e5]:
+        - heading "MemoryKit Console" [level=1] [ref=f1e6]
+        - paragraph [ref=f1e7]: 本機唯讀狀態 · daemon IPC 視圖
+    - generic [ref=f1e8]:
+      - combobox "語言" [ref=f1e9]:
+        - option "自動" [selected]
+        - option "繁體中文"
+        - option "English"
+      - generic [ref=f1e10]: daemon
+      - generic [ref=f1e11]: daemon 健康
+      - generic [ref=f1e12]: SSE 已連線
+      - generic [ref=f1e13]: 2026/12/1 下午1:53:18
+  - tablist "Console sections" [ref=f1e14]:
+    - tab "總覽" [selected] [ref=f1e15] [cursor=pointer]
+    - tab "任務" [ref=f1e16] [cursor=pointer]
+    - tab "事件" [ref=f1e17] [cursor=pointer]
+    - tab "Scopes" [ref=f1e18] [cursor=pointer]
+    - tab "裝置" [ref=f1e19] [cursor=pointer]
+  - main [ref=f1e20]:
+    - tabpanel [ref=f1e21]:
+      - generic [ref=f1e22]:
+        - article [ref=f1e23]:
+          - generic [ref=f1e24]:
+            - heading "服務" [level=2] [ref=f1e25]
+            - generic [ref=f1e26]: 運行中
+          - generic [ref=f1e27]:
+            - generic [ref=f1e28]:
+              - term [ref=f1e29]: daemon pid
+              - definition [ref=f1e30]: "68852"
+            - generic [ref=f1e31]:
+              - term [ref=f1e32]: 運行時間
+              - definition [ref=f1e33]: 4s
+            - generic [ref=f1e34]:
+              - term [ref=f1e35]: 實例
+              - definition [ref=f1e36]: daemon_c4134462-6b…375fd9
+        - article [ref=f1e37]:
+          - generic [ref=f1e38]:
+            - heading "資料庫" [level=2] [ref=f1e39]
+            - generic [ref=f1e40]: HTTP 開啟
+          - generic [ref=f1e41]:
+            - generic [ref=f1e42]:
+              - term [ref=f1e43]: schema
+              - definition [ref=f1e44]: "7"
+            - generic [ref=f1e45]:
+              - term [ref=f1e46]: 大小
+              - definition [ref=f1e47]: 140.0 KB
+            - generic [ref=f1e48]:
+              - term [ref=f1e49]: 路徑
+              - definition [ref=f1e50]:
+                - generic [ref=f1e51]:
+                  - generic [ref=f1e52]: memory.db
+                  - button "顯示路徑" [ref=f1e53] [cursor=pointer]
+                  - button "複製" [ref=f1e54] [cursor=pointer]
+          - paragraph [ref=f1e55]: http://127.0.0.1:19322
+        - article [ref=f1e56]:
+          - generic [ref=f1e57]:
+            - heading "佇列" [level=2] [ref=f1e58]
+            - generic [ref=f1e59]: 寫入者
+          - generic [ref=f1e60]:
+            - generic [ref=f1e61]:
+              - term [ref=f1e62]: 深度
+              - definition [ref=f1e63]: 0 / 1000
+            - generic [ref=f1e64]:
+              - term [ref=f1e65]: 已提交
+              - definition [ref=f1e66]: "0"
+            - generic [ref=f1e67]:
+              - term [ref=f1e68]: 失敗
+              - definition [ref=f1e69]: "0"
+        - article [ref=f1e70]:
+          - generic [ref=f1e71]:
+            - heading "提交" [level=2] [ref=f1e72]
+            - generic [ref=f1e73]: 序列
+          - generic [ref=f1e74]:
+            - generic [ref=f1e75]:
+              - term [ref=f1e76]: 序號
+              - definition [ref=f1e77]: "0"
+            - generic [ref=f1e78]:
+              - term [ref=f1e79]: 保留
+              - definition [ref=f1e80]: "0"
+            - generic [ref=f1e81]:
+              - term [ref=f1e82]: 寫入
+              - definition [ref=f1e83]: "0"
+            - generic [ref=f1e84]:
+              - term [ref=f1e85]: 忙碌
+              - definition [ref=f1e86]: "0"
+        - article [ref=f1e87]:
+          - generic [ref=f1e88]:
+            - heading "暫存" [level=2] [ref=f1e89]
+            - generic [ref=f1e90]: 持久化備援
+          - generic [ref=f1e91]:
+            - generic [ref=f1e92]:
+              - term [ref=f1e93]: 使用量
+              - definition [ref=f1e94]: 0 B / 64.00 MB
+            - generic [ref=f1e95]:
+              - term [ref=f1e96]: 檔案
+              - definition [ref=f1e97]: "0"
+            - generic [ref=f1e98]:
+              - term [ref=f1e99]: 死信
+              - definition [ref=f1e100]: "0"
+        - article [ref=f1e101]:
+          - generic [ref=f1e102]:
+            - heading "日誌" [level=2] [ref=f1e103]
+            - generic [ref=f1e104]: daemon＋host
+          - generic [ref=f1e106]:
+            - term [ref=f1e107]: 使用量
+            - definition [ref=f1e108]: 14.3 KB · 1 files
+      - generic [ref=f1e109]:
+        - heading "資料量" [level=2] [ref=f1e111]
+        - paragraph [ref=f1e112]: 8 個 scope · 33 個事件 · 8 個事實 · 2 個 episode · 16 個已套用操作
+      - generic [ref=f1e113]:
+        - heading "警告" [level=2] [ref=f1e115]
+        - list [ref=f1e116]:
+          - listitem [ref=f1e117]: 沒有警告
+      - generic [ref=f1e118]:
+        - heading "Scopes" [level=2] [ref=f1e120]
+        - table [ref=f1e122]:
+          - rowgroup [ref=f1e123]:
+            - row [ref=f1e124]:
+              - columnheader "Scope" [ref=f1e125]
+              - columnheader "事實" [ref=f1e126]
+              - columnheader "Episodes" [ref=f1e127]
+              - columnheader "事件" [ref=f1e128]
+              - columnheader "最後活動" [ref=f1e129]
+          - rowgroup [ref=f1e130]:
+            - row [ref=f1e131]:
+              - cell [ref=f1e132]:
+                - button "domain:media" [ref=f1e133] [cursor=pointer]
+              - cell "4" [ref=f1e134]
+              - cell "0" [ref=f1e135]
+              - cell "0" [ref=f1e136]
+              - cell "2026/11/29 下午4:14:05" [ref=f1e137]
+            - row [ref=f1e138]:
+              - cell [ref=f1e139]:
+                - button "domain:rtmp" [ref=f1e140] [cursor=pointer]
+              - cell "2" [ref=f1e141]
+              - cell "0" [ref=f1e142]
+              - cell "0" [ref=f1e143]
+              - cell "2026/11/29 下午4:14:05" [ref=f1e144]
+            - row [ref=f1e145]:
+              - cell [ref=f1e146]:
+                - button "project:app" [ref=f1e147] [cursor=pointer]
+              - cell "0" [ref=f1e148]
+              - cell "0" [ref=f1e149]
+              - cell "3" [ref=f1e150]
+              - cell "2026/12/1 上午9:45:27" [ref=f1e151]
+            - row [ref=f1e152]:
+              - cell [ref=f1e153]:
+                - button "project:memories" [ref=f1e154] [cursor=pointer]
+              - cell "0" [ref=f1e155]
+              - cell "0" [ref=f1e156]
+              - cell "2" [ref=f1e157]
+              - cell "2026/12/1 上午10:44:28" [ref=f1e158]
+            - row [ref=f1e159]:
+              - cell [ref=f1e160]:
+                - button "project:memorykit" [ref=f1e161] [cursor=pointer]
+              - cell "1" [ref=f1e162]
+              - cell "1" [ref=f1e163]
+              - cell "13" [ref=f1e164]
+              - cell "2026/12/1 上午9:45:22" [ref=f1e165]
+            - row [ref=f1e166]:
+              - cell [ref=f1e167]:
+                - button "project:mk-scope-e2e" [ref=f1e168] [cursor=pointer]
+              - cell "0" [ref=f1e169]
+              - cell "0" [ref=f1e170]
+              - cell "2" [ref=f1e171]
+              - cell "2026/11/29 清晨7:54:46" [ref=f1e172]
+            - row [ref=f1e173]:
+              - cell [ref=f1e174]:
+                - button "project:openbuildnet" [ref=f1e175] [cursor=pointer]
+              - cell "0" [ref=f1e176]
+              - cell "1" [ref=f1e177]
+              - cell "13" [ref=f1e178]
+              - cell "2026/12/1 上午10:55:48" [ref=f1e179]
+            - row [ref=f1e180]:
+              - cell [ref=f1e181]:
+                - button "project:oryx" [ref=f1e182] [cursor=pointer]
+              - cell "1" [ref=f1e183]
+              - cell "0" [ref=f1e184]
+              - cell "0" [ref=f1e185]
+              - cell "2026/11/29 下午4:25:00" [ref=f1e186]
+  - contentinfo [ref=f1e187]:
+    - generic [ref=f1e188]: MemoryKit · 本機唯讀 console
+    - generic [ref=f1e189]: 127.0.0.1

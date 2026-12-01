@@ -58,6 +58,9 @@ async function main() {
     const httpLocalTrust =
       options["no-local-trust"] !== true &&
       process.env.MEMORYKIT_DASHBOARD_LOCAL_TRUST !== "0";
+    const httpTrustProxy =
+      options["trust-proxy"] === true ||
+      process.env.MEMORYKIT_DASHBOARD_TRUST_PROXY === "1";
     const daemon = await startDaemon({
       dbPath: db,
       queueLimit: Number(options["queue-limit"] || 1000),
@@ -66,6 +69,7 @@ async function main() {
       httpHost,
       httpPort,
       httpLocalTrust,
+      httpTrustProxy,
     });
     process.stdout.write(
       `${JSON.stringify(

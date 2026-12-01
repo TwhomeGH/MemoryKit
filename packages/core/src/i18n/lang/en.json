@@ -12,7 +12,8 @@
       "overview": "Overview",
       "tasks": "Tasks",
       "events": "Events",
-      "scopes": "Scopes"
+      "scopes": "Scopes",
+      "devices": "Devices"
     },
     "badge": {
       "daemon_healthy": "daemon healthy",
@@ -147,6 +148,30 @@
       "invalid": "The pairing code is invalid or expired",
       "locked": "Too many attempts. Generate a new code on the host.",
       "note": "Codes are single-use and never appear in URLs or logs."
+    },
+    "device": {
+      "title": "Dashboard devices",
+      "note": "Paired devices can read status, tasks, scopes and events. Revocation takes effect on the next request.",
+      "id": "Device ID",
+      "label": "Label",
+      "permissions": "Permissions",
+      "last_seen": "Last seen",
+      "last_ip": "Last IP",
+      "status": "Status",
+      "active": "Active",
+      "revoked": "Revoked",
+      "empty": "No paired devices.",
+      "revoke": "Revoke",
+      "revoke_all": "Revoke all",
+      "pair": "Generate pairing code",
+      "pair_hint": "Open /pair on the phone or tablet and enter this code.",
+      "code_ready": "Pairing code",
+      "expires": "Expires",
+      "local_only": "Only localhost or an admin can manage devices.",
+      "error": "Device management failed",
+      "confirm_revoke": "Revoke this device?",
+      "confirm_revoke_all": "Revoke all devices? Every tablet/phone will need to pair again.",
+      "count": "{count} devices"
     }
   },
   "cli": {

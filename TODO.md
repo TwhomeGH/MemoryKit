@@ -97,7 +97,8 @@
 - [x] device 列表／單筆撤銷／revoke-all（CLI；v1 無 HTTP admin API）
 - [ ] queue／spool／dead-letter／commit seq／latency 指標
 - [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
-- [ ] 可選：反向代理 TLS 部署說明
+- [x] 反向代理 TLS 部署說明（`Docs/dashboard-lan.md`）
+- [x] Dashboard devices 管理頁（本機 admin：列 device、產生配對碼、撤銷）
 
 ## 後續
 

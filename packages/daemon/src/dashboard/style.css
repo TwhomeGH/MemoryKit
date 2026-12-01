@@ -754,3 +754,42 @@ footer {
     padding: 1.5rem 1rem 2rem;
   }
 }
+
+.devices-toolbar {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.9rem 0;
+}
+
+.devices-toolbar input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 16%);
+  color: var(--text);
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+}
+
+.devices-toolbar input:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.danger-button {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 55%, var(--line));
+}
+
+#device-code[data-kind="ok"] {
+  border-color: var(--ok);
+  background: rgb(61 220 151 / 12%);
+  color: #c9ffe9;
+}
+
+#device-rows td {
+  vertical-align: top;
+}

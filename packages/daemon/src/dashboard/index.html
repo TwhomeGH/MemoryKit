@@ -34,6 +34,7 @@
       <button class="tab" data-tab="tasks" role="tab" aria-selected="false" data-i18n="dashboard.nav.tasks">任務</button>
       <button class="tab" data-tab="events" role="tab" aria-selected="false" data-i18n="dashboard.nav.events">事件</button>
       <button class="tab" data-tab="scopes" role="tab" aria-selected="false" data-i18n="dashboard.nav.scopes">Scopes</button>
+      <button class="tab" data-tab="devices" role="tab" aria-selected="false" data-i18n="dashboard.nav.devices">裝置</button>
     </nav>
 
     <main>
@@ -220,6 +221,41 @@
             </div>
             <div id="memory-detail-body"></div>
           </section>
+        </section>
+      </section>
+
+      <section id="view-devices" class="view" role="tabpanel" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.device.title">Dashboard 裝置</h2>
+            <span id="device-count" class="badge">—</span>
+          </div>
+          <p class="muted small" data-i18n="dashboard.device.note">
+            已配對的裝置可讀取 status、tasks、scopes 與事件；撤銷後下一個請求立即失效。
+          </p>
+          <div class="devices-toolbar">
+            <input id="device-pair-label" type="text" maxlength="80" data-i18n-placeholder="dashboard.device.label" placeholder="名稱" />
+            <button id="device-pair" type="button" class="segmented-button" data-i18n="dashboard.device.pair">產生配對碼</button>
+            <button id="device-revoke-all" type="button" class="segmented-button danger-button" data-i18n="dashboard.device.revoke_all">撤銷全部</button>
+          </div>
+          <p id="device-code" class="alert" hidden></p>
+          <p id="device-error" class="alert" hidden></p>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr>
+                  <th data-i18n="dashboard.device.label">名稱</th>
+                  <th data-i18n="dashboard.device.id">裝置 ID</th>
+                  <th data-i18n="dashboard.device.permissions">權限</th>
+                  <th data-i18n="dashboard.device.last_seen">最後活動</th>
+                  <th data-i18n="dashboard.device.last_ip">來源 IP</th>
+                  <th data-i18n="dashboard.device.status">狀態</th>
+                  <th data-i18n="dashboard.device.revoke">操作</th>
+                </tr>
+              </thead>
+              <tbody id="device-rows"></tbody>
+            </table>
+          </div>
         </section>
       </section>
     </main>

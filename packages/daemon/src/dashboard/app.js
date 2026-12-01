@@ -25,9 +25,10 @@ const state = {
   memoryType: "facts",
   memoryItems: [],
   memoryCursor: null,
+  devices: [],
 };
 
-const TABS = ["overview", "tasks", "events", "scopes"];
+const TABS = ["overview", "tasks", "events", "scopes", "devices"];
 const MAX_EVENTS = 100;
 
 const $ = (selector) => document.querySelector(selector);
@@ -626,6 +627,7 @@ function selectTab(tab) {
   }
   if (tab === "events") renderEvents();
   if (tab === "tasks") renderTasks();
+  if (tab === "devices") void refreshDevices();
   if (tab === "scopes") renderScopes(state.snapshot?.scopes);
 }
 
@@ -650,6 +652,168 @@ async function refreshStatus() {
     });
     setBadge("#health-badge", "offline", "error");
   }
+}
+
+
+function appendDeviceCell(row, label, value, className = "") {
+  const cell = document.createElement("td");
+  cell.dataset.label = label;
+  if (className) cell.className = className;
+  cell.textContent = value ?? "—";
+  row.append(cell);
+  return cell;
+}
+
+function renderDevices() {
+  const body = $("#device-rows");
+  body.replaceChildren();
+  setText("#device-count", t("dashboard.device.count", { count: state.devices.length }));
+  for (const device of state.devices) {
+    const row = document.createElement("tr");
+    appendDeviceCell(row, t("dashboard.device.label"), device.label);
+    appendDeviceCell(row, t("dashboard.device.id"), device.id, "mono nowrap");
+    appendDeviceCell(row, t("dashboard.device.permissions"), device.permissions);
+    appendDeviceCell(row, t("dashboard.device.last_seen"), formatTime(device.lastSeenAt));
+    appendDeviceCell(row, t("dashboard.device.last_ip"), device.lastIp);
+    const status = document.createElement("td");
+    status.dataset.label = t("dashboard.device.status");
+    status.append(
+      badge(
+        device.revokedAt
+          ? t("dashboard.device.revoked")
+          : t("dashboard.device.active"),
+        device.revokedAt ? "muted" : "ok",
+      ),
+    );
+    row.append(status);
+    const actions = document.createElement("td");
+    actions.dataset.label = t("dashboard.device.revoke");
+    if (!device.revokedAt) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "link-button";
+      button.textContent = t("dashboard.device.revoke");
+      button.addEventListener("click", () => void revokeDevice(device.id));
+      actions.append(button);
+    } else {
+      actions.textContent = "—";
+    }
+    row.append(actions);
+    body.append(row);
+  }
+  if (!state.devices.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.className = "muted";
+    cell.textContent = t("dashboard.device.empty");
+    row.append(cell);
+    body.append(row);
+  }
+}
+
+async function refreshDevices() {
+  const error = $("#device-error");
+  error.hidden = true;
+  try {
+    const response = await fetch("/api/devices", {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 401) {
+      window.location.assign("/pair");
+      return;
+    }
+    if (response.status === 403) {
+      state.devices = [];
+      renderDevices();
+      error.textContent = t("dashboard.device.local_only");
+      error.hidden = false;
+      $("#device-pair").hidden = true;
+      $("#device-revoke-all").hidden = true;
+      $("#device-pair-label").hidden = true;
+      return;
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    state.devices = payload.devices ?? [];
+    $("#device-pair").hidden = false;
+    $("#device-revoke-all").hidden = false;
+    $("#device-pair-label").hidden = false;
+    renderDevices();
+  } catch (errorValue) {
+    error.textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
+    error.hidden = false;
+  }
+}
+
+async function createPairingCode() {
+  const error = $("#device-error");
+  const code = $("#device-code");
+  error.hidden = true;
+  try {
+    const response = await fetch("/api/pairing-code", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ttlMinutes: 10,
+        label: $("#device-pair-label").value.trim() || null,
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 403) {
+      error.textContent = t("dashboard.device.local_only");
+      error.hidden = false;
+      return;
+    }
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    code.textContent = `${t("dashboard.device.code_ready")}: ${body.code} · ${t("dashboard.device.expires")} ${formatTime(body.expiresAt)}`;
+    code.dataset.kind = "ok";
+    code.hidden = false;
+  } catch (errorValue) {
+    error.textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
+    error.hidden = false;
+  }
+}
+
+async function revokeDevice(id) {
+  if (!window.confirm(t("dashboard.device.confirm_revoke"))) return;
+  try {
+    const response = await fetch(`/api/devices/${encodeURIComponent(id)}/revoke`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error || `HTTP ${response.status}`);
+    }
+    await refreshDevices();
+  } catch (errorValue) {
+    $("#device-error").textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
+    $("#device-error").hidden = false;
+  }
+}
+
+async function revokeAllDevices() {
+  if (!window.confirm(t("dashboard.device.confirm_revoke_all"))) return;
+  try {
+    const response = await fetch("/api/devices/revoke-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error || `HTTP ${response.status}`);
+    }
+    await refreshDevices();
+  } catch (errorValue) {
+    $("#device-error").textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
+    $("#device-error").hidden = false;
+  }
+}
+
+function wireDevices() {
+  $("#device-pair").addEventListener("click", () => void createPairingCode());
+  $("#device-revoke-all").addEventListener("click", () => void revokeAllDevices());
 }
 
 async function refreshTasks() {
@@ -806,6 +970,7 @@ async function main() {
   wireTabs();
   wirePathControls();
   wireMemoryBrowser();
+  wireDevices();
   selectTab("overview");
   void refreshStatus();
   void refreshTasks();

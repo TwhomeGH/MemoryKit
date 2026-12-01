@@ -89,7 +89,8 @@ node packages\mcp\src\index.mjs
 | `MEMORYKIT_HTTP` | 開啟 | `0` 關閉 daemon 的 HTTP status API |
 | `MEMORYKIT_DASHBOARD_PORT` | `19322` | HTTP status API port |
 | `MEMORYKIT_DASHBOARD_HOST` | `127.0.0.1` | `0.0.0.0` 開放 LAN（需配對） |
-| `MEMORYKIT_DASHBOARD_LOCAL_TRUST` | `1` | `0` 時 localhost 也需 device cookie |
+| `MEMORYKIT_DASHBOARD_LOCAL_TRUST` | `1` | `0` 時 localhost 也需 device cookie；反向代理模式必設 |
+| `MEMORYKIT_DASHBOARD_TRUST_PROXY` | `0` | `1` 時信任 `X-Forwarded-Proto: https` 並加 Secure cookie |
 
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
@@ -150,7 +151,7 @@ memorykit dashboard revoke-all --db H:\MemoryKit\data\memory.db
 ```
 
 LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard
-或只開在信任網段。細節與限制見 `Docs/status-api.md`。
+或只開在信任網段。反向代理設定與常見錯誤見 `Docs/dashboard-lan.md`；認證契約見 `Docs/status-api.md`。
 
 SSE 送 `snapshot`、`task`、`event`、`heartbeat`；dashboard 支援 `zh-TW`／`en` 切換。
 
@@ -184,7 +185,7 @@ MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 h
 ### OpenCode
 
 OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server，使用相同的
-`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`；UI 翻譯見 `Docs/i18n.md`；API HTML 產生見 `Docs/api.md`；CI 與 Actions runtime 見 `Docs/ci.md`。
+`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`；LAN／反向代理見 `Docs/dashboard-lan.md`；UI 翻譯見 `Docs/i18n.md`；API HTML 產生見 `Docs/api.md`；CI 與 Actions runtime 見 `Docs/ci.md`。
 
 已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
 `memory_journal` 結果。

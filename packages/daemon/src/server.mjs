@@ -106,6 +106,7 @@ export async function startDaemon({
   httpPort = 0,
   httpEnabled = true,
   httpLocalTrust = true,
+  httpTrustProxy = false,
   version = SERVER_VERSION,
 }) {
   if (!Number.isInteger(queueLimit) || queueLimit < 1 || queueLimit > 100_000) {
@@ -137,6 +138,20 @@ export async function startDaemon({
   const instanceId = `daemon_${randomUUID()}`;
   const logger = createLogger({ dbPath, instanceId });
   logger.info("daemon.start", "MemoryKit daemon started", { endpoint });
+
+  const createDashboardPairingCode = ({ ttlMinutes = 10, label = null } = {}) =>
+    store.createDashboardPairingCode({ ttlMinutes, label });
+  const listDashboardDevices = () => store.listDashboardDevices();
+  const revokeDashboardDevice = (id) => {
+    const result = store.revokeDashboardDevice(id);
+    void httpStatus?.closeDeviceSessions?.(id);
+    return result;
+  };
+  const revokeAllDashboardDevices = () => {
+    const result = store.revokeAllDashboardDevices();
+    void httpStatus?.closeDeviceSessions?.(null);
+    return result;
+  };
 
   /** @param {string} op @param {Record<string, unknown>} payload @param {string | null} opId */
   const dispatchWrite = (op, payload, opId = null) => {
@@ -172,21 +187,14 @@ export async function startDaemon({
       case "link.create":
         return store.link({ ...payload, opId });
       case "dashboard.pairing.create":
-        return store.createDashboardPairingCode({
+        return createDashboardPairingCode({
           ttlMinutes: payload.ttlMinutes,
           label: payload.label ?? null,
         });
-      case "dashboard.device.revoke": {
-        const id = String(payload.id ?? "");
-        const result = store.revokeDashboardDevice(id);
-        void httpStatus?.closeDeviceSessions?.(id);
-        return result;
-      }
-      case "dashboard.devices.revoke_all": {
-        const result = store.revokeAllDashboardDevices();
-        void httpStatus?.closeDeviceSessions?.(null);
-        return result;
-      }
+      case "dashboard.device.revoke":
+        return revokeDashboardDevice(String(payload.id ?? ""));
+      case "dashboard.devices.revoke_all":
+        return revokeAllDashboardDevices();
       case "applied_ops.prune":
         return store.pruneAppliedOps({
           before: payload.before,
@@ -779,6 +787,7 @@ export async function startDaemon({
         subscribe: (listener) => queue.subscribe(listener),
         auth: {
           localTrust: httpLocalTrust,
+          trustProxy: httpTrustProxy,
           cookieName: "mk_device",
           isLocal: (req) => isLoopbackAddress(req.socket.remoteAddress),
           authenticate: (token, req) =>
@@ -794,6 +803,10 @@ export async function startDaemon({
               ip: req.socket.remoteAddress ?? null,
               userAgent: req.headers["user-agent"] ?? null,
             }),
+          getDevices: listDashboardDevices,
+          createPairingCode: createDashboardPairingCode,
+          revokeDevice: revokeDashboardDevice,
+          revokeAllDevices: revokeAllDashboardDevices,
         },
         logger,
       });

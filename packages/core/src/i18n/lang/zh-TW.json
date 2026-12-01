@@ -12,7 +12,8 @@
       "overview": "總覽",
       "tasks": "任務",
       "events": "事件",
-      "scopes": "Scopes"
+      "scopes": "Scopes",
+      "devices": "裝置"
     },
     "badge": {
       "daemon_healthy": "daemon 健康",
@@ -147,6 +148,30 @@
       "invalid": "配對碼不正確或已過期",
       "locked": "嘗試次數過多，請在主機重新產生配對碼",
       "note": "配對碼只可使用一次，且不會顯示在網址或日誌中。"
+    },
+    "device": {
+      "title": "Dashboard 裝置",
+      "note": "已配對的裝置可讀取 status、tasks、scopes 與事件；撤銷後下一個請求立即失效。",
+      "id": "裝置 ID",
+      "label": "名稱",
+      "permissions": "權限",
+      "last_seen": "最後活動",
+      "last_ip": "來源 IP",
+      "status": "狀態",
+      "active": "有效",
+      "revoked": "已撤銷",
+      "empty": "目前沒有已配對裝置。",
+      "revoke": "撤銷",
+      "revoke_all": "撤銷全部",
+      "pair": "產生配對碼",
+      "pair_hint": "在手機或平板開啟 /pair 並輸入此碼。",
+      "code_ready": "配對碼",
+      "expires": "到期",
+      "local_only": "只有本機或 admin 可以管理裝置。",
+      "error": "裝置管理失敗",
+      "confirm_revoke": "確定撤銷這個裝置？",
+      "confirm_revoke_all": "確定撤銷所有裝置？所有平板／手機都要重新配對。",
+      "count": "{count} 台"
     }
   },
   "cli": {
