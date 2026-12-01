@@ -15,6 +15,25 @@ function parse(result) {
   return JSON.parse(result.content[0].text);
 }
 
+async function waitForPidExit(pid, timeoutMs = 10_000) {
+  if (!pid) return;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") return;
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`daemon ${pid} did not exit within ${timeoutMs}ms`);
+}
+
+function removeDir(root) {
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function connect(db, extraEnv = {}) {
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -66,7 +85,7 @@ test("MCP scope 由 server cwd 的 repo root 推導", async () => {
     if (client) {
       await client.close();
     }
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });
 
@@ -353,7 +372,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     if (client) {
       await client.close();
     }
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });
 
@@ -394,7 +413,7 @@ test("MCP daemon mode 把寫入送到 daemon，status 顯示 live queue", async 
   } finally {
     if (client) await client.close();
     if (daemon) await daemon.close();
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });
 
@@ -430,7 +449,7 @@ test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", asyn
     assert.equal(status.daemon, null);
   } finally {
     if (client) await client.close();
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });
 
@@ -439,6 +458,7 @@ test("MCP daemon mode 會自動啟動 daemon", async () => {
   const db = join(root, "memory.db");
   let client;
   let daemonClient;
+  let daemonPid;
 
   try {
     client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
@@ -459,13 +479,15 @@ test("MCP daemon mode 會自動啟動 daemon", async () => {
     );
     assert.equal(status.degraded, false);
     assert.ok(status.daemon?.pid);
+    daemonPid = status.daemon.pid;
 
     daemonClient = await connectDaemon({ dbPath: db });
     await daemonClient.shutdown();
   } finally {
     daemonClient?.close();
     if (client) await client.close();
-    rmSync(root, { recursive: true, force: true });
+    await waitForPidExit(daemonPid);
+    removeDir(root);
   }
 });
 
@@ -495,7 +517,7 @@ test("service 暫停時 MCP 不自動啟動 daemon，write 回 SERVICE_PAUSED", 
     if (client) await client.close();
     const { setServicePaused } = await import("@memorykit/core");
     setServicePaused(db, { paused: false, by: "test" });
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });
 
@@ -505,6 +527,7 @@ test("兩個 MCP server 同時 auto-start 共用同一個 daemon", async () => {
   let a;
   let b;
   let daemonClient;
+  let daemonPid;
 
   try {
     [a, b] = await Promise.all([
@@ -533,6 +556,7 @@ test("兩個 MCP server 同時 auto-start 共用同一個 daemon", async () => {
     );
     assert.equal(statusA.daemon.instanceId, statusB.daemon.instanceId);
     assert.ok(statusA.queue.committed >= 2);
+    daemonPid = statusA.daemon.pid;
 
     daemonClient = await connectDaemon({ dbPath: db });
     await daemonClient.shutdown();
@@ -540,7 +564,8 @@ test("兩個 MCP server 同時 auto-start 共用同一個 daemon", async () => {
     daemonClient?.close();
     if (a) await a.close();
     if (b) await b.close();
-    rmSync(root, { recursive: true, force: true });
+    await waitForPidExit(daemonPid);
+    removeDir(root);
   }
 });
 
@@ -549,6 +574,8 @@ test("daemon 重啟後 MCP 自動重連，不需重啟 host", async () => {
   const db = join(root, "memory.db");
   let client;
   let control;
+  let firstPid;
+  let secondPid;
 
   try {
     client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
@@ -556,10 +583,12 @@ test("daemon 重啟後 MCP 自動重連，不需重啟 host", async () => {
       await client.callTool({ name: "memory_status", arguments: {} }),
     );
     assert.ok(before.daemon?.instanceId);
+    firstPid = before.daemon.pid;
 
     control = await connectDaemon({ dbPath: db });
     await control.shutdown();
     control.close();
+    await waitForPidExit(firstPid);
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     const written = parse(
@@ -574,12 +603,14 @@ test("daemon 重啟後 MCP 自動重連，不需重啟 host", async () => {
       await client.callTool({ name: "memory_status", arguments: {} }),
     );
     assert.notEqual(after.daemon.instanceId, before.daemon.instanceId);
+    secondPid = after.daemon.pid;
 
     control = await connectDaemon({ dbPath: db });
     await control.shutdown();
   } finally {
     control?.close();
     if (client) await client.close();
-    rmSync(root, { recursive: true, force: true });
+    await waitForPidExit(secondPid);
+    removeDir(root);
   }
 });

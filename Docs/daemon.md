@@ -257,6 +257,10 @@ Phase 1 預設 `off`；驗證後 host 可改 `auto`。自動啟動只會在 `aut
 4. 移除 `daemon.json`
 5. 關閉 DB
 
+`shutdown` response 會在停止接受 request 後送出，**不代表 process 已完全退出**。
+CLI `service stop` 會等到 daemon 不再回應；若是程式直接呼叫 daemon client `shutdown`，
+要刪除 DB 目錄或測資前應先等 process／pid 消失，Windows 上尤其會遇到檔案 handle 的 `EPERM`。
+
 ### Crash
 
 - 已 commit 的資料保留

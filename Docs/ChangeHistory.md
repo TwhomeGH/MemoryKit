@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:32 修正 Windows CI 的 daemon 測試清理 EPERM
+
+**類型**: 測試 · **檔案**: `packages/mcp/test/mcp.test.mjs`、`Docs/daemon.md`
+
+### 問題 - Windows Actions 上 `MCP daemon mode 會自動啟動 daemon` 與重連測試在 `rmSync` 收到 `EPERM`
+
+根因：`daemonClient.shutdown()` 的 response 在 daemon 停止接受 request 後就送出，不代表 process 已退出；測試立刻刪 temp 目錄，Windows 仍持有 DB／endpoint handle。
+
+### 修改
+
+- 測試記錄 daemon pid，shutdown 後用 `waitForPidExit()` 等 process 消失。
+- 測試清理改用 `rmSync` 的 `maxRetries`／`retryDelay`，作為 Windows handle 關閉的 bounded 容錯。
+- `Docs/daemon.md` 明確記錄 shutdown ack 不等於 process exit。
+
+### 驗證
+
+- `npm --workspace @memorykit/mcp test`：8 pass。
+- 其他 workspace 測試不受影響。
+
+---
+
 ## 2026.12.01 12:29 CI Actions 升級到 Node 24 runtime
 
 **類型**: CI · **檔案**: `.github/workflows/ci.yml`、`scripts/check-actions.mjs`
