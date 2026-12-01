@@ -1,5 +1,33 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:50 新增 GitHub Pages deploy workflow
+
+**類型**: CI · **檔案**: `.github/workflows/pages.yml`
+
+### 問題 - `https://twhomegh.github.io/MemoryKit/` 回 404；repo 只有 CI workflow，沒有 Pages deploy
+
+`gh api repos/TwhomeGH/MemoryKit/pages` 顯示 Pages 已啟用（`build_type: workflow`），但沒有部署紀錄。
+
+### 修改
+
+- 新增 `pages.yml`：push master／手動觸發。
+- 產生 TypeDoc API → `changelogkit export _site` → 上傳 Pages artifact → deploy。
+- 部署前檢查 `_site/index.html` 與 `_site/api-docs/memorykit/index.html`。
+- `check:actions` 加入 `configure-pages` v6、`upload-pages-artifact` v5、`deploy-pages` v5。
+- `_site/` 加入 `.gitignore`；README 加 Pages badge。
+
+### 驗證
+
+- 本機 `changelogkit export _site` 產出 index 與 API mount。
+- `npm run check:actions`：2 workflow files OK。
+- `gh api .../pages`：Pages 已啟用，來源為 GitHub Actions。
+
+### 待確認
+
+- 尚未 push；push 後需看 `gh run list --workflow pages.yml` 與實際網址。
+
+---
+
 ## 2026.12.01 12:37 service stop 等待 daemon process 真正退出
 
 **類型**: 修正 · **檔案**: `packages/cli/src/service.mjs`、`packages/cli/test/cli.test.mjs`

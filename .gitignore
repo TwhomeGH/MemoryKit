@@ -7,3 +7,4 @@ data/
 Docs/api-spike/
 .env
 build/api/
+_site/

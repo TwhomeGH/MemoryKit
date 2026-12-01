@@ -13,6 +13,9 @@ const MINIMUM_MAJOR = {
   "actions/setup-node": 7,
   "actions/setup-python": 7,
   "actions/upload-artifact": 7,
+  "actions/configure-pages": 6,
+  "actions/upload-pages-artifact": 5,
+  "actions/deploy-pages": 5,
 };
 
 const root = join(import.meta.dirname, "..", ".github", "workflows");

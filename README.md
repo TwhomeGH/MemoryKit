@@ -1,6 +1,7 @@
 # MemoryKit
 
 [![CI](https://github.com/TwhomeGH/MemoryKit/actions/workflows/ci.yml/badge.svg)](https://github.com/TwhomeGH/MemoryKit/actions/workflows/ci.yml)
+[![Pages](https://github.com/TwhomeGH/MemoryKit/actions/workflows/pages.yml/badge.svg)](https://twhomegh.github.io/MemoryKit/)
 
 給 coding agent 使用的本機記憶基座：append-only 事件、版本化事實、關聯與工作日誌視圖，
 全部存在 SQLite。

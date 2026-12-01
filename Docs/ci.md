@@ -4,10 +4,11 @@
 
 ## Jobs
 
-| Job | 平台 | 內容 |
-| --- | --- | --- |
-| `test` | Ubuntu、Windows | Node 24、`npm ci`、`npm test` |
-| `docs` | Ubuntu | `docs:api:check`、changelogkit export 驗證、上傳 `build/api` |
+| Workflow | Job | 平台 | 內容 |
+| --- | --- | --- | --- |
+| CI | `test` | Ubuntu、Windows | Node 24、`npm ci`、`npm test` |
+| CI | `docs` | Ubuntu | `docs:api:check`、changelogkit export 驗證、上傳 `build/api` |
+| Pages | `deploy` | Ubuntu | 產生 `_site` 並部署到 GitHub Pages |
 
 `npm test` 內含：
 
@@ -25,6 +26,9 @@ GitHub Actions 的 action 本身也要跑在 Node 24。目前使用：
 | `actions/setup-node` | v7 | `node24` |
 | `actions/setup-python` | v7 | `node24` |
 | `actions/upload-artifact` | v7 | `node24` |
+| `actions/configure-pages` | v6 | `node24` |
+| `actions/upload-pages-artifact` | v5 | `composite`（包 upload-artifact） |
+| `actions/deploy-pages` | v5 | `node24` |
 
 這些版本在 2026-12 以各 repo 的 `v7` tag 與 `action.yml` 的 `using: node24` 確認，不只看 release note。
 
@@ -37,7 +41,20 @@ GitHub Actions 的 action 本身也要跑在 Node 24。目前使用：
 
 `check:actions` 已納入 `npm test`，因此本機與 CI 都會檢查。
 
+## Pages 前置條件
+
+- Repo 的 Settings → Pages → Source 必須是 **GitHub Actions**。
+- Pages 網址：`https://twhomegh.github.io/MemoryKit/`。
+- workflow 會先跑 `npm run docs:api`，再用 changelogkit export `_site`；
+  `_site/api-docs/memorykit/index.html` 必須存在才上傳。
+
+檢查：
+
+```powershell
+gh api repos/TwhomeGH/MemoryKit/pages
+gh run list --workflow pages.yml --limit 5
+```
+
 ## 尚未做
 
-- GitHub Pages deploy workflow
 - Actions 版本自動升級（Dependabot 或類似機制）
