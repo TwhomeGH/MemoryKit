@@ -1713,3 +1713,46 @@ test("applied_ops prune 保留 spool 內的 opId 並預設 dry-run", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("session episode 自動連結 session events，後續事件也會補上", () => {
+  const store = new MemoryStore();
+  const scope = "project:provenance";
+  const sessionId = "ses_provenance";
+
+  const started = store.appendEvent({
+    scope,
+    kind: "session.start",
+    payload: { sessionId, source: "startup" },
+    occurredAt: "2026-12-01T01:00:00.000Z",
+  });
+  const turn = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { sessionId, message: "完成 provenance" },
+    occurredAt: "2026-12-01T01:01:00.000Z",
+  });
+
+  const episode = store.createEpisode({
+    scope,
+    title: "provenance",
+    startedAt: started.occurredAt,
+    endedAt: turn.occurredAt,
+    sessionId,
+  });
+  assert.deepEqual(
+    episode.eventIds.sort(),
+    [started.id, turn.id].sort(),
+  );
+
+  const later = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { sessionId, message: "後續工作" },
+    occurredAt: "2026-12-01T01:02:00.000Z",
+  });
+  assert.ok(store.getEpisode(episode.id).eventIds.includes(later.id));
+
+  const linked = store.linkEpisodeEvents({ episodeId: episode.id });
+  assert.ok(linked.eventIds.includes(later.id));
+  store.close();
+});

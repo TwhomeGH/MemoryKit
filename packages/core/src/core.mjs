@@ -411,6 +411,23 @@ export class MemoryStore {
           sessionId,
         );
 
+      // 同一個 session 已有 episode 時，後續事件仍要留下 provenance。
+      // 這是 additive link，不修改 episode 內容。
+      if (sessionId) {
+        const episode = this.db
+          .prepare(
+            "SELECT id FROM episodes WHERE scope_id = ? AND session_id = ?",
+          )
+          .get(scope, sessionId);
+        if (episode) {
+          this.db
+            .prepare(
+              "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
+            )
+            .run(episode.id, id);
+        }
+      }
+
       const result = this.getEvent(id);
       this.recordAppliedOp({ opId, operation: "event.append", scope, result });
       return result;
@@ -1273,7 +1290,16 @@ export class MemoryStore {
       }
     }
 
-    const ids = [...new Set(eventIds)];
+    const ids = new Set(eventIds);
+    if (ids.size === 0 && session) {
+      for (const event of this.listEvents({
+        scope,
+        sessionId: session,
+        limit: 1000,
+      })) {
+        ids.add(event.id);
+      }
+    }
     for (const eventId of ids) {
       requireText(eventId, "eventId");
       const event = this.getEvent(eventId);
@@ -1358,6 +1384,59 @@ export class MemoryStore {
       .prepare("SELECT id FROM episodes WHERE scope_id = ? AND session_id = ?")
       .get(scope, sessionId);
     return row ? this.getEpisode(row.id) : null;
+  }
+
+  /**
+   * 補上 episode 與 session events 的 provenance 連結；不修改 episode 內容。
+   *
+   * @param {{ episodeId: string, eventIds?: string[], opId?: string | null }} input
+   */
+  linkEpisodeEvents({ episodeId, eventIds = [], opId = null }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
+    const episode = this.getEpisode(requireText(episodeId, "episodeId"));
+    if (!episode) {
+      throw new NotFoundError(`episode not found: ${episodeId}`);
+    }
+    if (!Array.isArray(eventIds)) {
+      throw new ValidationError("eventIds must be an array of event ids");
+    }
+
+    const ids = new Set(eventIds);
+    if (ids.size === 0 && episode.sessionId) {
+      for (const event of this.listEvents({
+        scope: episode.scope,
+        sessionId: episode.sessionId,
+        limit: 1000,
+      })) {
+        ids.add(event.id);
+      }
+    }
+    if (ids.size === 0) return episode;
+
+    for (const eventId of ids) {
+      requireText(eventId, "eventId");
+      const event = this.getEvent(eventId);
+      if (!event) throw new NotFoundError(`event not found: ${eventId}`);
+      if (event.scope !== episode.scope) {
+        throw new ConflictError(`event belongs to another scope: ${eventId}`);
+      }
+    }
+
+    return this.transaction(() => {
+      const insert = this.db.prepare(
+        "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
+      );
+      for (const eventId of ids) insert.run(episode.id, eventId);
+      const result = this.getEpisode(episode.id);
+      this.recordAppliedOp({
+        opId,
+        operation: "episode.link_events",
+        scope: episode.scope,
+        result,
+      });
+      return result;
+    });
   }
 
   /**

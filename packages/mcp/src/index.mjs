@@ -441,7 +441,16 @@ server.registerTool(
         sessionId: args.sessionId,
       });
       if (existing) {
-        return existing;
+        // 舊 episode 可能是在 eventIds 缺失時建立；補上 provenance。
+        return writeThrough(
+          "episode.link_events",
+          { episodeId: existing.id, eventIds: args.eventIds || [] },
+          () =>
+            store.linkEpisodeEvents({
+              episodeId: existing.id,
+              eventIds: args.eventIds || [],
+            }),
+        );
       }
     }
     const endedAt = args.endedAt || new Date().toISOString();

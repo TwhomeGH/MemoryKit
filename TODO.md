@@ -104,6 +104,8 @@
 - [x] 最小 `@memorykit/cli`：`resume`／`status`
 - [x] Session consolidation：events → draft episode（去重、來源連結、session 去重）
 - [x] MCP `memory_consolidate` 與 `memory_session_end` 的 sessionId 去重
+- [x] Session episode provenance：建立／後續事件自動連結、`episode.link_events`
+- [ ] Session 中途 `session_end` 的語義：綁定 active session、拒絕未綁定 episode、處理追加事件
 - [x] 跨專案 lookup：`memory_projects` + 有界的 `memory_search`
 - [x] `memorykit archive`：快照＋manifest＋hash 驗證，不刪資料
 - [x] 跨 session rollup：`memory_rollup`／CLI `rollup`／`resume --rollup-days`

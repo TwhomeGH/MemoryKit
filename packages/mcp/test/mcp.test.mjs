@@ -197,6 +197,7 @@ test("MCP tools write, recall and resume across process restarts", async () => {
       }),
     );
     assert.equal(ended.sessionId, "ses_mcp");
+    assert.deepEqual(ended.eventIds.sort(), draft.eventIds.sort());
     const endedAgain = parse(
       await client.callTool({
         name: "memory_session_end",

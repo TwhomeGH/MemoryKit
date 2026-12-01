@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 11:00 Episode provenance 自動連結
+
+**類型**: 修正 · **檔案**: `packages/core/src/core.mjs`
+
+### 問題 - `memory_session_end` 有寫 episode，但沒有 `episode_events`
+
+### 修改
+
+- `createEpisode` 在 `sessionId` 有值且 `eventIds` 為空時，自動連結該 session 的所有 events。
+- `appendEvent` 在 session 已有 episode 時，後續事件自動補上 `episode_events`（additive，不改 episode 內容）。
+- 新增 `linkEpisodeEvents` 與 daemon op `episode.link_events`，可補舊 episode 的 provenance。
+- `memory_session_end` 對既有 episode 會先補連結，而不是直接回傳。
+
+### 邊界
+
+- 只處理有 `session_id` 的 episode；`session_id = null` 的手動 episode 仍無 session 可回查。
+- 不修改 episode 標題、摘要或時間；只新增關聯。
+- 不解決「session 中途呼叫 session_end」造成的內容截斷，那是下一個語義問題。
+
+### 驗證
+
+- core：建立 session episode 時自動帶入 events；後續事件會補連結。
+- MCP：`memory_session_end` 只傳 sessionId 時，回傳的 eventIds 與 consolidate draft 一致。
+
+---
+
 ## 2026.11.30 10:15 Dashboard DB 路徑預設收起
 
 **類型**: UX · **檔案**: `packages/daemon/src/dashboard/`

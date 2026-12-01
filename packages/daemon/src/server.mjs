@@ -133,6 +133,8 @@ export async function startDaemon({
       }
       case "episode.create":
         return store.createEpisode({ ...payload, opId });
+      case "episode.link_events":
+        return store.linkEpisodeEvents({ ...payload, opId });
       case "link.create":
         return store.link({ ...payload, opId });
       case "applied_ops.prune":
