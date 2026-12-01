@@ -855,6 +855,11 @@ function summarizeValue(value, limit = 200) {
   const oneLine = text.replace(/\s+/g, " ").trim();
   return oneLine.length > limit ? `${oneLine.slice(0, limit - 1)}\u2026` : oneLine;
 }
+function resumeSummary(value, limit = 160) {
+  const text = typeof value === "string" ? value : asJson(value);
+  const segments = text.split(/\n{2,}/).map((segment) => segment.trim()).filter(Boolean);
+  return summarizeValue(segments.at(-1) ?? text, limit);
+}
 var REFERENCE_PATTERNS = [
   /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi,
   /\b(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[A-Za-z0-9_.-]+[\\/])+[A-Za-z0-9_.-]+\.(?:md|mjs|js|ts|tsx|jsx|json|py|rs|go|kt|java|yml|yaml|toml|sql|sh|ps1|cmd|txt|html|css|pdf)\b/gi,
@@ -3109,7 +3114,7 @@ ${episode.summary}` : episode.summary;
     if (today.episodes.length > 0) {
       lines.push(`## \u4ECA\u5929 ${today.day}\uFF08${zone}\uFF09`, "");
       for (const episode of today.episodes) {
-        const summary = summarizeValue(episode.summary, 160);
+        const summary = resumeSummary(episode.summary, 160);
         lines.push(`- ${episode.title}${summary ? `\uFF1A${summary}` : ""}`);
       }
       lines.push("");
@@ -3119,7 +3124,7 @@ ${episode.summary}` : episode.summary;
         lines.push("\uFF08\u6C92\u6709\u5DE5\u4F5C\u7D00\u9304\uFF09", "");
       } else {
         for (const episode of recent) {
-          const summary = summarizeValue(episode.summary, 160);
+          const summary = resumeSummary(episode.summary, 160);
           lines.push(
             `- ${episode.startedAt.slice(0, 10)} \xB7 ${episode.title}` + (summary ? `\uFF1A${summary}` : "")
           );

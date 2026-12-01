@@ -183,6 +183,13 @@ test("既有 episode 可 append 摘要、擴張時間窗且不重複", () => {
     summary: "first summary\n\nsecond summary\n\nthird summary",
   });
   assert.equal(replaced.summary, "first summary\n\nsecond summary\n\nthird summary");
+  const resume = store.renderResume({
+    scope: "project:session",
+    now: "2026-03-01T12:00:00.000Z",
+    timeZone: "UTC",
+  });
+  assert.match(resume, /third summary/);
+  assert.doesNotMatch(resume, /first summary/);
   store.close();
 });
 

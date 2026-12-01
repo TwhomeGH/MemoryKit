@@ -62,6 +62,19 @@ function summarizeValue(value, limit = 200) {
   return oneLine.length > limit ? `${oneLine.slice(0, limit - 1)}…` : oneLine;
 }
 
+/**
+ * resume 專用摘要：長 episode 取最後一段，讓 append 後的最新工作可見。
+ * 完整摘要仍保留在 episode 與 rollup。
+ */
+function resumeSummary(value, limit = 160) {
+  const text = typeof value === "string" ? value : asJson(value);
+  const segments = text
+    .split(/\n{2,}/)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+  return summarizeValue(segments.at(-1) ?? text, limit);
+}
+
 /** 高訊號引用：commit、檔案路徑、URL、scope 名稱。 */
 const REFERENCE_PATTERNS = [
   /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi,
@@ -2717,7 +2730,7 @@ export class MemoryStore {
     if (today.episodes.length > 0) {
       lines.push(`## 今天 ${today.day}（${zone}）`, "");
       for (const episode of today.episodes) {
-        const summary = summarizeValue(episode.summary, 160);
+        const summary = resumeSummary(episode.summary, 160);
         lines.push(`- ${episode.title}${summary ? `：${summary}` : ""}`);
       }
       lines.push("");
@@ -2727,7 +2740,7 @@ export class MemoryStore {
         lines.push("（沒有工作紀錄）", "");
       } else {
         for (const episode of recent) {
-          const summary = summarizeValue(episode.summary, 160);
+          const summary = resumeSummary(episode.summary, 160);
           lines.push(
             `- ${episode.startedAt.slice(0, 10)} · ${episode.title}` +
               (summary ? `：${summary}` : ""),

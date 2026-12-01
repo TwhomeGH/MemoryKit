@@ -15,6 +15,7 @@
 - `memory_session_end` 遇到既有 session episode 時改走 append，不再回 conflict；沒有 `sessionId` 時也允許綁到最近 session 後 append。
 - `memory_consolidate` 的 null 訊息改為提示可用 `memory_session_end` append。
 - CLI 新增 `episode append --id <id> --summary <text> [--event <ids>] [--apply]`，預設 dry-run。
+- `renderResume` 對多段 episode summary 取最後一段，append 後的最新工作才不會被舊摘要前 160 字蓋住；完整摘要仍在 rollup／journal。
 - 更新兩份全域 instruction 與 host 文件。
 
 ### 驗證
