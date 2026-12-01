@@ -4,6 +4,57 @@ project = "MemoryKit"
 title = "MemoryKit 變更歷史"
 history = "Docs/ChangeHistory.md"
 
+[tool.changelog.docs]
+unlisted = "other"
+
+[[tool.changelog.docs.groups]]
+id = "guide"
+title = "使用與接入"
+color = "blue"
+note = "安裝、host 接入與 LAN 使用方式"
+order = 10
+paths = ["Docs/hosts.md", "Docs/dashboard-lan.md"]
+
+[[tool.changelog.docs.groups]]
+id = "design"
+title = "架構與設計"
+color = "violet"
+note = "資料模型、一致性、daemon 與 status API"
+order = 20
+paths = ["Docs/architecture.md", "Docs/consistency.md", "Docs/daemon.md", "Docs/status-api.md"]
+
+[[tool.changelog.docs.groups]]
+id = "ops"
+title = "維運與診斷"
+color = "amber"
+note = "CI、日誌與錯誤回報"
+order = 30
+paths = ["Docs/ci.md", "Docs/logging.md"]
+
+[[tool.changelog.docs.groups]]
+id = "dev"
+title = "開發與 API"
+color = "green"
+note = "開發入口、API 文件與 UI 翻譯"
+order = 40
+paths = ["Docs/api.md", "Docs/i18n.md"]
+
+[[tool.changelog.docs.entries]]
+path = "README.md"
+group = "guide"
+
+[[tool.changelog.docs.entries]]
+path = "AGENTS.md"
+group = "dev"
+
+[[tool.changelog.docs.entries]]
+path = "TODO.md"
+group = "dev"
+
+[[tool.changelog.docs.entries]]
+path = "Docs/ChangeHistory.md"
+group = "dev"
+
 [[tool.changelog.api]]
 id = "memorykit"
 title = "MemoryKit API"

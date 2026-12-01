@@ -32,6 +32,7 @@
 - [x] 以 JSDoc 註解為來源，評估 TypeDoc 或 JSDoc CLI 產生 HTML（TypeDoc spike 通過；JSDoc CLI 對 `.mjs` 回 no input files）
 - [x] 將產物接到 changelogkit 的 `[[tool.changelog.api]]` 子站
 - [x] 加入 API 文件產生與連結測試（`docs:api:check`）
+- [x] changelogkit 文件分組：14 份文件分成 guide／design／ops／dev
 
 ## Phase 3：MCP Adapter
 

@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 16:05 changelogkit 文件分組
+
+**類型**: 文件 · **檔案**: `.changelog.toml`
+
+### 問題 - Documents 頁 14 份文件全部落在 `[other] 其他`，沒有分類
+
+### 修改
+
+- 新增 `[tool.changelog.docs]` 與四組：
+  - `guide` 使用與接入（README、hosts、dashboard-lan）
+  - `design` 架構與設計（architecture、consistency、daemon、status-api）
+  - `ops` 維運與診斷（ci、logging）
+  - `dev` 開發與 API（AGENTS、TODO、ChangeHistory、api、i18n）
+- 根目錄文件用 `[[tool.changelog.docs.entries]]` 指定 group，避免 glob 重疊。
+- `unlisted = "other"`；未設定 `auto`，保留工具預設值。
+
+### 驗證
+
+- `changelogkit docs --check`：14 份文件、4 個群組、exit 0、無設定問題。
+- `changelogkit export _site`：exit 0；`_site/development/index.html` 產生 `doc-group-guide`／`design`／`ops`／`dev` 四個區塊。
+
+---
+
 ## 2026.12.01 14:13 Devices 頁顯示最近認證活動
 
 **類型**: 功能 · **檔案**: `packages/daemon/src/dashboard/`、`packages/daemon/src/http-status.mjs`
