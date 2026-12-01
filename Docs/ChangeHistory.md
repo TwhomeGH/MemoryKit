@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 23:40 新增 `memorykit info`：建置來源與協定版本
+
+**類型**: 可觀測性 · **檔案**: `packages/cli/src/info.mjs`、`scripts/write-build-info.mjs`、`scripts/check-cli.mjs`
+
+### 問題 - CLI 只說 0.1.0，無法分辨是哪個 commit 建出來的
+
+global tarball 沒有 `.git`，單看版本號無法分辨 build 來源、是否 dirty，也看不到 status API／schema／MCP protocol 的版本。
+
+### 修改
+
+- `npm run build:cli` 額外產生 `dist/build-info.json`：version、channel、git revision、dirty、builtAt、MCP protocol／SDK version。
+- 新增 `memorykit info` 與 `--json`：不建立 DB、不啟動 daemon。
+- 顯示 source（source／bundle）、entry path、node／platform／arch、status API 1、schema 8、MCP protocol、DB schema 與 config path。
+- `check:cli` 驗證 build-info 存在、version 與 package.json 一致、revision／builtAt／channel 不為空。
+
+### 驗證
+
+- `node packages/cli/dist/index.mjs info` 顯示 revision `5deed3f`、schema 8、MCP `2025-11-25`。
+- `info --db <不存在的路徑>` 不會建立 DB。
+- CLI 測試新增 info 的 JSON／文字輸出與「不建立 DB」斷言。
+
+---
+
 ## 2026.12.01 20:51 主題式 digest v1（唯讀）
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`

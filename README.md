@@ -141,6 +141,29 @@ packages/cli/dist/cli.mjs     daemon 啟動入口
 這樣 global `memorykit` 指向 tarball 解壓後的 `dist`，不需要 `H:\MemoryKit\node_modules`。
 `npm test` 會 build 並用 `check:cli` 確認 bundle 沒有 runtime `@memorykit/*` import。
 
+### 建置與版本資訊
+
+`memorykit info` 不建立 DB、不啟動 daemon，直接顯示這個 CLI 的來源與協定版本：
+
+```powershell
+memorykit info
+memorykit info --json
+```
+
+輸出包含：
+
+```text
+version · channel · build time · git revision / dirty
+source（source 或 bundle）· entry path
+node / platform / arch
+status API version · schema version · MCP protocol version
+DB path 與目前 schema（若 DB 存在）
+```
+
+build metadata 由 `scripts/write-build-info.mjs` 在 `npm run build:cli` 時寫入
+`packages/cli/dist/build-info.json`；全域 tarball 內含這個檔案，因此不需要 git checkout，
+也能知道該 bundle 是哪一個 commit 建出來的。
+
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 

@@ -6,6 +6,7 @@ const cliDir = join(root, "packages", "cli");
 const packagePath = join(cliDir, "package.json");
 const entryPath = join(cliDir, "dist", "index.mjs");
 const daemonPath = join(cliDir, "dist", "cli.mjs");
+const buildInfoPath = join(cliDir, "dist", "build-info.json");
 
 function fail(message) {
   process.stderr.write(`cli bundle: ${message}\n`);
@@ -46,6 +47,15 @@ for (const [name, path] of [
   }
 }
 
+if (!existsSync(buildInfoPath)) fail(`missing ${relative(root, buildInfoPath)}`);
+const buildInfo = JSON.parse(readFileSync(buildInfoPath, "utf8"));
+if (buildInfo.version !== pkg.version) {
+  fail("build-info.json version does not match package.json");
+}
+for (const field of ["builtAt", "channel", "revision"]) {
+  if (!buildInfo[field]) fail(`build-info.json is missing ${field}`);
+}
+
 const sourceMtime = Math.max(
   newestMtime(join(cliDir, "src")),
   newestMtime(join(root, "packages", "core", "src")),
@@ -56,5 +66,5 @@ if (statSync(entryPath).mtimeMs + 1000 < sourceMtime) {
 }
 
 process.stdout.write(
-  `cli bundle: OK (${(readFileSync(entryPath).length / 1024).toFixed(1)} KB, ${relative(root, entryPath)})\n`,
+  `cli bundle: OK (${(readFileSync(entryPath).length / 1024).toFixed(1)} KB, ${relative(root, entryPath)}, ${buildInfo.revision?.slice(0, 7) ?? "unknown"})\n`,
 );

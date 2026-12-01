@@ -113,6 +113,29 @@ test("archive 產生可驗證快照且不改動資料", () => {
   });
 });
 
+
+test("info 顯示 build、revision 與 protocol，且不建立 DB", () => {
+  withDatabase((path) => {
+    const result = run(["info", "--db", path, "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    const info = JSON.parse(result.stdout);
+    assert.equal(info.version, "0.1.0");
+    assert.ok(info.revision);
+    assert.ok(info.builtAt);
+    assert.equal(info.protocol.statusApiVersion, 1);
+    assert.equal(typeof info.protocol.schemaVersion, "number");
+    assert.ok(info.protocol.mcpProtocolVersion);
+    assert.equal(info.database.exists, false);
+    assert.equal(existsSync(path), false);
+
+    const text = run(["info", "--db", path]);
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /revision:/);
+    assert.match(text.stdout, /status API 1/);
+    assert.match(text.stdout, /schema 8/);
+  });
+});
+
 test("resume 印出目前事實與今天的工作", () => {
   withDatabase((path) => {
     const store = new MemoryStore({ path });

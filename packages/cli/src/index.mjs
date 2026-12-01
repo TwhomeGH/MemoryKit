@@ -40,10 +40,12 @@ import {
 } from "./applied-ops.mjs";
 import { collectStatus, formatStatusSnapshot, watchStatus } from "./observe.mjs";
 import { runTail } from "./tail.mjs";
+import { collectInfo, formatInfo } from "./info.mjs";
 
 const USAGE = `memorykit <command> [options]
 
 Commands:
+  info     Print build revision, protocol versions and runtime details
   resume   Print a compact session-start context (facts + today's journal)
   status   Print DB path, scope, schema version and table counts
   tail     Poll recent events (or daemon tasks) for a scope
@@ -649,6 +651,14 @@ if (command === "status") {
     fail(error);
     process.exit(1);
   }
+}
+
+if (command === "info") {
+  const info = collectInfo({ dbPath: db });
+  process.stdout.write(
+    options.json ? `${JSON.stringify(info, null, 2)}\n` : formatInfo(info),
+  );
+  process.exit(0);
 }
 
 if (command === "tail") {
