@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 04:00 OpenCode plugin 讓舊 session 補上／刷新 resume
+
+**類型**: Host 接入 · **檔案**: `packages/opencode-plugin/src/index.js`、`packages/opencode-plugin/test/plugin.test.mjs`
+
+### 問題
+
+舊 OpenCode session 若第一個 prompt 時 scope 還是空的，plugin 會記成已處理；之後有資料也不會再注入。即使已注入舊 resume，後續新增 fact／episode 也不會刷新，長時間 session 只能依賴模型自己呼叫 `memory_recall`。
+
+### 修改
+
+- 以每 session 的 resume SHA-256 取代 boolean seeded：內容變更時更新同一 `memorykit-context` entry，並記 `plugin.refreshed`。
+- 空 scope 不再標記為已注入；同一個 session 之後有資料仍會補上。
+- 相同 resume 不重複 put；map 上限 200 個 session。
+- 更新 README 與 `Docs/hosts.md` 的注入語義。
+
+### 驗證
+
+- plugin test：空 scope 後補資料會注入；同一 session resume 變更會刷新；相同內容不重複。
+- plugin 5 tests 通過。
+
+---
+
 ## 2026.12.02 02:43 既有 episode 支援 append
 
 **類型**: 工作日誌 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`、`packages/daemon/src/server.mjs`

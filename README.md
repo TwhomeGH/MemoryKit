@@ -301,7 +301,7 @@ session instructions（key: `memorykit-context`），不需要模型主動呼叫
 ```
 
 plugin 的 scope 由 `ctx.location` 的 repo root 推導；DB 路徑可用 `dbPath` 或
-`MEMORYKIT_DB`。同一個 session 只注入一次。
+`MEMORYKIT_DB`。同一個 session 在 resume 內容變更時刷新；空 scope 不算已注入，之後有資料仍會補上。
 
 plugin 實際載入的是 `dist/index.js`，`@memorykit/core` 已 bundle 進去；不要在 runtime
 直接 import workspace source，否則 OpenCode 熱重載會保留舊 core module cache。

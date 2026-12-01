@@ -5,6 +5,8 @@
  * 而不是改寫使用者輸入。任何失敗都只寫 log，不阻斷 session。
  */
 
+import { createHash } from "node:crypto";
+
 import { MemoryStore, createHostLogger, isServicePaused, resolveDbPath, resolveScope } from "@memorykit/core";
 
 const PLUGIN_ID = "memorykit";
@@ -45,17 +47,14 @@ export default {
       return;
     }
 
-    const seeded = new Set();
+    // 記住每個 session 最後注入的 resume hash；內容變更時刷新，
+    // 但空 scope 不算已注入，之後有資料仍可補上。
+    const injected = new Map();
     const registration = await ctx.session.hook("prompt", async (event) => {
       if (isServicePaused(path)) {
         log("warn", "plugin.paused", "service paused; skip injection");
         return;
       }
-      if (seeded.has(event.sessionID)) {
-        return;
-      }
-      seeded.add(event.sessionID);
-
       try {
         const scope = resolveScope({
           scope: ctx.options?.scope,
@@ -71,15 +70,26 @@ export default {
           log("info", "plugin.empty", `no data for scope=${scope}; skip injection`);
           return;
         }
+        const hash = createHash("sha256").update(context).digest("hex");
+        if (injected.get(event.sessionID) === hash) {
+          return;
+        }
+        const refreshed = injected.has(event.sessionID);
         await ctx.session.instructions.entry.put({
           sessionID: event.sessionID,
           key: CONTEXT_KEY,
           value: context,
         });
-        log("info", "plugin.injected", `injected scope=${scope} session=${event.sessionID}`, {
-          scope,
-          sessionId: event.sessionID,
-        });
+        injected.set(event.sessionID, hash);
+        if (injected.size > 200) {
+          injected.delete(injected.keys().next().value);
+        }
+        log(
+          "info",
+          refreshed ? "plugin.refreshed" : "plugin.injected",
+          `${refreshed ? "refreshed" : "injected"} scope=${scope} session=${event.sessionID}`,
+          { scope, sessionId: event.sessionID },
+        );
       } catch (error) {
         log("error", "plugin.failed", `injection failed: ${error.message}`, {
           sessionId: event.sessionID,

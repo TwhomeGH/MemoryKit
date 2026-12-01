@@ -80,6 +80,56 @@ test("第一個 prompt 會注入 resume context，同一 session 不重複", asy
   }
 });
 
+test("同一 session 的 resume 變更時會刷新，不重複注入相同內容", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-refresh-"));
+  const repo = join(root, "refresh-demo");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const dbPath = join(root, "memory.db");
+    const scope = `project:${basename(repo)}`;
+    const initial = new MemoryStore({ path: dbPath });
+    initial.writeFact({
+      scope,
+      subject: "refresh",
+      predicate: "marker",
+      value: "FIRST_VALUE",
+    });
+    initial.close();
+
+    const { ctx, puts, fire } = fakeContext({ dbPath, directory: repo });
+    const dispose = await plugin.setup(ctx);
+    try {
+      await fire("ses_refresh");
+      assert.equal(puts.length, 1);
+      assert.match(puts[0].value, /FIRST_VALUE/);
+
+      await fire("ses_refresh");
+      assert.equal(puts.length, 1);
+
+      const writer = new MemoryStore({ path: dbPath });
+      writer.writeFact({
+        scope,
+        subject: "refresh",
+        predicate: "marker",
+        value: "SECOND_VALUE",
+        supersedes: writer.recall({ scope, limit: 10 })[0].id,
+      });
+      writer.close();
+
+      await fire("ses_refresh");
+      assert.equal(puts.length, 2);
+      assert.match(puts[1].value, /SECOND_VALUE/);
+      const logs = readHostLogs(dbPath, { limit: 10 });
+      assert.ok(logs.some((entry) => entry.code === "plugin.refreshed"));
+    } finally {
+      await dispose();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("沒有資料的 scope 不注入空 context", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-empty-"));
   const repo = join(root, "empty-demo");
@@ -96,6 +146,19 @@ test("沒有資料的 scope 不注入空 context", async () => {
     try {
       await fire("ses_empty");
       assert.equal(puts.length, 0);
+
+      const writer = new MemoryStore({ path: dbPath });
+      writer.writeFact({
+        scope: `project:${basename(repo)}`,
+        subject: "late",
+        predicate: "data",
+        value: "ARRIVED_LATER",
+      });
+      writer.close();
+
+      await fire("ses_empty");
+      assert.equal(puts.length, 1);
+      assert.match(puts[0].value, /ARRIVED_LATER/);
     } finally {
       await dispose();
     }
