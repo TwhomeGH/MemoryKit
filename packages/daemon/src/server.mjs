@@ -367,8 +367,52 @@ export async function startDaemon({
     };
   };
 
+  const projectPendingFact = (task) => {
+    const payload = task.payload ?? {};
+    if (task.operation === "fact.supersede") {
+      const existing = payload.id ? store.getFact(String(payload.id)) : null;
+      if (!existing) return null;
+      return {
+        ...existing,
+        value: payload.value,
+        confidence: payload.confidence ?? existing.confidence,
+        pending: true,
+        state: task.state,
+        opId: task.opId,
+        submitSeq: task.submitSeq,
+      };
+    }
+    if (typeof payload.scope !== "string" || typeof payload.subject !== "string" || typeof payload.predicate !== "string") {
+      return null;
+    }
+    return {
+      id: `pending:${task.opId}`,
+      scope: payload.scope,
+      subject: payload.subject,
+      predicate: payload.predicate,
+      value: payload.value,
+      sourceEventId: payload.sourceEventId ?? null,
+      confidence: payload.confidence ?? 1,
+      validFrom: payload.validFrom ?? task.submittedAt,
+      recordedAt: task.submittedAt,
+      supersededBy: null,
+      supersededAt: null,
+      visibility: payload.visibility ?? "private",
+      pending: true,
+      state: task.state,
+      opId: task.opId,
+      submitSeq: task.submitSeq,
+    };
+  };
+
+  const pendingFactsFor = (scope) =>
+    queue
+      .pendingFactWrites(scope)
+      .map(projectPendingFact)
+      .filter(Boolean);
+
   /** @param {string} op @param {Record<string, unknown>} payload */
-  const dispatchRead = (op, payload) => {
+  const dispatchRead = async (op, payload) => {
     switch (op) {
       case "status":
         return buildStatus();
@@ -376,8 +420,35 @@ export async function startDaemon({
         return queue.pending(
           typeof payload.scope === "string" ? payload.scope : null,
         );
-      case "recall":
-        return store.recall(payload);
+      case "recall": {
+        const hasBarrier =
+          payload.minCommitSeq !== undefined && payload.minCommitSeq !== null;
+        if (payload.includePending !== true && !hasBarrier) {
+          return store.recall(payload);
+        }
+        const barrier = await queue.waitForCommitSeq(
+          hasBarrier ? payload.minCommitSeq : queue.commitSeq,
+          hasBarrier ? 5000 : 0,
+        );
+        const committed = store.recall(payload);
+        const pending =
+          payload.includePending === true && typeof payload.scope === "string"
+            ? pendingFactsFor(payload.scope)
+            : [];
+        const limit = Number.isInteger(payload.limit) && payload.limit > 0
+          ? Math.min(payload.limit, 100)
+          : 20;
+        return {
+          facts: [...pending, ...committed].slice(0, limit),
+          pending: pending.length,
+          barrier,
+          commit: {
+            seq: queue.commitSeq,
+            lastCommitAt: queue.lastCommitAt,
+            instanceId,
+          },
+        };
+      }
       case "fact.get":
         return store.getFact(String(payload.id ?? ""));
       case "dashboard.devices.list":

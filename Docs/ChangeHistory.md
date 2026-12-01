@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 20:12 MCP 讀取一致性：includePending 與 minCommitSeq
+
+**類型**: 一致性 · **檔案**: `packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/mcp/src/index.mjs`
+
+### 問題 - daemon 有 commit seq，但讀取沒有 barrier；queued 寫入只能看 tasks
+
+### 修改
+
+- `WriteQueue.waitForCommitSeq(target, timeoutMs)`：等到指定 commit seq，逾時回 `stale: true`。
+- `WriteQueue.pendingFactWrites(scope)`：投影 queued／writing 的 `fact.write`／`fact.supersede`。
+- daemon read `recall` 支援 `includePending`、`minCommitSeq`；回傳 `{facts, pending, barrier, commit}`。
+- pending fact 帶 `pending: true`、`state`、`opId`、`submitSeq`；不會寫入 DB。
+- MCP `memory_recall` 新增兩個 optional 參數；未使用時仍直接讀 DB，不改變原本行為。
+- 使用時必須走 daemon；daemon 關閉時回 `DAEMON_UNAVAILABLE`，不默默 direct。
+
+### 驗證
+
+- daemon：queue 暫停時 pending fact 可見；commit 後 `minCommitSeq` barrier 成功；timeout 回 stale。
+- MCP：`includePending` 讀到 queued fact；`minCommitSeq` 等 commit 後取得 committed fact。
+- 完整套件：core 40 / cli 32 / daemon 18 / mcp 10 / plugin 3；i18n 183 keys。
+
+---
+
 ## 2026.12.01 20:04 Episode 生命週期與時間窗修正
 
 **類型**: 正確性 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`

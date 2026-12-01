@@ -199,6 +199,8 @@ OpenCode，不是 MemoryKit 的 service。要完全停止 MCP，需停掉 host s
 
 `memory_journal_today` 預設以 host 時區切日界線，可用 `timeZone` 指定 IANA 名稱。
 
+`memory_recall` 預設只讀 committed facts；需要看 daemon queue 時加 `includePending: true`，需要等某個 commit seq 時加 `minCommitSeq`。pending facts 會標 `pending: true`，逾時回 `barrier.stale: true`，不會假裝成功。
+
 `memory_projects` 只列 scope 與最後活動；`memory_search` 預設查當前 scope，跨專案需
 `allScopes` 或指定 `scopes`，結果會標明來源 scope，最多 50 筆。當前 scope 沒有結果時，
 回應會帶 `suggestedScopes`（只列 scope 與筆數，不含內容）。

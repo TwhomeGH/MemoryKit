@@ -190,24 +190,50 @@ server.registerTool(
   "memory_recall",
   {
     description:
-      "Recall current MemoryKit facts for a scope. Use this at the start of a session to resume prior work.",
+      "Recall current MemoryKit facts for a scope. Optional includePending and minCommitSeq read through the daemon; pending facts are advisory and never committed.",
     inputSchema: {
       scope: z.string().optional(),
       query: z.string().optional(),
       asOf: z.string().optional(),
       includeSuperseded: z.boolean().optional(),
       limit: z.number().int().min(1).max(100).optional(),
+      includePending: z.boolean().optional(),
+      minCommitSeq: z.number().int().min(0).optional(),
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    return store.recall({
+    const payload = {
       scope: scopeFrom(args),
       query: args.query || "",
       asOf: args.asOf || null,
       includeSuperseded: args.includeSuperseded || false,
       limit: args.limit || 20,
-    });
+    };
+    const needsDaemon =
+      args.includePending === true ||
+      (args.minCommitSeq !== undefined && args.minCommitSeq !== null);
+    if (!needsDaemon) {
+      return store.recall(payload);
+    }
+    if (!daemonEnabled) {
+      const error = new Error(
+        "includePending and minCommitSeq require daemon mode",
+      );
+      error.code = "DAEMON_UNAVAILABLE";
+      throw error;
+    }
+    const client = await ensureDaemonClient();
+    const response = await client.read(
+      "recall",
+      {
+        ...payload,
+        includePending: args.includePending === true,
+        minCommitSeq: args.minCommitSeq ?? null,
+      },
+      { timeoutMs: 10_000 },
+    );
+    return response.result;
   }),
 );
 

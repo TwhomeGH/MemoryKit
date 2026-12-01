@@ -407,6 +407,7 @@ Minimal：
 - pending overlay：`pending` 可見 queued／writing
 - write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.merge`、`episode.repair_windows`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
 - read ops：`status`、`pending`、`recall`、`fact.get`、`dashboard.devices.list`、`dashboard.audit.list`
+- `recall` 支援 `includePending` 與 `minCommitSeq`；後者最多等 5 秒，逾時回 `barrier.stale: true`
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`
 - `ensureDaemon()`：daemon 不在時可自動啟動

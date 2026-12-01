@@ -16,6 +16,7 @@ import {
   startDaemon,
 } from "../src/index.mjs";
 import { startHttpStatus } from "../src/http-status.mjs";
+import { WriteQueue } from "../src/queue.mjs";
 
 
 async function freePort() {
@@ -86,6 +87,58 @@ test("daemon queue 依序 commit，pending 在 commit 前可見", async () => {
     if (daemon) await daemon.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("daemon read barrier 與 pending fact 投影", async () => {
+  const { root, dbPath } = tempDb();
+  let daemon;
+  const clients = [];
+  try {
+    daemon = await startDaemon({ dbPath });
+    const a = await connectDaemon({ dbPath });
+    const b = await connectDaemon({ dbPath });
+    clients.push(a, b);
+
+    daemon.pause();
+    const write = a.write("fact.write", {
+      scope: "project:pending-read",
+      subject: "queue",
+      predicate: "state",
+      value: "queued",
+    });
+    const pending = await b.read("recall", {
+      scope: "project:pending-read",
+      includePending: true,
+    });
+    assert.equal(pending.result.pending, 1);
+    assert.equal(pending.result.facts[0].pending, true);
+    assert.equal(pending.result.facts[0].value, "queued");
+    assert.equal(pending.result.barrier.stale, false);
+
+    daemon.resume();
+    const committed = await write;
+    const barrier = await b.read("recall", {
+      scope: "project:pending-read",
+      minCommitSeq: committed.commitSeq,
+    });
+    assert.equal(barrier.result.barrier.stale, false);
+    assert.ok(
+      barrier.result.facts.some(
+        (fact) => fact.value === "queued" && fact.pending !== true,
+      ),
+    );
+  } finally {
+    for (const client of clients) client.close();
+    await daemon?.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("queue waitForCommitSeq 逾時回 stale，不假裝成功", async () => {
+  const queue = new WriteQueue({ limit: 5, dispatch: () => {} });
+  const result = await queue.waitForCommitSeq(99, 20);
+  assert.equal(result.stale, true);
+  assert.equal(result.observedSeq, 0);
 });
 
 test("第二個 daemon 啟動會被 singleton 拒絕", async () => {

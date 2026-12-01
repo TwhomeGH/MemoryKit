@@ -471,6 +471,56 @@ test("MCP daemon mode 把寫入送到 daemon，status 顯示 live queue", async 
   }
 });
 
+test("MCP memory_recall 支援 includePending 與 minCommitSeq", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-barrier-"));
+  const db = join(root, "memory.db");
+  let daemon;
+  let client;
+  let writer;
+  try {
+    daemon = await startDaemon({ dbPath: db });
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+    writer = await connectDaemon({ dbPath: db });
+
+    daemon.pause();
+    const write = writer.write("fact.write", {
+      scope: "project:test",
+      subject: "pending",
+      predicate: "state",
+      value: "queued",
+    });
+    const pending = parse(
+      await client.callTool({
+        name: "memory_recall",
+        arguments: { includePending: true },
+      }),
+    );
+    assert.equal(pending.pending, 1);
+    assert.equal(pending.facts[0].pending, true);
+    assert.equal(pending.facts[0].value, "queued");
+
+    daemon.resume();
+    const committed = await write;
+    const barriered = parse(
+      await client.callTool({
+        name: "memory_recall",
+        arguments: { minCommitSeq: committed.commitSeq },
+      }),
+    );
+    assert.equal(barriered.barrier.stale, false);
+    assert.ok(
+      barriered.facts.some(
+        (fact) => fact.value === "queued" && fact.pending !== true,
+      ),
+    );
+  } finally {
+    writer?.close();
+    if (client) await client.close();
+    if (daemon) await daemon.close();
+    removeDir(root);
+  }
+});
+
 test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-no-daemon-"));
   const db = join(root, "memory.db");

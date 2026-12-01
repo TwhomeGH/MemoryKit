@@ -30,8 +30,9 @@
 | C2 | **Read-your-writes**：同一 client 在 ack 後可讀到自己的寫入 | 已實現 |
 | C3 | **Monotonic reads**：同一 client 不會讀到比之前更舊的 committed 狀態 | 已實現（單一連線） |
 | C4 | **No dirty reads**：reader 不會看到未 commit 或部分寫入 | 已實現（WAL） |
-| C5 | **Freshness barrier**：`read(minSeq)` 可等待到指定 seq，逾時明確回報 stale | 未實現 |
+| C5 | **Freshness barrier**：`read(minSeq)` 可等待到指定 seq，逾時明確回報 stale | 已實現（daemon read `minCommitSeq`） |
 | C6 | **Intent visibility**：B 若先寫 `work.started`，A 可看到 B 正在做什麼 | 部分（事件機制已有，慣例未定） |
+| C7 | **Queued visibility**：已送入 daemon queue 但未 commit 的 fact 可由 `includePending` 讀取，且標記 `pending: true` | 已實現（`memory_recall`） |
 
 ## 寫入契約
 
@@ -77,7 +78,7 @@
    - 若需要嚴格 snapshot，必須用 read transaction 或 daemon 的 seq snapshot。
    - 這是已知限制，不是「已保證」的事項。
 
-5. **Freshness barrier（C5，未實現）**
+5. **Freshness barrier（C5，已實現）**
    - `read({ minSeq })` 等待直到觀察到 `seq >= minSeq`。
    - 逾時回傳 `{ stale: true, observedSeq }`，不假裝成功。
    - 只保證「已送出的寫入」；不保證 B 尚未送出的工作。

@@ -227,7 +227,64 @@ export class WriteQueue {
     };
   }
 
-  /** @param {Record<string, unknown>} task @param {unknown} result @param {number} seq */
+  /**
+   * 等待 commitSeq 達到指定值；逾時回 stale，不假裝成功。
+   *
+   * @param {number} target
+   * @param {number} [timeoutMs]
+   */
+  waitForCommitSeq(target, timeoutMs = 5000) {
+    const seq = Number(target);
+    if (!Number.isInteger(seq) || seq < 0) {
+      return Promise.resolve({
+        stale: true,
+        observedSeq: this.commitSeq,
+        error: "minCommitSeq must be a non-negative integer",
+      });
+    }
+    if (this.commitSeq >= seq) {
+      return Promise.resolve({ stale: false, observedSeq: this.commitSeq });
+    }
+    const waitMs = Math.min(Math.max(Number(timeoutMs) || 5000, 0), 30_000);
+    return new Promise((resolve) => {
+      let timer = null;
+      const unsubscribe = this.subscribe((event) => {
+        if (event?.kind === "commit" && this.commitSeq >= seq) finish(false);
+      });
+      const finish = (stale) => {
+        if (timer) clearTimeout(timer);
+        unsubscribe();
+        resolve({ stale, observedSeq: this.commitSeq });
+      };
+      timer = setTimeout(() => finish(true), waitMs);
+      timer.unref?.();
+    });
+  }
+
+  /**
+   * 回傳可直接投影成 fact 的 queued／writing 寫入。
+   *
+   * @param {string | null} scope
+   */
+  pendingFactWrites(scope = null) {
+    return [...this.tasks.values()]
+      .filter(
+        (task) =>
+          (task.op === "fact.write" || task.op === "fact.supersede") &&
+          (scope === null || task.payload?.scope === scope),
+      )
+      .map((task) => ({
+        opId: task.opId,
+        submitSeq: task.submitSeq,
+        state: task.state,
+        operation: task.op,
+        payload: task.payload,
+        submittedAt: task.submittedAt,
+      }));
+  }
+
+  /** @param {Record<string, unknown>} task @param {unknown} result @param {number}
+ seq */
   recordCommit(task, result, seq, at) {
     const entry = {
       type: "event",
