@@ -405,7 +405,7 @@ Minimal：
 - singleton：第二個 daemon 會收到 `DAEMON_ALREADY_RUNNING`
 - queue：`submitSeq`／`commitSeq`、FIFO、`QUEUE_FULL`
 - pending overlay：`pending` 可見 queued／writing
-- write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.merge`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
+- write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.merge`、`episode.repair_windows`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
 - read ops：`status`、`pending`、`recall`、`fact.get`、`dashboard.devices.list`、`dashboard.audit.list`
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`

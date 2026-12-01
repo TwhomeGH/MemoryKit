@@ -60,7 +60,7 @@ Commands:
   applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
-  episode   Merge or inspect episodes (merge is dry-run by default)
+  episode   Merge episodes or repair episode windows (dry-run by default)
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
   scope-alias  Add, list or remove scope aliases
@@ -103,7 +103,7 @@ Options:
   --write             Write the consolidated episode
   --into <id>         Target episode id (or unique prefix) for episode merge
   --from <ids>        Comma-separated source episode ids (or unique prefixes)
-  --dry-run           Preview episode merge; default when --apply is omitted
+  --dry-run           Preview episode merge/repair; default when --apply is omitted
   --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
@@ -308,6 +308,18 @@ function formatAudit(report) {
     for (const episode of report.episodesWithoutEvents) {
       lines.push(
         `- ${episode.scope} · ${episode.title}（${episode.source}, ${episode.startedAt}）`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push("## Episodes with window gaps", "");
+  if (report.episodeWindowMismatches.length === 0) {
+    lines.push("（沒有）", "");
+  } else {
+    for (const episode of report.episodeWindowMismatches) {
+      lines.push(
+        `- ${episode.scope} · ${episode.title}（episode ${episode.startedAt} → ${episode.endedAt}；events ${episode.firstEventAt} → ${episode.lastEventAt}）`,
       );
     }
     lines.push("");
@@ -935,8 +947,64 @@ try {
     );
   } else if (command === "episode") {
     const action = options._?.[0] ?? "";
-    if (action !== "merge") {
+    if (action !== "merge" && action !== "repair-windows") {
       throw new Error(`unknown episode action: ${action || "(none)"}`);
+    }
+    if (action === "repair-windows") {
+      if (options.apply === true && options["dry-run"] === true) {
+        throw new Error("use either --dry-run or --apply, not both");
+      }
+      const dryRun = options.apply !== true;
+      const repairScope = options.scope || null;
+      let result;
+      let viaDaemon = false;
+      if (dryRun) {
+        result = store.repairEpisodeWindows({ scope: repairScope, dryRun: true });
+      } else {
+        try {
+          const client = await connectDaemon({ dbPath: db, timeoutMs: 500 });
+          try {
+            const response = await client.write(
+              "episode.repair_windows",
+              { scope: repairScope },
+              { opId: `op_${randomUUID()}` },
+            );
+            if (response.status !== "committed" || !response.result) {
+              throw new Error(
+                `daemon episode.repair_windows did not commit: ${response.status}`,
+              );
+            }
+            result = response.result;
+            viaDaemon = true;
+          } finally {
+            client.close();
+          }
+        } catch (error) {
+          if (error.code !== "DAEMON_UNAVAILABLE") throw error;
+          result = store.repairEpisodeWindows({
+            scope: repairScope,
+            dryRun: false,
+          });
+        }
+      }
+      if (options.json) {
+        process.stdout.write(
+          `${JSON.stringify({ ...result, viaDaemon }, null, 2)}\n`,
+        );
+      } else {
+        const lines = [
+          `Episode window repair (${dryRun ? "dry-run" : "applied"})`,
+          `Candidates: ${result.candidates.length}`,
+        ];
+        for (const row of result.candidates) {
+          lines.push(
+            `- ${row.scope} · ${row.title}: ${row.previousStartedAt} → ${row.previousEndedAt} ⇒ ${row.startedAt} → ${row.endedAt}`,
+          );
+        }
+        if (viaDaemon) lines.push("Applied via: daemon");
+        process.stdout.write(`${lines.join("\n")}\n`);
+      }
+      process.exit(0);
     }
     if (!options.into) {
       throw new Error("episode merge requires --into <episode-id>");

@@ -1,5 +1,42 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 20:04 Episode 生命週期與時間窗修正
+
+**類型**: 正確性 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`
+
+### 問題 - episode 的 provenance 正確，但時間窗可能不覆蓋來源 events
+
+實際案例：
+
+```text
+d35 episode 時間窗：2026-12-01 02:43 → 02:55
+連結 events：2026-11-28 07:50 → 2026-12-01 02:55
+```
+
+`memory_session_end` 在 session 中途呼叫時，原本用呼叫時間當 startedAt／endedAt；
+後續 `turn.summary` 只補 `episode_events`，不會擴張 episode 窗口。結果 `asOf`、journal
+排序與 rollup 都可能錯。
+
+### 修改
+
+- `createEpisode` 未提供時間時，由已連結 events 或 session events 推導最早／最晚時間。
+- 即使有明確時間，也只會擴張到覆蓋所有來源 events，不會讓窗口小於事件範圍。
+- `appendEvent` 遇到同 session 已有 episode 時，除補 provenance 外同步擴張窗口。
+- `linkEpisodeEvents` 補連結時同步擴張窗口。
+- `memory_session_end` 不再自行用呼叫時間填 startedAt／endedAt，改由 core 推導。
+- `auditMemory` 新增 `episodeWindowMismatches`。
+- 新增 `memorykit episode repair-windows`：預設 dry-run，`--apply` 才寫入；只擴張、不縮小。
+- `repair-windows` 經 daemon op `episode.repair_windows` 寫入，保持單寫入者。
+
+### 驗證
+
+- core 40 / cli 32 / daemon 16 / mcp 9 / plugin 3；晚到事件、往前事件、時間窗推導與 audit 都有測試。
+- 真實 DB dry-run 找到 2 筆：`d35` 與 `OpenCode session A` 的毫秒差。
+- `--apply` 後 audit 的 `episodeWindowMismatches` 為空；`d35` 窗口修正為
+  2026-11-28T07:50:11.996Z → 2026-12-01T02:55:48.461Z。
+
+---
+
 ## 2026.12.01 19:18 MCP 工具補齊 annotations hints
 
 **類型**: 相容性 · **檔案**: `packages/mcp/src/index.mjs`、`packages/mcp/test/mcp.test.mjs`

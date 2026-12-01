@@ -818,6 +818,59 @@ test("audit 列出 same-key 與未整併 session", () => {
   });
 });
 
+
+test("episode repair-windows 預設 dry-run，--apply 才擴張時間窗", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const at = "2026-12-01T01:00:00.000Z";
+    store.appendEvent({
+      scope: "project:window",
+      kind: "turn.summary",
+      occurredAt: at,
+      payload: { sessionId: "ses_window_cli" },
+    });
+    const episode = store.createEpisode({
+      scope: "project:window",
+      title: "window",
+      sessionId: "ses_window_cli",
+    });
+    store.db
+      .prepare("UPDATE episodes SET started_at = ?, ended_at = ? WHERE id = ?")
+      .run(
+        "2026-12-01T01:10:00.000Z",
+        "2026-12-01T01:10:00.000Z",
+        episode.id,
+      );
+    store.close();
+
+    const preview = run([
+      "episode",
+      "repair-windows",
+      "--db",
+      path,
+      "--json",
+    ]);
+    assert.equal(preview.status, 0, preview.stderr);
+    const previewBody = JSON.parse(preview.stdout);
+    assert.equal(previewBody.candidates.length, 1);
+    assert.equal(previewBody.updated, 0);
+
+    const applied = run([
+      "episode",
+      "repair-windows",
+      "--db",
+      path,
+      "--apply",
+      "--json",
+    ]);
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(JSON.parse(applied.stdout).updated, 1);
+
+    const audit = run(["audit", "--db", path, "--json"]);
+    assert.equal(JSON.parse(audit.stdout).episodeWindowMismatches.length, 0);
+  });
+});
+
 test("service start/stop/status 控制 daemon 與暫停旗標", () => {
   withDatabase((path) => {
     try {

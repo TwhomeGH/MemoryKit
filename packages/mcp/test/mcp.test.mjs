@@ -305,6 +305,8 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     );
     assert.equal(autoEnded.sessionId, "ses_auto");
     assert.ok(autoEnded.eventIds.includes(autoEvent.id));
+    assert.equal(autoEnded.startedAt, autoEvent.occurredAt);
+    assert.equal(autoEnded.endedAt, autoEvent.occurredAt);
 
     await client.callTool({
       name: "memory_fact_write",

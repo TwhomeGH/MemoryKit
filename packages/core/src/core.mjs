@@ -437,6 +437,7 @@ export class MemoryStore {
               "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
             )
             .run(episode.id, id);
+          this._expandEpisodeWindow(episode.id, happenedAt);
         }
       }
 
@@ -1290,8 +1291,8 @@ export class MemoryStore {
    *   scope: string,
    *   title: string,
    *   summary?: string,
-   *   startedAt: string,
-   *   endedAt: string,
+   *   startedAt?: string | null,
+   *   endedAt?: string | null,
    *   eventIds?: string[],
    *   visibility?: string,
    *   sessionId?: string | null,
@@ -1320,11 +1321,6 @@ export class MemoryStore {
     const visible = requireText(visibility, "visibility");
     const session = sessionId === null ? null : requireText(sessionId, "sessionId");
     const episodeSource = requireText(source, "source");
-    const startsAt = requireTimestamp(startedAt, "startedAt");
-    const endsAt = requireTimestamp(endedAt, "endedAt");
-    if (Date.parse(endsAt) < Date.parse(startsAt)) {
-      throw new ValidationError("endedAt must not be earlier than startedAt");
-    }
     if (!Array.isArray(eventIds)) {
       throw new ValidationError("eventIds must be an array of event ids");
     }
@@ -1347,6 +1343,7 @@ export class MemoryStore {
         ids.add(event.id);
       }
     }
+    const eventTimes = [];
     for (const eventId of ids) {
       requireText(eventId, "eventId");
       const event = this.getEvent(eventId);
@@ -1356,6 +1353,44 @@ export class MemoryStore {
       if (event.scope !== scope) {
         throw new ConflictError(`event belongs to another scope: ${eventId}`);
       }
+      eventTimes.push(event.occurredAt);
+    }
+
+    const suppliedStart =
+      startedAt === undefined || startedAt === null
+        ? null
+        : requireTimestamp(startedAt, "startedAt");
+    const suppliedEnd =
+      endedAt === undefined || endedAt === null
+        ? null
+        : requireTimestamp(endedAt, "endedAt");
+    if (suppliedStart && suppliedEnd && Date.parse(suppliedEnd) < Date.parse(suppliedStart)) {
+      throw new ValidationError("endedAt must not be earlier than startedAt");
+    }
+    const earliestEvent = eventTimes.length
+      ? eventTimes.reduce((min, value) =>
+          Date.parse(value) < Date.parse(min) ? value : min,
+        )
+      : null;
+    const latestEvent = eventTimes.length
+      ? eventTimes.reduce((max, value) =>
+          Date.parse(value) > Date.parse(max) ? value : max,
+        )
+      : null;
+    const startsAt =
+      suppliedStart && earliestEvent
+        ? new Date(
+            Math.min(Date.parse(suppliedStart), Date.parse(earliestEvent)),
+          ).toISOString()
+        : suppliedStart ?? earliestEvent ?? now();
+    let endsAt =
+      suppliedEnd && latestEvent
+        ? new Date(
+            Math.max(Date.parse(suppliedEnd), Date.parse(latestEvent)),
+          ).toISOString()
+        : suppliedEnd ?? latestEvent ?? startsAt;
+    if (Date.parse(endsAt) < Date.parse(startsAt)) {
+      endsAt = startsAt;
     }
 
     const id = randomUUID();
@@ -1438,6 +1473,17 @@ export class MemoryStore {
    *
    * @param {{ episodeId: string, eventIds?: string[], opId?: string | null }} input
    */
+  _expandEpisodeWindow(episodeId, at) {
+    this.db
+      .prepare(
+        `UPDATE episodes
+         SET started_at = CASE WHEN ? < started_at THEN ? ELSE started_at END,
+             ended_at = CASE WHEN ? > ended_at THEN ? ELSE ended_at END
+         WHERE id = ?`,
+      )
+      .run(at, at, at, at, episodeId);
+  }
+
   linkEpisodeEvents({ episodeId, eventIds = [], opId = null }) {
     const applied = this.getAppliedOp(opId);
     if (applied) return applied;
@@ -1461,6 +1507,7 @@ export class MemoryStore {
     }
     if (ids.size === 0) return episode;
 
+    const linkedEvents = [];
     for (const eventId of ids) {
       requireText(eventId, "eventId");
       const event = this.getEvent(eventId);
@@ -1468,6 +1515,7 @@ export class MemoryStore {
       if (event.scope !== episode.scope) {
         throw new ConflictError(`event belongs to another scope: ${eventId}`);
       }
+      linkedEvents.push(event);
     }
 
     return this.transaction(() => {
@@ -1475,11 +1523,91 @@ export class MemoryStore {
         "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
       );
       for (const eventId of ids) insert.run(episode.id, eventId);
+      for (const event of linkedEvents) {
+        this._expandEpisodeWindow(episode.id, event.occurredAt);
+      }
       const result = this.getEpisode(episode.id);
       this.recordAppliedOp({
         opId,
         operation: "episode.link_events",
         scope: episode.scope,
+        result,
+      });
+      return result;
+    });
+  }
+
+  /**
+   * 重新計算 episode 時間窗，只會往前／往後擴張，不會縮小。
+   * 預設 dry-run；`--apply` 由 CLI 或 daemon 呼叫。
+   *
+   * @param {{ scope?: string | null, dryRun?: boolean, opId?: string | null }} [input]
+   */
+  repairEpisodeWindows({ scope = null, dryRun = true, opId = null } = {}) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
+    const normalizedScope =
+      scope === null || scope === undefined
+        ? null
+        : this.resolveScopeAlias(requireText(scope, "scope"));
+    const rows = this.db
+      .prepare(
+        `SELECT e.id, e.scope_id, e.title, e.started_at, e.ended_at,
+           MIN(ev.occurred_at) AS first_event_at,
+           MAX(ev.occurred_at) AS last_event_at
+         FROM episodes e
+         JOIN episode_events ee ON ee.episode_id = e.id
+         JOIN events ev ON ev.id = ee.event_id
+         WHERE (? IS NULL OR e.scope_id = ?)
+         GROUP BY e.id
+         HAVING MIN(ev.occurred_at) < e.started_at
+             OR MAX(ev.occurred_at) > e.ended_at
+         ORDER BY e.started_at ASC`,
+      )
+      .all(normalizedScope, normalizedScope)
+      .map((row) => {
+        const startedAt =
+          Date.parse(row.first_event_at) < Date.parse(row.started_at)
+            ? row.first_event_at
+            : row.started_at;
+        const endedAt =
+          Date.parse(row.last_event_at) > Date.parse(row.ended_at)
+            ? row.last_event_at
+            : row.ended_at;
+        return {
+          id: row.id,
+          scope: row.scope_id,
+          title: row.title,
+          previousStartedAt: row.started_at,
+          previousEndedAt: row.ended_at,
+          startedAt,
+          endedAt,
+        };
+      });
+
+    if (dryRun) {
+      return { dryRun: true, scope: normalizedScope, updated: 0, candidates: rows };
+    }
+    if (rows.length === 0) {
+      return { dryRun: false, scope: normalizedScope, updated: 0, candidates: [] };
+    }
+    return this.transaction(() => {
+      const update = this.db.prepare(
+        "UPDATE episodes SET started_at = ?, ended_at = ? WHERE id = ?",
+      );
+      for (const row of rows) {
+        update.run(row.startedAt, row.endedAt, row.id);
+      }
+      const result = {
+        dryRun: false,
+        scope: normalizedScope,
+        updated: rows.length,
+        candidates: rows,
+      };
+      this.recordAppliedOp({
+        opId,
+        operation: "episode.repair_windows",
+        scope: normalizedScope,
         result,
       });
       return result;
@@ -2547,6 +2675,31 @@ export class MemoryStore {
         source: row.source,
       }));
 
+    const episodeWindowMismatches = this.db
+      .prepare(
+        `SELECT e.id, e.scope_id, e.title, e.started_at, e.ended_at,
+           MIN(ev.occurred_at) AS first_event_at,
+           MAX(ev.occurred_at) AS last_event_at
+         FROM episodes e
+         JOIN episode_events ee ON ee.episode_id = e.id
+         JOIN events ev ON ev.id = ee.event_id
+         GROUP BY e.id
+         HAVING MIN(ev.occurred_at) < e.started_at
+             OR MAX(ev.occurred_at) > e.ended_at
+         ORDER BY e.started_at DESC
+         LIMIT 50`,
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        scope: row.scope_id,
+        title: row.title,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        firstEventAt: row.first_event_at,
+        lastEventAt: row.last_event_at,
+      }));
+
     const unconsolidatedSessions = this.db
       .prepare(
         `SELECT scope_id, session_id, COUNT(*) AS turns,
@@ -2584,6 +2737,7 @@ export class MemoryStore {
       sameKey,
       crossScopeLinks,
       episodesWithoutEvents,
+      episodeWindowMismatches,
       unconsolidatedSessions,
       archivedPayloads: archived.count,
       archive: this.getArchiveInfo(),

@@ -292,6 +292,7 @@ node packages\cli\src\index.mjs scope-alias --alias project:legacy --scope proje
 node packages\cli\src\index.mjs scope-alias --list
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
+node packages\cli\src\index.mjs episode repair-windows --scope project:memorykit
 node packages\cli\src\index.mjs rollup --days 30
 node packages\cli\src\index.mjs related --type fact --id <id>
 node packages\cli\src\index.mjs archive --output data\archives
@@ -368,6 +369,10 @@ episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` �
 截斷、列出來源 event 數）。預設只印草稿；加上 `--write` 才建立 episode，並以
 `sessionId` 去重，重跑會回 `alreadyConsolidated`。若同 scope 已有時間重疊的 episode，
 `--write` 會拒絕；`--force` 才寫入。
+
+`episode repair-windows` 只擴張 episode 時間窗，不會縮小；預設 dry-run，`--apply` 才寫入。
+它會讓 episode 窗口覆蓋所有已連結 events，適合修復舊資料；audit 的
+`episodeWindowMismatches` 會列出不一致的 episode。
 
 `rollup` 產生專案層級的近期摘要（預設 30 天）：目前事實＋期間內 episodes，輸出長度
 有上限。`--json` 給腳本用，`--no-facts` 只列工作。`resume --rollup-days <n>` 可選擇

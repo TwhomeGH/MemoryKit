@@ -1476,6 +1476,26 @@ test("auditMemory 找出 same-key、跨 scope link 與未整併項目", () => {
     occurredAt: at,
     payload: { sessionId: "ses_open", message: "not consolidated" },
   });
+  store.appendEvent({
+    scope: "project:a",
+    kind: "work.note",
+    occurredAt: at,
+    payload: { sessionId: "ses_window", message: "window test" },
+  });
+  const windowEpisode = store.createEpisode({
+    scope: "project:a",
+    title: "Window gap",
+    sessionId: "ses_window",
+    startedAt: at,
+    endedAt: at,
+  });
+  store.db
+    .prepare("UPDATE episodes SET started_at = ?, ended_at = ? WHERE id = ?")
+    .run(
+      "2026-11-29T00:10:00.000Z",
+      "2026-11-29T00:10:00.000Z",
+      windowEpisode.id,
+    );
 
   const report = store.auditMemory();
   const group = report.sameKey.find(
@@ -1500,6 +1520,11 @@ test("auditMemory 找出 same-key、跨 scope link 與未整併項目", () => {
   assert.ok(
     report.unconsolidatedSessions.some(
       (entry) => entry.sessionId === "ses_open" && entry.turns === 1,
+    ),
+  );
+  assert.ok(
+    report.episodeWindowMismatches.some(
+      (entry) => entry.title === "Window gap",
     ),
   );
   store.close();
@@ -1743,14 +1768,14 @@ test("session episode 自動連結 session events，後續事件也會補上", (
   const episode = store.createEpisode({
     scope,
     title: "provenance",
-    startedAt: started.occurredAt,
-    endedAt: turn.occurredAt,
     sessionId,
   });
   assert.deepEqual(
     episode.eventIds.sort(),
     [started.id, turn.id].sort(),
   );
+  assert.equal(episode.startedAt, started.occurredAt);
+  assert.equal(episode.endedAt, turn.occurredAt);
 
   const later = store.appendEvent({
     scope,
@@ -1760,10 +1785,62 @@ test("session episode 自動連結 session events，後續事件也會補上", (
   });
   assert.equal(store.getLatestSession({ scope }).sessionId, sessionId);
   assert.equal(store.getLatestSession({ scope }).lastKind, "turn.summary");
-  assert.ok(store.getEpisode(episode.id).eventIds.includes(later.id));
+  const afterLate = store.getEpisode(episode.id);
+  assert.ok(afterLate.eventIds.includes(later.id));
+  assert.equal(afterLate.endedAt, later.occurredAt);
+
+  const earlier = store.appendEvent({
+    scope,
+    kind: "session.start",
+    payload: { sessionId, source: "resume" },
+    occurredAt: "2026-12-01T00:59:00.000Z",
+  });
+  const afterEarly = store.getEpisode(episode.id);
+  assert.ok(afterEarly.eventIds.includes(earlier.id));
+  assert.equal(afterEarly.startedAt, earlier.occurredAt);
 
   const linked = store.linkEpisodeEvents({ episodeId: episode.id });
   assert.ok(linked.eventIds.includes(later.id));
+  store.close();
+});
+
+
+test("repairEpisodeWindows 只擴張時間窗，預設 dry-run", () => {
+  const store = new MemoryStore();
+  const scope = "project:window-repair";
+  const event = store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    occurredAt: "2026-12-01T01:00:00.000Z",
+    payload: { sessionId: "ses_window_repair" },
+  });
+  const episode = store.createEpisode({
+    scope,
+    title: "window repair",
+    sessionId: "ses_window_repair",
+  });
+  store.db
+    .prepare("UPDATE episodes SET started_at = ?, ended_at = ? WHERE id = ?")
+    .run(
+      "2026-12-01T01:10:00.000Z",
+      "2026-12-01T01:10:00.000Z",
+      episode.id,
+    );
+
+  const preview = store.repairEpisodeWindows({ scope });
+  assert.equal(preview.dryRun, true);
+  assert.equal(preview.candidates.length, 1);
+  assert.equal(preview.candidates[0].startedAt, event.occurredAt);
+  assert.equal(store.getEpisode(episode.id).startedAt, "2026-12-01T01:10:00.000Z");
+
+  const applied = store.repairEpisodeWindows({ scope, dryRun: false });
+  assert.equal(applied.updated, 1);
+  assert.equal(store.getEpisode(episode.id).startedAt, event.occurredAt);
+  assert.equal(
+    store.getEpisode(episode.id).endedAt,
+    "2026-12-01T01:10:00.000Z",
+  );
+  assert.equal(store.auditMemory().episodeWindowMismatches.length, 0);
   store.close();
 });
 

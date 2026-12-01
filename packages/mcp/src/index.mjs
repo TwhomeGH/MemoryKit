@@ -506,12 +506,12 @@ server.registerTool(
         );
       }
     }
-    const endedAt = args.endedAt || new Date().toISOString();
+    const endedAt = args.endedAt || null;
     const payload = {
       scope,
       title: args.title,
       summary: args.summary || "",
-      startedAt: args.startedAt || endedAt,
+      startedAt: args.startedAt || null,
       endedAt,
       eventIds,
       sessionId,

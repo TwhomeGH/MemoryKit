@@ -185,6 +185,12 @@ export async function startDaemon({
         return store.linkEpisodeEvents({ ...payload, opId });
       case "episode.merge":
         return store.mergeEpisodes({ ...payload, dryRun: false, opId });
+      case "episode.repair_windows":
+        return store.repairEpisodeWindows({
+          scope: payload.scope ?? null,
+          dryRun: false,
+          opId,
+        });
       case "link.create":
         return store.link({ ...payload, opId });
       case "dashboard.pairing.create":
