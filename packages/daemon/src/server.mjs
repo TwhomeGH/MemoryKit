@@ -135,6 +135,8 @@ export async function startDaemon({
         return store.createEpisode({ ...payload, opId });
       case "episode.link_events":
         return store.linkEpisodeEvents({ ...payload, opId });
+      case "episode.merge":
+        return store.mergeEpisodes({ ...payload, dryRun: false, opId });
       case "link.create":
         return store.link({ ...payload, opId });
       case "applied_ops.prune":

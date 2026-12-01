@@ -35,7 +35,7 @@
 - 合併時：摘要去重串接、時間範圍取 min/max、事件連結 union、explicit links 改指向 target、刪除來源 episode。
 - 拒絕跨 scope、跨 session 或會撞 session unique index 的合併。
 - CLI：`memorykit episode merge --into <id> --from <ids> [--dry-run|--apply]`。
-- `--apply` 先建立並驗證 archive，再執行合併。
+- `--apply` 先建立並驗證 archive，再執行合併；有 daemon 時透過 `episode.merge` 佇列，不直接搶 SQLite 寫入。
 - episode id 支援唯一前綴；`--from` 接受逗號或空白分隔。
 
 ### 驗證

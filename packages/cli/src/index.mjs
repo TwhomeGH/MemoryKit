@@ -7,12 +7,13 @@
  */
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { MemoryStore, createHostLogger, isServicePaused, resolveScope } from "@memorykit/core";
 
-import { ensureDaemon } from "@memorykit/daemon";
+import { ensureDaemon, connectDaemon } from "@memorykit/daemon";
 
 import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
 import { createArchive } from "./archive.mjs";
@@ -847,15 +848,46 @@ try {
         outputDir: options.output || join(dirname(db), "archives"),
       });
     }
-    const result = store.mergeEpisodes({
-      into: options.into,
-      from,
-      title: options.title || null,
-      dryRun,
-    });
+    let result;
+    let viaDaemon = false;
+    if (dryRun) {
+      result = store.mergeEpisodes({
+        into: options.into,
+        from,
+        title: options.title || null,
+        dryRun: true,
+      });
+    } else {
+      try {
+        const client = await connectDaemon({ dbPath: db, timeoutMs: 500 });
+        try {
+          const response = await client.write(
+            "episode.merge",
+            { into: options.into, from, title: options.title || null },
+            { opId: `op_${randomUUID()}` },
+          );
+          if (response.status !== "committed" || !response.result) {
+            throw new Error(`daemon episode.merge did not commit: ${response.status}`);
+          }
+          result = response.result;
+          viaDaemon = true;
+        } finally {
+          client.close();
+        }
+      } catch (error) {
+        if (error.code !== "DAEMON_UNAVAILABLE") throw error;
+        // 沒有 daemon 時才直接寫；有 daemon 就不繞過單寫入佇列。
+        result = store.mergeEpisodes({
+          into: options.into,
+          from,
+          title: options.title || null,
+          dryRun: false,
+        });
+      }
+    }
     if (options.json) {
       process.stdout.write(
-        `${JSON.stringify({ ...result, archive: archive?.directory ?? null }, null, 2)}\n`,
+        `${JSON.stringify({ ...result, archive: archive?.directory ?? null, viaDaemon }, null, 2)}\n`,
       );
     } else {
       const lines = [
@@ -875,6 +907,7 @@ try {
         result.summary || "(empty)",
       ];
       if (archive) lines.push("", `Archive: ${archive.directory}`);
+      if (viaDaemon) lines.push("Applied via: daemon");
       process.stdout.write(`${lines.join("\n")}\n`);
     }
   } else if (command === "consolidate") {
