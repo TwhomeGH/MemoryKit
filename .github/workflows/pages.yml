@@ -16,13 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: deploy
+  build:
+    name: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -64,6 +61,17 @@ jobs:
         with:
           path: _site
 
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # GitHub artifact 服務在 job 之間才穩定可見；build job 的 upload
+      # 與 deploy job 的查詢分開，避免同一 job 內查到 0 筆。
       - name: Wait for Pages artifact
         env:
           GH_TOKEN: ${{ github.token }}

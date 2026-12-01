@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 13:03 Pages build／deploy 分成兩個 job
+
+**類型**: CI · **檔案**: `.github/workflows/pages.yml`
+
+### 問題 - 即使 REST artifact 已可見，同一 job 內 `deploy-pages` 仍回 `Found 0 artifact(s)`
+
+`deploy-pages@v5` 使用 Actions artifact 服務（Twirp）查詢，不是 `gh api` 的 REST endpoint；同一 job 內 upload 後立即查，REST 看到 artifact，Twirp 仍可能回 0。
+
+### 修改
+
+- 拆成 `build`（產生 `_site`＋upload artifact）與 `deploy`（只查 artifact＋deploy）兩個 job。
+- `deploy` 以 `needs: build` 接續，job 邊界給 artifact 服務時間穩定。
+- 保留 artifact 可見性等待步驟。
+
+### 驗證
+
+- YAML 解析成功；`check:actions` 2 workflow files OK。
+- 待 push 後確認 Pages run 與頁面。
+
+---
+
 ## 2026.12.01 13:02 修正 Pages workflow health 全部 Unknown
 
 **類型**: CI · **檔案**: `.github/workflows/pages.yml`
