@@ -793,3 +793,7 @@ footer {
 #device-rows td {
   vertical-align: top;
 }
+
+.audit-head {
+  margin-top: 1.2rem;
+}

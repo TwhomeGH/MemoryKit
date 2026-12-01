@@ -171,7 +171,14 @@
       "error": "裝置管理失敗",
       "confirm_revoke": "確定撤銷這個裝置？",
       "confirm_revoke_all": "確定撤銷所有裝置？所有平板／手機都要重新配對。",
-      "count": "{count} 台"
+      "count": "{count} 台",
+      "audit_title": "最近認證活動",
+      "audit_empty": "目前沒有認證活動。",
+      "audit_at": "時間",
+      "audit_action": "動作",
+      "audit_outcome": "結果",
+      "audit_device": "裝置",
+      "audit_ip": "來源 IP"
     }
   },
   "cli": {

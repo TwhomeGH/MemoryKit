@@ -33,6 +33,7 @@
 | POST | `/api/pair` | 以配對碼換取 device cookie；不需要既有 token |
 | GET | `/pair` | 配對頁；LAN 未配對時導向此頁 |
 | GET | `/api/devices` | 列出已配對裝置；只允許 localhost admin |
+| GET | `/api/devices/audit` | 最近認證／device 稽核；只允許 localhost admin |
 | POST | `/api/pairing-code` | 產生短效配對碼；只允許 localhost admin |
 | POST | `/api/devices/:id/revoke` | 撤銷單一裝置；只允許 localhost admin |
 | POST | `/api/devices/revoke-all` | 撤銷全部裝置；只允許 localhost admin |
@@ -351,7 +352,9 @@ daemon 建立 device + 簽發該裝置專屬 token
 - 記錄 `pairing.created`、`pairing.failed`、`pairing.succeeded`、`device.revoked`、`devices.revoked_all`
 - 欄位：time、action、outcome、device id、code id、IP、User-Agent、detail JSON
 - 不記錄配對碼明文、token 或使用者輸入
-- v1 只有 CLI：`memorykit dashboard audit --limit 50`；沒有 HTTP audit endpoint
+- CLI：`memorykit dashboard audit --limit 50`
+- 本機 dashboard「裝置」頁也顯示最近 20 筆；`GET /api/devices/audit?limit=20`
+- 遠端 device 呼叫 audit endpoint 一律 403
 
 ### 資料模型
 

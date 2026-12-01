@@ -43,6 +43,7 @@ const MIME = {
  *     authenticate: (token: string, req: http.IncomingMessage) => unknown | null,
  *     pair: (input: { code: string, label: string | null }, req: http.IncomingMessage) => unknown,
  *     getDevices?: () => unknown,
+ *     getAudit?: (limit: number) => unknown,
  *     createPairingCode?: (input: { ttlMinutes: number, label: string | null }) => unknown,
  *     revokeDevice?: (id: string) => unknown,
  *     revokeAllDevices?: () => unknown,
@@ -333,6 +334,27 @@ export async function startHttpStatus({
       }
       try {
         sendJson(res, { devices: auth.getDevices() });
+      } catch (error) {
+        sendJson(res, { error: error.message }, 400);
+      }
+      return;
+    }
+
+    if (url.pathname === "/api/devices/audit") {
+      if (!auth?.getAudit) {
+        sendJson(res, { error: "device management is disabled" }, 404);
+        return;
+      }
+      if (!admin) {
+        sendJson(res, { error: "forbidden" }, 403);
+        return;
+      }
+      try {
+        const requested = Number(url.searchParams.get("limit") ?? 20);
+        const limit = Number.isInteger(requested)
+          ? Math.min(Math.max(requested, 1), 100)
+          : 20;
+        sendJson(res, { entries: auth.getAudit(limit) });
       } catch (error) {
         sendJson(res, { error: error.message }, 400);
       }

@@ -171,7 +171,14 @@
       "error": "Device management failed",
       "confirm_revoke": "Revoke this device?",
       "confirm_revoke_all": "Revoke all devices? Every tablet/phone will need to pair again.",
-      "count": "{count} devices"
+      "count": "{count} devices",
+      "audit_title": "Recent authentication activity",
+      "audit_empty": "No authentication activity yet.",
+      "audit_at": "Time",
+      "audit_action": "Action",
+      "audit_outcome": "Outcome",
+      "audit_device": "Device",
+      "audit_ip": "IP"
     }
   },
   "cli": {

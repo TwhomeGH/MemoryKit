@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 14:13 Devices 頁顯示最近認證活動
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/dashboard/`、`packages/daemon/src/http-status.mjs`
+
+### 問題 - 稽核已有 DB 與 CLI，但 dashboard 看不到最近發生什麼
+
+### 修改
+
+- 新增本機 admin 端點 `GET /api/devices/audit?limit=20`。
+- Devices 頁新增「最近認證活動」表：時間、動作、結果、裝置、IP。
+- `refreshDevices()` 同時載入 devices 與 audit；產生配對碼／撤銷後會重新整理。
+- 遠端 device 仍一律 403；不提供 audit 寫入端點。
+
+### 驗證
+
+- daemon：本機 admin 讀 audit 200，含 `pairing.created`／`pairing.succeeded`／`device.revoked`，且不含明文配對碼。
+- Playwright：devices 頁出現「最近認證活動」與空狀態，console errors 0。
+- 完整套件：core 38 / cli 30 / daemon 14 / mcp 8 / plugin 3；i18n 168 keys。
+
+---
+
 ## 2026.12.01 14:00 Dashboard 認證／device 稽核紀錄（schema v8）
 
 **類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/dashboard.mjs`

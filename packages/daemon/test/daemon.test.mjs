@@ -625,6 +625,7 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
     authenticate: (token) => store.authenticateDashboardDevice({ token }),
     pair: ({ code, label }) => store.pairDashboardDevice({ code, label }),
     getDevices: () => store.listDashboardDevices(),
+    getAudit: (limit) => store.listDashboardAudit({ limit }),
     createPairingCode: ({ ttlMinutes, label }) =>
       store.createDashboardPairingCode({ ttlMinutes, label }),
     revokeDevice: (id) => store.revokeDashboardDevice(id),
@@ -673,6 +674,15 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
     assert.equal(revoked.status, 200);
     const after = await fetch(`${base}/api/devices`);
     assert.ok((await after.json()).devices[0].revokedAt);
+
+    const audit = await fetch(`${base}/api/devices/audit?limit=20`);
+    assert.equal(audit.status, 200);
+    const entries = (await audit.json()).entries;
+    const actions = entries.map((entry) => entry.action);
+    assert.ok(actions.includes("pairing.created"));
+    assert.ok(actions.includes("pairing.succeeded"));
+    assert.ok(actions.includes("device.revoked"));
+    assert.equal(JSON.stringify(entries).includes(pairing.code), false);
   } finally {
     await http.close();
     store.close();

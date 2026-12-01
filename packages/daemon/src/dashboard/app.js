@@ -26,6 +26,7 @@ const state = {
   memoryItems: [],
   memoryCursor: null,
   devices: [],
+  audit: [],
 };
 
 const TABS = ["overview", "tasks", "events", "scopes", "devices"];
@@ -712,20 +713,59 @@ function renderDevices() {
   }
 }
 
+
+function renderAudit() {
+  const body = $("#audit-rows");
+  body.replaceChildren();
+  for (const entry of state.audit) {
+    const row = document.createElement("tr");
+    appendDeviceCell(row, t("dashboard.device.audit_at"), formatTime(entry.at));
+    appendDeviceCell(row, t("dashboard.device.audit_action"), entry.action, "mono");
+    const outcome = document.createElement("td");
+    outcome.dataset.label = t("dashboard.device.audit_outcome");
+    outcome.append(
+      badge(entry.outcome, entry.outcome === "success" ? "ok" : "error"),
+    );
+    row.append(outcome);
+    appendDeviceCell(
+      row,
+      t("dashboard.device.audit_device"),
+      entry.deviceId ? entry.deviceId.slice(0, 22) : "—",
+      "mono",
+    );
+    appendDeviceCell(row, t("dashboard.device.audit_ip"), entry.ip);
+    body.append(row);
+  }
+  if (!state.audit.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.className = "muted";
+    cell.textContent = t("dashboard.device.audit_empty");
+    row.append(cell);
+    body.append(row);
+  }
+}
+
 async function refreshDevices() {
   const error = $("#device-error");
   error.hidden = true;
   try {
-    const response = await fetch("/api/devices", {
-      headers: { accept: "application/json" },
-    });
+    const [response, auditResponse] = await Promise.all([
+      fetch("/api/devices", { headers: { accept: "application/json" } }),
+      fetch("/api/devices/audit?limit=20", {
+        headers: { accept: "application/json" },
+      }),
+    ]);
     if (response.status === 401) {
       window.location.assign("/pair");
       return;
     }
     if (response.status === 403) {
       state.devices = [];
+      state.audit = [];
       renderDevices();
+      renderAudit();
       error.textContent = t("dashboard.device.local_only");
       error.hidden = false;
       $("#device-pair").hidden = true;
@@ -736,10 +776,16 @@ async function refreshDevices() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
     state.devices = payload.devices ?? [];
+    if (auditResponse.ok) {
+      state.audit = (await auditResponse.json()).entries ?? [];
+    } else {
+      state.audit = [];
+    }
     $("#device-pair").hidden = false;
     $("#device-revoke-all").hidden = false;
     $("#device-pair-label").hidden = false;
     renderDevices();
+    renderAudit();
   } catch (errorValue) {
     error.textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
     error.hidden = false;
@@ -769,6 +815,7 @@ async function createPairingCode() {
     code.textContent = `${t("dashboard.device.code_ready")}: ${body.code} · ${t("dashboard.device.expires")} ${formatTime(body.expiresAt)}`;
     code.dataset.kind = "ok";
     code.hidden = false;
+    await refreshDevices();
   } catch (errorValue) {
     error.textContent = `${t("dashboard.device.error")}: ${errorValue.message}`;
     error.hidden = false;

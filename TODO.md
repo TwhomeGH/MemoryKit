@@ -100,6 +100,7 @@
 - [x] 反向代理 TLS 部署說明（`Docs/dashboard-lan.md`）
 - [x] Dashboard devices 管理頁（本機 admin：列 device、產生配對碼、撤銷）
 - [x] Dashboard 認證稽核：配對／撤銷寫入 `dashboard_auth_audit`，CLI `dashboard audit`
+- [x] Dashboard devices 頁顯示最近 20 筆認證活動
 
 ## 後續
 

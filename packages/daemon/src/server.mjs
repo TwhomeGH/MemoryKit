@@ -142,6 +142,7 @@ export async function startDaemon({
   const createDashboardPairingCode = ({ ttlMinutes = 10, label = null } = {}) =>
     store.createDashboardPairingCode({ ttlMinutes, label });
   const listDashboardDevices = () => store.listDashboardDevices();
+  const listDashboardAudit = (limit) => store.listDashboardAudit({ limit });
   const revokeDashboardDevice = (id) => {
     const result = store.revokeDashboardDevice(id);
     void httpStatus?.closeDeviceSessions?.(id);
@@ -808,6 +809,7 @@ export async function startDaemon({
               userAgent: req.headers["user-agent"] ?? null,
             }),
           getDevices: listDashboardDevices,
+          getAudit: listDashboardAudit,
           createPairingCode: createDashboardPairingCode,
           revokeDevice: revokeDashboardDevice,
           revokeAllDevices: revokeAllDashboardDevices,
