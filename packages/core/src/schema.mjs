@@ -136,6 +136,24 @@ CREATE INDEX IF NOT EXISTS scope_aliases_target
   ON scope_aliases(scope_id);
 `;
 
+/** 版本 8：dashboard 認證／device 稽核紀錄。 */
+export const DASHBOARD_AUDIT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS dashboard_auth_audit (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  device_id TEXT,
+  code_id TEXT,
+  ip TEXT,
+  user_agent TEXT,
+  detail_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS dashboard_auth_audit_at
+  ON dashboard_auth_audit(at DESC);
+`;
+
 /** 版本 7：dashboard 配對碼與 per-device token。 */
 export const DASHBOARD_AUTH_SCHEMA = `
 CREATE TABLE IF NOT EXISTS dashboard_pairing_codes (
@@ -285,6 +303,11 @@ export const MIGRATIONS = [
     version: 7,
     name: "dashboard-auth",
     up: (db) => db.exec(DASHBOARD_AUTH_SCHEMA),
+  },
+  {
+    version: 8,
+    name: "dashboard-auth-audit",
+    up: (db) => db.exec(DASHBOARD_AUDIT_SCHEMA),
   },
 ];
 

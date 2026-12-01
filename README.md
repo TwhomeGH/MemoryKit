@@ -148,6 +148,7 @@ cookie；localhost 預設免 token，遠端必須配對。管理已配對裝置�
 memorykit dashboard devices --db H:\MemoryKit\data\memory.db
 memorykit dashboard revoke <device-id> --db H:\MemoryKit\data\memory.db
 memorykit dashboard revoke-all --db H:\MemoryKit\data\memory.db
+memorykit dashboard audit --db H:\MemoryKit\data\memory.db --limit 20
 ```
 
 LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard

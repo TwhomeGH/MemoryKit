@@ -345,6 +345,14 @@ daemon 建立 device + 簽發該裝置專屬 token
 - 撤銷時關閉該裝置的 SSE 連線
 - 撤銷是 soft revoke：保留 `revoked_at` 與稽核紀錄
 
+### 稽核
+
+- schema v8：`dashboard_auth_audit`
+- 記錄 `pairing.created`、`pairing.failed`、`pairing.succeeded`、`device.revoked`、`devices.revoked_all`
+- 欄位：time、action、outcome、device id、code id、IP、User-Agent、detail JSON
+- 不記錄配對碼明文、token 或使用者輸入
+- v1 只有 CLI：`memorykit dashboard audit --limit 50`；沒有 HTTP audit endpoint
+
 ### 資料模型
 
 ```sql

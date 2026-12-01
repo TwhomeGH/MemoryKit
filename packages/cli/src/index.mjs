@@ -42,7 +42,7 @@ Commands:
   import   Merge an exported JSON file into the database
   doctor   Check DB, scope, MCP and hook wiring (read-only)
   service  Start, stop, restart or inspect the daemon + pause flag
-  dashboard  Pair a device or list/revoke dashboard devices
+  dashboard  Pair a device, list/revoke devices, or show auth audit
   spool    List or replay daemon spool entries
   logs     Show recent daemon and host logs (--errors for errors)
   report   Write a redacted diagnostic bundle for bug reports
@@ -87,6 +87,7 @@ Options:
   --reason <text>     Reason recorded by service stop/restart
   --label <text>      Device label for dashboard pair
   --ttl-minutes <n>   Pairing code TTL for dashboard pair (default: 10)
+  --limit <n>         Max dashboard audit entries (default: 50)
   --session <id>      Session id for consolidate
   --write             Write the consolidated episode
   --into <id>         Target episode id (or unique prefix) for episode merge
@@ -430,6 +431,7 @@ if (command === "dashboard") {
       target: options._?.[1] ?? null,
       label: options.label || null,
       ttlMinutes: integerOption(options["ttl-minutes"], "ttl-minutes", 10, 60),
+      limit: integerOption(options.limit, "limit", 50, 500),
     });
     process.stdout.write(
       options.json

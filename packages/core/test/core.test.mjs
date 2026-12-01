@@ -1869,6 +1869,13 @@ test("dashboard 配對碼建立 device、驗證 token，撤銷後立即失效", 
       null,
     );
     assert.ok(store.listDashboardDevices()[0].revokedAt);
+    const audit = store.listDashboardAudit({ limit: 20 });
+    const actions = audit.map((entry) => entry.action);
+    assert.ok(actions.includes("pairing.created"));
+    assert.ok(actions.includes("pairing.failed"));
+    assert.ok(actions.includes("pairing.succeeded"));
+    assert.ok(actions.includes("device.revoked"));
+    assert.equal(JSON.stringify(audit).includes(pairing.code), false);
   } finally {
     store.close();
   }

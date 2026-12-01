@@ -11,6 +11,7 @@ export async function runDashboardCommand({
   target = null,
   label = null,
   ttlMinutes = 10,
+  limit = 50,
 }) {
   const client = await ensureDaemon({ dbPath });
   try {
@@ -24,6 +25,10 @@ export async function runDashboardCommand({
     if (action === "devices" || action === "list") {
       const response = await client.read("dashboard.devices.list", {});
       return { action: "devices", devices: response.result };
+    }
+    if (action === "audit") {
+      const response = await client.read("dashboard.audit.list", { limit });
+      return { action: "audit", entries: response.result };
     }
     if (action === "revoke") {
       if (!target) throw new Error("dashboard revoke requires a device id");
@@ -64,6 +69,23 @@ export function formatDashboardResult(result) {
           device.createdAt,
           device.lastSeenAt ?? "—",
           device.revokedAt ?? "—",
+        ].join("\t"),
+      );
+    }
+    return `${lines.join("\n")}\n`;
+  }
+  if (result.action === "audit") {
+    if (result.entries.length === 0) return "No dashboard audit entries.\n";
+    const lines = ["AT\tACTION\tOUTCOME\tDEVICE\tCODE\tIP"];
+    for (const entry of result.entries) {
+      lines.push(
+        [
+          entry.at,
+          entry.action,
+          entry.outcome,
+          entry.deviceId ?? "—",
+          entry.codeId ?? "—",
+          entry.ip ?? "—",
         ].join("\t"),
       );
     }

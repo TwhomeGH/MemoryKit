@@ -2713,7 +2713,83 @@ export class MemoryStore {
       episodes: count("episodes"),
       links: count("links"),
       appliedOps: count("applied_ops"),
+      dashboardAudit: count("dashboard_auth_audit"),
     };
+  }
+
+
+  /**
+   * 寫入 dashboard 認證／device 稽核紀錄。
+   * 不記錄配對碼明文、token、使用者輸入或完整 User-Agent。
+   *
+   * @param {{ action: string, outcome: string, deviceId?: string | null, codeId?: string | null, ip?: string | null, userAgent?: string | null, detail?: Record<string, unknown> }} input
+   */
+  recordDashboardAudit({
+    action,
+    outcome,
+    deviceId = null,
+    codeId = null,
+    ip = null,
+    userAgent = null,
+    detail = {},
+  }) {
+    if (typeof action !== "string" || action.trim() === "") {
+      throw new ValidationError("audit action is required");
+    }
+    if (typeof outcome !== "string" || outcome.trim() === "") {
+      throw new ValidationError("audit outcome is required");
+    }
+    const run = () => {
+      const id = `audit_${randomUUID()}`;
+      const at = now();
+      this.db
+        .prepare(
+          `INSERT INTO dashboard_auth_audit(
+            id, at, action, outcome, device_id, code_id, ip, user_agent, detail_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          at,
+          action,
+          outcome,
+          deviceId,
+          codeId,
+          ip,
+          userAgent ? String(userAgent).slice(0, 200) : null,
+          asJson(detail ?? {}),
+        );
+      return { id, at, action, outcome, deviceId, codeId, ip, userAgent, detail };
+    };
+    return this.inTransaction ? run() : this.transaction(run);
+  }
+
+  /**
+   * 列出最近的 dashboard 稽核紀錄。
+   *
+   * @param {{ limit?: number }} [options]
+   */
+  listDashboardAudit({ limit = 50 } = {}) {
+    const size = Math.min(Math.max(Number(limit) || 50, 1), 500);
+    return this.db
+      .prepare(
+        `SELECT id, at, action, outcome, device_id, code_id, ip, user_agent, detail_json
+         FROM dashboard_auth_audit
+         ORDER BY at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(size)
+      .map((row) => ({
+        id: row.id,
+        at: row.at,
+        action: row.action,
+        outcome: row.outcome,
+        deviceId: row.device_id,
+        codeId: row.code_id,
+        ip: row.ip,
+        userAgent: row.user_agent,
+        detail: parseJson(row.detail_json, {}),
+      }));
   }
 
   /**
@@ -2744,6 +2820,12 @@ export class MemoryStore {
           ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0)`,
         )
         .run(id, sha256Hex(`${salt}:${code}`), salt, cleanLabel, createdAt, expiresAt);
+      this.recordDashboardAudit({
+        action: "pairing.created",
+        outcome: "success",
+        codeId: id,
+        detail: { label: cleanLabel, expiresAt },
+      });
     });
     return { code, expiresAt, ttlMinutes, label: cleanLabel };
   }
@@ -2766,12 +2848,29 @@ export class MemoryStore {
       )
       .get(now());
     if (!active) {
+      this.recordDashboardAudit({
+        action: "pairing.failed",
+        outcome: "failed",
+        ip,
+        userAgent,
+        detail: { reason: "no-active-code" },
+      });
       throw new ValidationError("pairing code is not active");
     }
     if (active.attempts >= 5) {
-      this.db
-        .prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE id = ?")
-        .run(now(), active.id);
+      this.transaction(() => {
+        this.db
+          .prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE id = ?")
+          .run(now(), active.id);
+        this.recordDashboardAudit({
+          action: "pairing.failed",
+          outcome: "locked",
+          codeId: active.id,
+          ip,
+          userAgent,
+          detail: { reason: "too-many-attempts" },
+        });
+      });
       throw new ConflictError("pairing code has too many failed attempts");
     }
     if (!safeEqualHex(active.code_hash, sha256Hex(`${active.salt}:${value}`))) {
@@ -2781,6 +2880,14 @@ export class MemoryStore {
             "UPDATE dashboard_pairing_codes SET attempts = attempts + 1 WHERE id = ?",
           )
           .run(active.id);
+        this.recordDashboardAudit({
+          action: "pairing.failed",
+          outcome: "failed",
+          codeId: active.id,
+          ip,
+          userAgent,
+          detail: { reason: "invalid-code" },
+        });
       });
       throw new ValidationError("invalid pairing code");
     }
@@ -2813,6 +2920,15 @@ export class MemoryStore {
            WHERE id = ?`,
         )
         .run(createdAt, ip, userAgent, deviceId);
+      this.recordDashboardAudit({
+        action: "pairing.succeeded",
+        outcome: "success",
+        deviceId,
+        codeId: active.id,
+        ip,
+        userAgent,
+        detail: { permissions },
+      });
     });
     return {
       device: {
@@ -2897,26 +3013,41 @@ export class MemoryStore {
   revokeDashboardDevice(id) {
     const deviceId = String(id ?? "").trim();
     if (!deviceId) throw new ValidationError("device id is required");
-    const result = this.db
-      .prepare("UPDATE dashboard_devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
-      .run(now(), deviceId);
-    if (result.changes === 0) {
-      const row = this.db
-        .prepare("SELECT id FROM dashboard_devices WHERE id = ?")
-        .get(deviceId);
-      if (!row) throw new NotFoundError(`dashboard device not found: ${deviceId}`);
-    }
-    return { id: deviceId, revoked: true };
+    return this.transaction(() => {
+      const result = this.db
+        .prepare("UPDATE dashboard_devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+        .run(now(), deviceId);
+      if (result.changes === 0) {
+        const row = this.db
+          .prepare("SELECT id FROM dashboard_devices WHERE id = ?")
+          .get(deviceId);
+        if (!row) throw new NotFoundError(`dashboard device not found: ${deviceId}`);
+      }
+      this.recordDashboardAudit({
+        action: "device.revoked",
+        outcome: "success",
+        deviceId,
+        detail: { alreadyRevoked: result.changes === 0 },
+      });
+      return { id: deviceId, revoked: true };
+    });
   }
 
   /** 撤銷所有仍有效的 device。 */
   revokeAllDashboardDevices() {
-    const result = this.db
-      .prepare(
-        "UPDATE dashboard_devices SET revoked_at = ? WHERE revoked_at IS NULL",
-      )
-      .run(now());
-    return { revoked: result.changes };
+    return this.transaction(() => {
+      const result = this.db
+        .prepare(
+          "UPDATE dashboard_devices SET revoked_at = ? WHERE revoked_at IS NULL",
+        )
+        .run(now());
+      this.recordDashboardAudit({
+        action: "devices.revoked_all",
+        outcome: "success",
+        detail: { revoked: result.changes },
+      });
+      return { revoked: result.changes };
+    });
   }
 
   /** 匯出所有資料列，供備份或檢查。 */

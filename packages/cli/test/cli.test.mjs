@@ -932,6 +932,12 @@ test("dashboard pair 產生一次性配對碼，devices／revoke-all 可操作",
       assert.equal(devices.status, 0, devices.stderr);
       assert.deepEqual(JSON.parse(devices.stdout).devices, []);
 
+      const audit = run(["dashboard", "audit", "--db", path, "--json"]);
+      assert.equal(audit.status, 0, audit.stderr);
+      const entries = JSON.parse(audit.stdout).entries;
+      assert.ok(entries.some((entry) => entry.action === "pairing.created"));
+      assert.equal(JSON.stringify(entries).includes(result.code), false);
+
       const revoked = run(["dashboard", "revoke-all", "--db", path, "--json"]);
       assert.equal(revoked.status, 0, revoked.stderr);
       assert.equal(JSON.parse(revoked.stdout).revoked, 0);

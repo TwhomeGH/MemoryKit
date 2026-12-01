@@ -9,10 +9,14 @@
 | 記憶事件 | SQLite `events` | 語意內容、決策、turn 摘要；可 consolidate |
 | 操作日誌（daemon） | `data/logs/daemon.jsonl` | daemon 啟動、queue 滿、spool 滿、replay、寫入失敗 |
 | 操作日誌（host） | `data/logs/host.jsonl` | Codex hook、OpenCode plugin 的注入／暫停／失敗 |
+| 認證稽核 | SQLite `dashboard_auth_audit` | 配對碼建立／失敗／成功、device 撤銷；可查詢且不受日誌輪替影響 |
 | Spool | `data/spool/` | 尚未 commit 的 durable 寫入 |
 | Dead letter | `data/spool/dead-letter.jsonl` | replay 失敗的操作與原因 |
 
 操作日誌**不會**自動變成記憶事件；避免把暫時性錯誤寫進 journal。
+
+認證稽核是安全紀錄，不進 `events`，也不寫入配對碼或 token 明文；查詢用
+`memorykit dashboard audit`。
 
 ## 檔案與輪替
 

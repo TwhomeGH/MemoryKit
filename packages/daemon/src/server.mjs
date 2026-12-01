@@ -288,6 +288,10 @@ export async function startDaemon({
         return store.getFact(String(payload.id ?? ""));
       case "dashboard.devices.list":
         return store.listDashboardDevices();
+      case "dashboard.audit.list":
+        return store.listDashboardAudit({
+          limit: Number(payload.limit ?? 50),
+        });
       default:
         throw new UnknownOperationError(op);
     }

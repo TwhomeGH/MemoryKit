@@ -1,5 +1,29 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 14:00 Dashboard 認證／device 稽核紀錄（schema v8）
+
+**類型**: 功能 · **檔案**: `packages/core/src/schema.mjs`、`packages/core/src/core.mjs`、`packages/cli/src/dashboard.mjs`
+
+### 問題 - 配對碼建立、配對失敗、裝置撤銷只存在操作日誌或完全沒記錄，事後無法從 DB 查
+
+### 修改
+
+- schema v8：`dashboard_auth_audit`，記錄 time、action、outcome、device_id、code_id、ip、user_agent、detail_json。
+- 寫入時機：`pairing.created`、`pairing.failed`（no-active／invalid／locked）、`pairing.succeeded`、`device.revoked`、`devices.revoked_all`。
+- 稽核寫入與對應的配對／撤銷在同一個 transaction；失敗也會留下紀錄。
+- 不記錄配對碼明文、token、使用者輸入；User-Agent 截斷 200 字元。
+- CLI：`memorykit dashboard audit --limit N`，經 daemon read op `dashboard.audit.list`。
+
+### 驗證
+
+- core：配對建立／失敗／成功／撤銷後 audit 有對應 action，且不含明文配對碼。
+- cli：`dashboard audit --json` 可讀取。
+- 完整套件：core 38 / cli 30 / daemon 14 / mcp 8 / plugin 3；i18n 161 keys。
+- 真實 DB 已升到 schema 8；stats 新增 `dashboardAudit`，目前 0 筆。
+- `memorykit dashboard audit --db ... --limit 5` 回空清單，路徑正常。
+
+---
+
 ## 2026.12.01 13:49 Dashboard devices 管理頁與反向代理 TLS 說明
 
 **類型**: 功能 · 文件 · **檔案**: `packages/daemon/src/dashboard/`、`Docs/dashboard-lan.md`
