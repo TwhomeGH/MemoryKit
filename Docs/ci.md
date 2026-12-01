@@ -47,6 +47,9 @@ GitHub Actions 的 action 本身也要跑在 Node 24。目前使用：
 - Pages 網址：`https://twhomegh.github.io/MemoryKit/`。
 - workflow 會先跑 `npm run docs:api`，再用 changelogkit export `_site`；
   `_site/api-docs/memorykit/index.html` 必須存在才上傳。
+- 上傳後用 `gh api .../artifacts?name=github-pages` 等待 artifact 可見，
+  避免 GitHub artifact API 的短暫延遲讓 `deploy-pages` 查到 0 筆。
+- workflow 權限需要 `actions: read` 才能查 artifact。
 
 檢查：
 

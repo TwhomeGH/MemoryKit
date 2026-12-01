@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:53 Pages deploy 等 artifact 可見後才部署
+
+**類型**: CI · **檔案**: `.github/workflows/pages.yml`
+
+### 問題 - 第一次 Pages workflow：artifact 上傳成功，`deploy-pages` 卻查到 0 筆
+
+`upload-pages-artifact` 已回報 `Artifact github-pages successfully finalized`，但同一秒 `deploy-pages` 查 artifact metadata 回 `Found 0 artifact(s)`。重跑同一個 run 後成功，屬於 GitHub artifact API 的短暫延遲／一致性問題。
+
+### 修改
+
+- Pages job 增加 `actions: read` 權限。
+- 上傳 artifact 後新增 `Wait for Pages artifact`：用 `gh api .../artifacts?name=github-pages` 最多等 60 秒。
+- 等不到才 fail，不把 0 筆當成正常狀態。
+
+### 驗證
+
+- 第一次 run 失敗後 `gh run rerun --failed` 成功。
+- `https://twhomegh.github.io/MemoryKit/` 已可開啟；API 子站路徑存在。
+- 新的等待步驟已通過 YAML 解析。
+
+---
+
 ## 2026.12.01 12:50 新增 GitHub Pages deploy workflow
 
 **類型**: CI · **檔案**: `.github/workflows/pages.yml`
@@ -21,10 +43,7 @@
 - 本機 `changelogkit export _site` 產出 index 與 API mount。
 - `npm run check:actions`：2 workflow files OK。
 - `gh api .../pages`：Pages 已啟用，來源為 GitHub Actions。
-
-### 待確認
-
-- 尚未 push；push 後需看 `gh run list --workflow pages.yml` 與實際網址。
+- push 後第一次 run 的 artifact 查詢失敗，重跑成功；後續已加等待步驟。
 
 ---
 
