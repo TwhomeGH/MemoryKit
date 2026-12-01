@@ -1,5 +1,6 @@
 # MemoryKit
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/twhomegh/memorykit)](https://m8ven.ai/mcp/twhomegh/memorykit?s=readme)
 [![CI](https://github.com/TwhomeGH/MemoryKit/actions/workflows/ci.yml/badge.svg)](https://github.com/TwhomeGH/MemoryKit/actions/workflows/ci.yml)
 [![Pages](https://github.com/TwhomeGH/MemoryKit/actions/workflows/pages.yml/badge.svg)](https://twhomegh.github.io/MemoryKit/)
 
