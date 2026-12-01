@@ -396,8 +396,8 @@ spool；一般 write 仍回 `QUEUE_FULL`。`spool list` 列出待重放項目，
 `--source daemon|host` 可只看一邊，`--errors` 只看 error／fatal，`--json` 供腳本使用。
 操作日誌與記憶 events 分開，細節見 `Docs/logging.md`。
 
-`report` 產生本機診斷包：manifest、info（build／revision／protocol）、status、doctor、最近 warn／error／fatal、spool 摘要與
-去識別化 config。預設不含 payload／token，適合附在 bug report；目標已存在需 `--force`。
+`report` 產生本機診斷包：manifest、info（build／revision／protocol）、status、doctor、全層級 logs 與 logs.summary、spool 摘要與
+去識別化 config。logs 預設保留最近 1000 筆（含常規 info）與 2 MB 上限，避免只有錯誤而缺少正常基線。預設不含 payload／token，適合附在 bug report；目標已存在需 `--force`。
 
 `applied-ops prune` 清理 `applied_ops` 冪等紀錄：預設 dry-run，`--apply` 才刪除。spool 內
 尚未 replay 的 `opId` 一律保留；建議先跑 dry-run 確認候選清單。

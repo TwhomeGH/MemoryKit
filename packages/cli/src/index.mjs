@@ -89,6 +89,7 @@ Options:
   --rollup-days <n>   Append a recent-project section to resume (default: off)
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
+  --log-limit <n>     Max log entries in report (default: 1000)
   --before <iso>      Cutoff timestamp for prune (required)
   --apply             Actually offload payloads (prune) or delete applied_ops
   --include-unconsolidated  Include events without an episode link
@@ -578,6 +579,7 @@ if (command === "report") {
       scope,
       output: options.output,
       force: options.force === true,
+      logLimit: integerOption(options["log-limit"], "log-limit", 1000, 100_000),
     });
     process.stdout.write(
       options.json

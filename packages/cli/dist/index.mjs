@@ -5957,6 +5957,8 @@ function formatInfo(info) {
 
 // src/report.mjs
 var REPORT_VERSION = 1;
+var DEFAULT_LOG_LIMIT = 1e3;
+var DEFAULT_LOG_MAX_BYTES = 2 * 1024 * 1024;
 function stamp() {
   return (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
 }
@@ -5981,7 +5983,14 @@ function safeSpoolEntries(spool) {
     invalid: entry.invalid === true
   }));
 }
-async function runReport({ dbPath: dbPath2, scope: scope2, output, force = false }) {
+async function runReport({
+  dbPath: dbPath2,
+  scope: scope2,
+  output,
+  force = false,
+  logLimit = DEFAULT_LOG_LIMIT,
+  logMaxBytes = DEFAULT_LOG_MAX_BYTES
+}) {
   const directory = output ? resolve7(output) : join12(dirname11(resolve7(dbPath2)), "reports", `memorykit-report-${stamp()}`);
   if (existsSync9(directory) && !force) {
     throw new Error(`report directory already exists: ${directory} (use --force)`);
@@ -6015,22 +6024,57 @@ async function runReport({ dbPath: dbPath2, scope: scope2, output, force = false
   }
   writeJson(join12(directory, "doctor.json"), doctor);
   files.doctor = "doctor.json";
-  const logs = [
-    ...readLogEntries(dbPath2, {
-      limit: 200,
-      levels: ["warn", "error", "fatal"]
-    }),
-    ...readHostLogs(dbPath2, {
-      limit: 200,
-      levels: ["warn", "error", "fatal"]
-    })
-  ].sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 200);
+  const collectedLogs = [
+    ...readLogEntries(dbPath2, { limit: 1e6 }).map((entry) => ({
+      ...entry,
+      source: "daemon"
+    })),
+    ...readHostLogs(dbPath2, { limit: 1e6 }).map((entry) => ({
+      ...entry,
+      source: "host"
+    }))
+  ].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+  const limitedLogs = collectedLogs.slice(0, Math.max(1, logLimit));
+  const selectedLogs = [];
+  let logBytes = 0;
+  for (const entry of limitedLogs) {
+    const line = JSON.stringify(entry);
+    const size = Buffer.byteLength(line, "utf8") + 1;
+    if (selectedLogs.length > 0 && logBytes + size > logMaxBytes) break;
+    selectedLogs.push(entry);
+    logBytes += size;
+  }
+  const logsTruncated = selectedLogs.length < collectedLogs.length;
   writeFileSync6(
     join12(directory, "logs.jsonl"),
-    logs.map((entry) => JSON.stringify(entry)).join("\n") + (logs.length > 0 ? "\n" : ""),
+    selectedLogs.map((entry) => JSON.stringify(entry)).join("\n") + (selectedLogs.length > 0 ? "\n" : ""),
     { encoding: "utf8", mode: 384 }
   );
   files.logs = "logs.jsonl";
+  const countBy = (key) => {
+    const counts = /* @__PURE__ */ new Map();
+    for (const entry of collectedLogs) {
+      const value = entry[key] ?? "unknown";
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([name, count]) => ({ name, count }));
+  };
+  writeJson(join12(directory, "logs.summary.json"), {
+    window: {
+      from: collectedLogs.at(-1)?.ts ?? null,
+      to: collectedLogs[0]?.ts ?? null
+    },
+    total: collectedLogs.length,
+    included: selectedLogs.length,
+    truncated: logsTruncated,
+    bytes: logBytes,
+    maxBytes: logMaxBytes,
+    levels: countBy("level"),
+    components: countBy("component"),
+    codes: countBy("code"),
+    sources: countBy("source")
+  });
+  files.logsSummary = "logs.summary.json";
   const spool = createSpool(dbPath2);
   let spoolInfo;
   try {
@@ -6289,6 +6333,7 @@ Options:
   --rollup-days <n>   Append a recent-project section to resume (default: off)
   --no-facts          Exclude current facts from rollup
   --output <path>     File for export, directory for archive
+  --log-limit <n>     Max log entries in report (default: 1000)
   --before <iso>      Cutoff timestamp for prune (required)
   --apply             Actually offload payloads (prune) or delete applied_ops
   --include-unconsolidated  Include events without an episode link
@@ -6719,7 +6764,8 @@ if (command === "report") {
       dbPath: db,
       scope,
       output: options.output,
-      force: options.force === true
+      force: options.force === true,
+      logLimit: integerOption(options["log-limit"], "log-limit", 1e3, 1e5)
     });
     process.stdout.write(
       options.json ? `${JSON.stringify(result, null, 2)}

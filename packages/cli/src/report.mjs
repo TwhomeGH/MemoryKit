@@ -16,6 +16,8 @@ import { collectStatus } from "./observe.mjs";
 import { collectInfo } from "./info.mjs";
 
 const REPORT_VERSION = 1;
+const DEFAULT_LOG_LIMIT = 1000;
+const DEFAULT_LOG_MAX_BYTES = 2 * 1024 * 1024;
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
@@ -54,9 +56,18 @@ function safeSpoolEntries(spool) {
  *   scope: string,
  *   output?: string,
  *   force?: boolean,
+ *   logLimit?: number,
+ *   logMaxBytes?: number,
  * }} input
  */
-export async function runReport({ dbPath, scope, output, force = false }) {
+export async function runReport({
+  dbPath,
+  scope,
+  output,
+  force = false,
+  logLimit = DEFAULT_LOG_LIMIT,
+  logMaxBytes = DEFAULT_LOG_MAX_BYTES,
+}) {
   const directory = output
     ? resolve(output)
     : join(dirname(resolve(dbPath)), "reports", `memorykit-report-${stamp()}`);
@@ -98,25 +109,65 @@ export async function runReport({ dbPath, scope, output, force = false }) {
   writeJson(join(directory, "doctor.json"), doctor);
   files.doctor = "doctor.json";
 
-  const logs = [
-    ...readLogEntries(dbPath, {
-      limit: 200,
-      levels: ["warn", "error", "fatal"],
-    }),
-    ...readHostLogs(dbPath, {
-      limit: 200,
-      levels: ["warn", "error", "fatal"],
-    }),
-  ]
-    .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
-    .slice(0, 200);
+  // 診斷包需要「正常運行」的基線，不能只留下 warn／error／fatal。
+  // 全層級先收集，再把輸出限制在 logLimit 與 logMaxBytes 內。
+  const collectedLogs = [
+    ...readLogEntries(dbPath, { limit: 1_000_000 }).map((entry) => ({
+      ...entry,
+      source: "daemon",
+    })),
+    ...readHostLogs(dbPath, { limit: 1_000_000 }).map((entry) => ({
+      ...entry,
+      source: "host",
+    })),
+  ].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+
+  const limitedLogs = collectedLogs.slice(0, Math.max(1, logLimit));
+  const selectedLogs = [];
+  let logBytes = 0;
+  for (const entry of limitedLogs) {
+    const line = JSON.stringify(entry);
+    const size = Buffer.byteLength(line, "utf8") + 1;
+    if (selectedLogs.length > 0 && logBytes + size > logMaxBytes) break;
+    selectedLogs.push(entry);
+    logBytes += size;
+  }
+  const logsTruncated =
+    selectedLogs.length < collectedLogs.length;
   writeFileSync(
     join(directory, "logs.jsonl"),
-    logs.map((entry) => JSON.stringify(entry)).join("\n") +
-      (logs.length > 0 ? "\n" : ""),
+    selectedLogs.map((entry) => JSON.stringify(entry)).join("\n") +
+      (selectedLogs.length > 0 ? "\n" : ""),
     { encoding: "utf8", mode: 0o600 },
   );
   files.logs = "logs.jsonl";
+
+  const countBy = (key) => {
+    const counts = new Map();
+    for (const entry of collectedLogs) {
+      const value = entry[key] ?? "unknown";
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+      .map(([name, count]) => ({ name, count }));
+  };
+  writeJson(join(directory, "logs.summary.json"), {
+    window: {
+      from: collectedLogs.at(-1)?.ts ?? null,
+      to: collectedLogs[0]?.ts ?? null,
+    },
+    total: collectedLogs.length,
+    included: selectedLogs.length,
+    truncated: logsTruncated,
+    bytes: logBytes,
+    maxBytes: logMaxBytes,
+    levels: countBy("level"),
+    components: countBy("component"),
+    codes: countBy("code"),
+    sources: countBy("source"),
+  });
+  files.logsSummary = "logs.summary.json";
 
   const spool = createSpool(dbPath);
   let spoolInfo;

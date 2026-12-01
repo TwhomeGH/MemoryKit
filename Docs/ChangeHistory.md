@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 23:53 `report` 納入常規運行日誌與 logs 摘要
+
+**類型**: 可觀測性 · **檔案**: `packages/cli/src/report.mjs`、`Docs/logging.md`
+
+### 問題 - report 只有最近 warn／error／fatal
+
+只收錯誤會失去「錯誤發生前正常運行長什麼樣」的基線；`daemon.start`、`plugin.injected`、正常的 queue／spool 變化都不會被帶走。
+
+### 修改
+
+- `logs.jsonl` 改為全層級（info／debug 也保留），daemon 與 host 都帶 `source`。
+- 預設上限 1000 筆、2 MB；可用 `--log-limit` 覆寫。
+- 新增 `logs.summary.json`：時間範圍、total／included／truncated、levels、components、codes、sources。
+- manifest 加入 `files.logsSummary` 的 SHA-256。
+
+### 驗證
+
+- report test 先寫入一筆 host info log，確認 `logs.jsonl` 保留 info。
+- 確認 `logs.summary.json` 的 total 與 levels 統計。
+- CLI 測試 34 通過。
+
+---
+
 ## 2026.12.01 23:45 `report` 診斷包納入 `info`
 
 **類型**: 可觀測性 · **檔案**: `packages/cli/src/report.mjs`、`Docs/logging.md`

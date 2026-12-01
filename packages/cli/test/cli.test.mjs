@@ -1258,6 +1258,8 @@ test("report 產生去識別化的診斷包", () => {
       value: "REPORT_MARKER",
     });
     store.close();
+    const logger = createHostLogger({ dbPath: path, component: "memorykit-test" });
+    logger.info("test.routine", "routine operation");
 
     const output = join(root, "report");
     const result = run([
@@ -1280,6 +1282,7 @@ test("report 產生去識別化的診斷包", () => {
       "status.json",
       "doctor.json",
       "logs.jsonl",
+      "logs.summary.json",
       "spool.json",
       "config.redacted.json",
     ]) {
@@ -1290,7 +1293,18 @@ test("report 產生去識別化的診斷包", () => {
     );
     assert.ok(manifest.files.status.sha256);
     assert.ok(manifest.files.info.sha256);
+    assert.ok(manifest.files.logsSummary.sha256);
     assert.equal(typeof manifest.build.revision, "string");
+    const logs = readFileSync(join(output, "logs.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.ok(logs.some((entry) => entry.level === "info"));
+    const logSummary = JSON.parse(
+      readFileSync(join(output, "logs.summary.json"), "utf8"),
+    );
+    assert.ok(logSummary.total >= 1);
+    assert.ok(logSummary.levels.some((entry) => entry.name === "info"));
     const info = JSON.parse(readFileSync(join(output, "info.json"), "utf8"));
     assert.equal(info.protocol.schemaVersion, 8);
     assert.ok(info.protocol.mcpProtocolVersion);

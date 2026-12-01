@@ -116,6 +116,7 @@ node packages\cli\src\index.mjs logs --json
 ```powershell
 node packages\cli\src\index.mjs report --db H:\MemoryKit\data\memory.db --output reports\case-1
 node packages\cli\src\index.mjs report --json
+node packages\cli\src\index.mjs report --log-limit 2000
 ```
 
 輸出：
@@ -126,12 +127,14 @@ memorykit-report-<UTC>/
   info.json          # memorykit info：version／revision／channel／protocol
   status.json        # StatusSnapshot（不含 payload）
   doctor.json        # memorykit doctor --json
-  logs.jsonl         # 最近 warn／error／fatal
+  logs.jsonl         # 最近 1000 筆（全層級，含常規 info）
+  logs.summary.json  # level／component／code／source 統計與截斷資訊
   spool.json         # spool 統計與不含 payload 的 entry 摘要；dead-letter 計數
   config.redacted.json
 ```
 
 - 預設不含 payload、event／fact 內容、transcript、token
+- logs 保留正常運行基線（info／debug），不只錯誤；預設上限 1000 筆、2 MB，可用 `--log-limit` 調整
 - 由 CLI 在本機產生，不經網路
 - 目標目錄已存在時需 `--force`
 - `config.redacted.json` 只包含白名單的 `MEMORYKIT_*` 變數
