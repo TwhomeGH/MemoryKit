@@ -1,5 +1,25 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 01:31 MCP 讀取全部走 daemon
+
+**類型**: 一致性 · **檔案**: `packages/mcp/src/index.mjs`、`packages/daemon/src/server.mjs`、`packages/mcp/test/mcp.test.mjs`
+
+### 修改
+
+- daemon 新增 read ops：search、related、journal、journal.today、projects、rollup、digest、audit、session.draft、session.latest、session.episode、session.latest_unconsolidated。
+- MCP 新增 `readThrough`：daemon 模式下所有 read tool 經 daemon；不再默默 fallback 到唯讀 SQLite。
+- `memory_session_end` 的 latest／existing episode 查詢也改走 daemon。
+- `memory_recall` 的預設讀取與 includePending／minCommitSeq 共用同一條 daemon read 路徑。
+- `memory_status` 保留 daemon 不可用時的 degraded direct snapshot，供診斷。
+
+### 驗證
+
+- 新增 MCP test：daemon 模式下 observe → consolidate → session_end → search → digest → projects → status 全部成功。
+- daemon 不在且 autostart 關閉時，read tool 回 `DAEMON_UNAVAILABLE`，不 direct。
+- MCP 11 tests、daemon 18 tests 通過。
+
+---
+
 ## 2026.12.02 01:14 Dashboard 顯示 build revision 與 protocol
 
 **類型**: 可觀測性 · **檔案**: `packages/daemon/src/build-info.mjs`、`packages/daemon/src/http-status.mjs`、`packages/daemon/src/dashboard/`

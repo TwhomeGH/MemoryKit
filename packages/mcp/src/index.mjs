@@ -115,6 +115,13 @@ async function ensureDaemonClient() {
   return daemonClient;
 }
 
+async function readThrough(op, payload, direct) {
+  if (!daemonEnabled) return direct();
+  const client = await ensureDaemonClient();
+  const response = await client.read(op, payload, { timeoutMs: 10_000 });
+  return response.result;
+}
+
 async function writeThrough(op, payload, direct) {
   if (!daemonEnabled) return direct();
   const acceptSpooled = process.env.MEMORYKIT_ACCEPT_SPOOLED === "1";
@@ -213,27 +220,22 @@ server.registerTool(
     const needsDaemon =
       args.includePending === true ||
       (args.minCommitSeq !== undefined && args.minCommitSeq !== null);
-    if (!needsDaemon) {
-      return store.recall(payload);
-    }
-    if (!daemonEnabled) {
+    if (!daemonEnabled && needsDaemon) {
       const error = new Error(
         "includePending and minCommitSeq require daemon mode",
       );
       error.code = "DAEMON_UNAVAILABLE";
       throw error;
     }
-    const client = await ensureDaemonClient();
-    const response = await client.read(
+    return readThrough(
       "recall",
       {
         ...payload,
         includePending: args.includePending === true,
         minCommitSeq: args.minCommitSeq ?? null,
       },
-      { timeoutMs: 10_000 },
+      () => store.recall(payload),
     );
-    return response.result;
   }),
 );
 
@@ -252,13 +254,14 @@ server.registerTool(
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    return store.searchMemory({
+    const payload = {
       scope: scopeFrom(args),
       query: args.query,
       allScopes: args.allScopes || false,
       scopes: args.scopes || null,
       limit: args.limit || 10,
-    });
+    };
+    return readThrough("search", payload, () => store.searchMemory(payload));
   }),
 );
 
@@ -275,11 +278,12 @@ server.registerTool(
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    return store.getRelated({
+    const payload = {
       type: args.type,
       id: args.id,
       limit: args.limit || 20,
-    });
+    };
+    return readThrough("related", payload, () => store.getRelated(payload));
   }),
 );
 
@@ -403,13 +407,14 @@ server.registerTool(
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    return store.renderJournal({
+    const payload = {
       scope: scopeFrom(args),
       from: args.from || null,
       to: args.to || null,
       limit: args.limit || 50,
       timeZone: args.timeZone || null,
-    });
+    };
+    return readThrough("journal", payload, () => store.renderJournal(payload));
   }),
 );
 
@@ -427,23 +432,36 @@ server.registerTool(
   },
   tool(async (args) => {
     const limit = args.limit || 50;
-    const today = store.journalToday({
-      scope: scopeFrom(args),
-      timeZone: args.timeZone,
-      limit,
-    });
-    return {
-      day: today.day,
-      timeZone: today.timeZone,
-      from: today.from,
-      to: today.to,
-      journal: store.renderJournal({
+    const scope = scopeFrom(args);
+    const today = await readThrough(
+      "journal.today",
+      { scope, timeZone: args.timeZone, limit },
+      () => store.journalToday({ scope, timeZone: args.timeZone, limit }),
+    );
+    const journal = await readThrough(
+      "journal",
+      {
         scope: today.scope,
         from: today.from,
         to: today.to,
         limit,
         timeZone: today.timeZone,
-      }),
+      },
+      () =>
+        store.renderJournal({
+          scope: today.scope,
+          from: today.from,
+          to: today.to,
+          limit,
+          timeZone: today.timeZone,
+        }),
+    );
+    return {
+      day: today.day,
+      timeZone: today.timeZone,
+      from: today.from,
+      to: today.to,
+      journal,
     };
   }),
 );
@@ -462,11 +480,20 @@ server.registerTool(
   tool(async (args) => {
     const scope = scopeFrom(args);
     const sessionId =
-      args.sessionId || store.getLatestUnconsolidatedSession({ scope });
+      args.sessionId ||
+      (await readThrough(
+        "session.latest_unconsolidated",
+        { scope },
+        () => store.getLatestUnconsolidatedSession({ scope }),
+      ));
     if (!sessionId) {
       return { sessionId: null, message: "no unconsolidated session" };
     }
-    return store.buildSessionDraft({ scope, sessionId });
+    return readThrough(
+      "session.draft",
+      { scope, sessionId },
+      () => store.buildSessionDraft({ scope, sessionId }),
+    );
   }),
 );
 
@@ -496,16 +523,25 @@ server.registerTool(
     // 沒有 sessionId 也沒有 eventIds 時，優先把 episode 綁到最近 session；
     // 若該 session 已有 episode，拒絕建立重複的未綁定手動 episode。
     if (!sessionId && eventIds.length === 0 && args.manual !== true) {
-      const latest = store.getLatestSession({ scope });
+      const latest = await readThrough(
+        "session.latest",
+        { scope },
+        () => store.getLatestSession({ scope }),
+      );
       if (!latest) {
         throw new ValidationError(
           "sessionId or eventIds is required; pass manual: true for an unbound journal entry",
         );
       }
-      const existing = store.getEpisodeBySession({
-        scope,
-        sessionId: latest.sessionId,
-      });
+      const existing = await readThrough(
+        "session.episode",
+        { scope, sessionId: latest.sessionId },
+        () =>
+          store.getEpisodeBySession({
+            scope,
+            sessionId: latest.sessionId,
+          }),
+      );
       if (existing) {
         throw new ConflictError(
           `episode already exists for session ${latest.sessionId}; pass sessionId to update links or manual: true for an unbound entry`,
@@ -515,10 +551,11 @@ server.registerTool(
     }
 
     if (sessionId) {
-      const existing = store.getEpisodeBySession({
-        scope,
-        sessionId,
-      });
+      const existing = await readThrough(
+        "session.episode",
+        { scope, sessionId },
+        () => store.getEpisodeBySession({ scope, sessionId }),
+      );
       if (existing) {
         // 舊 episode 可能是在 eventIds 缺失時建立；補上 provenance。
         return writeThrough(
@@ -578,8 +615,9 @@ server.registerTool(
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    const projects = store
-      .listScopes()
+    const projects = (
+      await readThrough("projects", {}, () => store.listScopes())
+    )
       .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))
       .slice(0, args.limit || 20);
     return { currentScope: defaultScope(), projects };
@@ -601,13 +639,14 @@ server.registerTool(
     annotations: READ_ONLY_ANNOTATIONS,
   },
   tool(async (args) => {
-    return store.buildProjectRollup({
+    const payload = {
       scope: scopeFrom(args),
       days: args.days || 30,
       limit: args.limit || 20,
       timeZone: args.timeZone ?? null,
       includeFacts: args.includeFacts !== false,
-    });
+    };
+    return readThrough("rollup", payload, () => store.buildProjectRollup(payload));
   }),
 );
 
@@ -623,13 +662,14 @@ server.registerTool(
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
-  tool(async (args) =>
-    store.buildProjectDigest({
+  tool(async (args) => {
+    const payload = {
       scope: scopeFrom(args),
       days: args.days || 90,
       maxThemes: args.maxThemes || 10,
-    }),
-  ),
+    };
+    return readThrough("digest", payload, () => store.buildProjectDigest(payload));
+  }),
 );
 
 server.registerTool(
@@ -640,7 +680,7 @@ server.registerTool(
     inputSchema: {},
     annotations: READ_ONLY_ANNOTATIONS,
   },
-  tool(async () => store.auditMemory()),
+  tool(async () => readThrough("audit", {}, () => store.auditMemory())),
 );
 
 server.registerTool(
@@ -708,7 +748,7 @@ server.registerTool(
       },
       projectScope: scope,
       scopeExists: scopes.some((entry) => entry.id === scope),
-      schemaVersion: store.schemaVersion,
+      schemaVersion: snapshot.db?.schemaVersion ?? snapshot.schemaVersion ?? null,
     };
   }),
 );

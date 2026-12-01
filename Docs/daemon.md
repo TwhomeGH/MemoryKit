@@ -221,11 +221,11 @@ MCP tool call
 ```
 
 - write tool：一定走 daemon
-- read tool：目前用唯讀 SQLite；`memory_status`／`memory_pending` 走 daemon
+- read tool：`memory_recall`、`memory_search`、`memory_related`、`memory_journal`、`memory_consolidate`、`memory_projects`、`memory_rollup`、`memory_digest`、`memory_audit` 都走 daemon；`memory_status` 在 daemon 不可用時才降級讀 SQLite
 - daemon 不在時：
   - `MEMORYKIT_DAEMON=off` → direct mode（現狀）
   - `MEMORYKIT_DAEMON=auto` → **write 失敗**，不默默 direct 雙寫；auto-start 開啟時會先嘗試啟動 daemon
-  - read 仍使用唯讀 SQLite，回 `degraded: true`
+  - read tool 失敗（`DAEMON_UNAVAILABLE`），不默默 direct；`memory_status` 例外，回 `degraded: true` 供診斷
 
 ### 設定
 
@@ -406,7 +406,7 @@ Minimal：
 - queue：`submitSeq`／`commitSeq`、FIFO、`QUEUE_FULL`
 - pending overlay：`pending` 可見 queued／writing
 - write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.merge`、`episode.repair_windows`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
-- read ops：`status`、`pending`、`recall`、`fact.get`、`dashboard.devices.list`、`dashboard.audit.list`
+- read ops：`status`、`pending`、`recall`、`fact.get`、`search`、`related`、`journal`、`journal.today`、`projects`、`rollup`、`digest`、`audit`、`session.draft`、`session.latest`、`session.episode`、`session.latest_unconsolidated`、`dashboard.devices.list`、`dashboard.audit.list`
 - `recall` 支援 `includePending` 與 `minCommitSeq`；後者最多等 5 秒，逾時回 `barrier.stale: true`
 - `StatusSnapshot` 的 queue／commit／writes 欄位
 - CLI：`memorykit-daemon start|stop|status|pending`

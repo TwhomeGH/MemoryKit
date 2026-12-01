@@ -5736,6 +5736,30 @@ async function startDaemon({
       }
       case "fact.get":
         return store.getFact(String(payload.id ?? ""));
+      case "search":
+        return store.searchMemory(payload);
+      case "related":
+        return store.getRelated(payload);
+      case "journal":
+        return store.renderJournal(payload);
+      case "journal.today":
+        return store.journalToday(payload);
+      case "projects":
+        return store.listScopes();
+      case "rollup":
+        return store.buildProjectRollup(payload);
+      case "digest":
+        return store.buildProjectDigest(payload);
+      case "audit":
+        return store.auditMemory();
+      case "session.draft":
+        return store.buildSessionDraft(payload);
+      case "session.latest":
+        return store.getLatestSession(payload);
+      case "session.episode":
+        return store.getEpisodeBySession(payload);
+      case "session.latest_unconsolidated":
+        return store.getLatestUnconsolidatedSession(payload);
       case "dashboard.devices.list":
         return store.listDashboardDevices();
       case "dashboard.audit.list":

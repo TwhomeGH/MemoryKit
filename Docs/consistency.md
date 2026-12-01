@@ -27,8 +27,8 @@
 | --- | --- | --- |
 | C0 | **Scope 隔離**：讀寫只作用於指定 scope；跨 scope 必須明確搜尋或關聯 | 已實現 |
 | C1 | **Durable ack**：write 回傳成功時，資料已 commit | 已實現 |
-| C2 | **Read-your-writes**：同一 client 在 ack 後可讀到自己的寫入 | 已實現 |
-| C3 | **Monotonic reads**：同一 client 不會讀到比之前更舊的 committed 狀態 | 已實現（單一連線） |
+| C2 | **Read-your-writes**：同一 client 在 ack 後可讀到自己的寫入 | 已實現（MCP read tool 經 daemon；direct mode 除外） |
+| C3 | **Monotonic reads**：同一 client 不會讀到比之前更舊的 committed 狀態 | 已實現（單一 daemon＋單一讀取連線） |
 | C4 | **No dirty reads**：reader 不會看到未 commit 或部分寫入 | 已實現（WAL） |
 | C5 | **Freshness barrier**：`read(minSeq)` 可等待到指定 seq，逾時明確回報 stale | 已實現（daemon read `minCommitSeq`） |
 | C6 | **Intent visibility**：B 若先寫 `work.started`，A 可看到 B 正在做什麼 | 部分（事件機制已有，慣例未定） |

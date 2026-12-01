@@ -483,6 +483,75 @@ test("MCP daemon mode 把寫入送到 daemon，status 顯示 live queue", async 
   }
 });
 
+
+test("MCP daemon mode 的 reads 走 daemon：search／digest／consolidate／session_end", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-reads-"));
+  const db = join(root, "memory.db");
+  let client;
+  let daemon;
+
+  try {
+    daemon = await startDaemon({ dbPath: db });
+    client = await connect(db, { MEMORYKIT_DAEMON: "auto" });
+
+    const event = parse(
+      await client.callTool({
+        name: "memory_observe",
+        arguments: {
+          kind: "turn.summary",
+          payload: { sessionId: "ses_daemon_reads", message: "daemon read test" },
+        },
+      }),
+    );
+    assert.ok(event.id);
+
+    const draft = parse(
+      await client.callTool({ name: "memory_consolidate", arguments: {} }),
+    );
+    assert.equal(draft.sessionId, "ses_daemon_reads");
+
+    const episode = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: {
+          sessionId: "ses_daemon_reads",
+          title: "Daemon read session",
+          summary: "reads through daemon",
+        },
+      }),
+    );
+    assert.ok(episode.id);
+
+    const search = parse(
+      await client.callTool({
+        name: "memory_search",
+        arguments: { query: "Daemon read session" },
+      }),
+    );
+    assert.ok(search.results.some((item) => item.label === "Daemon read session"));
+
+    const digest = parse(
+      await client.callTool({ name: "memory_digest", arguments: {} }),
+    );
+    assert.ok(Array.isArray(digest.themes));
+    assert.ok(Array.isArray(digest.unthemedEpisodes));
+
+    const projects = parse(
+      await client.callTool({ name: "memory_projects", arguments: {} }),
+    );
+    assert.ok(projects.projects.some((entry) => entry.id === "project:test"));
+
+    const status = parse(
+      await client.callTool({ name: "memory_status", arguments: {} }),
+    );
+    assert.equal(status.degraded, false);
+  } finally {
+    if (client) await client.close();
+    if (daemon) await daemon.close();
+    removeDir(root);
+  }
+});
+
 test("MCP memory_recall 支援 includePending 與 minCommitSeq", async () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-mcp-barrier-"));
   const db = join(root, "memory.db");
@@ -563,6 +632,13 @@ test("MCP daemon mode 在 daemon 不在時拒絕寫入，不默默 direct", asyn
     );
     assert.equal(status.degraded, true);
     assert.equal(status.daemon, null);
+
+    const read = await client.callTool({
+      name: "memory_search",
+      arguments: { query: "anything" },
+    });
+    assert.equal(read.isError, true);
+    assert.match(read.content[0].text, /DAEMON_UNAVAILABLE/);
   } finally {
     if (client) await client.close();
     removeDir(root);

@@ -78,7 +78,7 @@
 - [x] spool task 併入 tasks
 - [x] daemon core：singleton、JSON Lines IPC、queue、pending overlay（Phase 1a）
 - [x] MCP proxy 到 daemon（Phase 1b）：write／status／pending
-- [ ] MCP 讀取全部走 daemon
+- [x] MCP 讀取全部走 daemon（read ops＋session 查詢；status 保留 degraded fallback）
 - [x] `memory_recall` 支援 `includePending` 與 `minCommitSeq`（C5／C7）
 - [x] daemon auto-start（`ensureDaemon`）
 - [x] `memorykit service start|stop|status|restart` 總開關
