@@ -1,5 +1,26 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 11:27 Dashboard 內容瀏覽
+
+**類型**: 功能 · **檔案**: `packages/daemon/src/`
+
+### 問題 - Dashboard 只看得到 counts，看不到 facts／episodes／event payload
+
+### 修改
+
+- 新增唯讀 `GET /api/memory?scope=...&type=facts|episodes|events&limit=...`。
+- facts 包含 superseded 版本；episodes 包含時間範圍與來源 event ids；events 只回 `payloadPreview`（最多 600 字元）。
+- Scopes 表的 scope 改為可點按鈕，開啟 detail panel；Facts／Episodes／Events 三個頁籤。
+- 只讀、分頁上限 100、不新增任何寫入路徑。
+- scope 名稱保留 canonical 小寫，不受 panel heading 的 uppercase 影響。
+
+### 驗證
+
+- daemon HTTP 測試檢查 facts 內容與非法 type 的 400。
+- 實機 headless Edge：點 `project:openbuildnet` 後顯示 1 筆 episode、摘要與 13 個來源事件。
+
+---
+
 ## 2026.12.01 11:20 Episode merge 維護指令
 
 **類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`

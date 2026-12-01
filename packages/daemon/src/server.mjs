@@ -579,6 +579,49 @@ export async function startDaemon({
           return { tasks: tasks.slice(0, limit), total: tasks.length };
         },
         getScopes: () => ({ scopes: buildStatus().scopes }),
+        getMemory: (url) => {
+          const scope = url.searchParams.get("scope");
+          if (!scope) throw new Error("scope is required");
+          const type = url.searchParams.get("type") ?? "facts";
+          const requested = Number(url.searchParams.get("limit") ?? 20);
+          const limit = Number.isInteger(requested)
+            ? Math.min(Math.max(requested, 1), 100)
+            : 20;
+          if (type === "facts") {
+            return {
+              scope,
+              type,
+              items: store.recall({
+                scope,
+                includeSuperseded: true,
+                limit,
+              }),
+            };
+          }
+          if (type === "episodes") {
+            return {
+              scope,
+              type,
+              items: store.listEpisodes({ scope, limit }),
+            };
+          }
+          if (type === "events") {
+            return {
+              scope,
+              type,
+              items: store.listEvents({ scope, limit }).map((event) => {
+                const { payload, ...rest } = event;
+                const text = JSON.stringify(payload ?? {});
+                return {
+                  ...rest,
+                  payloadPreview:
+                    text.length > 600 ? `${text.slice(0, 599)}…` : text,
+                };
+              }),
+            };
+          }
+          throw new Error("type must be facts, episodes or events");
+        },
         getCommitsSince: (sinceSeq) => queue.commitsSince(sinceSeq),
         subscribe: (listener) => queue.subscribe(listener),
         logger,

@@ -119,6 +119,7 @@ http://127.0.0.1:19322/            # 唯讀 dashboard
 http://127.0.0.1:19322/api/status
 http://127.0.0.1:19322/api/tasks
 http://127.0.0.1:19322/api/scopes
+http://127.0.0.1:19322/api/memory?scope=project:memorykit&type=facts
 http://127.0.0.1:19322/api/events   # SSE
 ```
 

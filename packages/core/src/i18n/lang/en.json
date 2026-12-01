@@ -102,6 +102,18 @@
       "copy": "Copy",
       "copied": "Copied",
       "copy_failed": "Copy failed"
+    },
+    "memory": {
+      "title": "Scope content",
+      "close": "Close",
+      "facts": "Facts",
+      "episodes": "Episodes",
+      "events": "Events",
+      "empty": "No data",
+      "loading": "Loading…",
+      "count": "{count} items",
+      "error": "Unable to load content: {error}",
+      "confidence": "confidence"
     }
   },
   "cli": {

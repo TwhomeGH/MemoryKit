@@ -472,6 +472,19 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     });
     client.close();
 
+    const memory = await fetch(
+      `${info.url}/api/memory?scope=project:http&type=facts`,
+    ).then((res) => res.json());
+    assert.ok(
+      memory.items.some(
+        (fact) => fact.subject === "api" && fact.value === "sse",
+      ),
+    );
+    const badMemory = await fetch(
+      `${info.url}/api/memory?scope=project:http&type=unknown`,
+    );
+    assert.equal(badMemory.status, 400);
+
     const replayResponse = await fetch(`${info.url}/api/events?sinceSeq=0`);
     const replayReader = replayResponse.body.getReader();
     let replayText = "";

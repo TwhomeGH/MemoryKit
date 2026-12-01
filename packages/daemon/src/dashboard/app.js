@@ -21,6 +21,8 @@ const state = {
   eventSource: null,
   eventStatus: "connecting",
   tab: "overview",
+  currentScope: null,
+  memoryType: "facts",
 };
 
 const TABS = ["overview", "tasks", "events", "scopes"];
@@ -115,7 +117,12 @@ function fillScopeRows(body, scopes) {
     const name = document.createElement("td");
     name.className = "mono";
     name.dataset.label = "Scope";
-    name.textContent = scope.id;
+    const scopeButton = document.createElement("button");
+    scopeButton.type = "button";
+    scopeButton.className = "link-button scope-link";
+    scopeButton.dataset.scope = scope.id;
+    scopeButton.textContent = scope.id;
+    name.append(scopeButton);
     const facts = document.createElement("td");
     facts.dataset.label = "Facts";
     facts.textContent = String(scope.facts ?? 0);
@@ -145,6 +152,111 @@ function fillScopeRows(body, scopes) {
 function renderScopes(scopes) {
   fillScopeRows($("#scope-rows"), scopes);
   fillScopeRows($("#scope-rows-full"), scopes);
+}
+
+function memoryItem(title, value, meta) {
+  const item = document.createElement("li");
+  item.className = "memory-item";
+  const head = document.createElement("div");
+  head.className = "memory-item-head";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  head.append(strong);
+  if (meta) {
+    const metaNode = document.createElement("span");
+    metaNode.className = "muted small";
+    metaNode.textContent = meta;
+    head.append(metaNode);
+  }
+  item.append(head);
+  if (value) {
+    const body = document.createElement("pre");
+    body.className = "memory-value";
+    body.textContent = value;
+    item.append(body);
+  }
+  return item;
+}
+
+function renderMemoryItems(type, items) {
+  const list = $("#scope-memory-list");
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.className = "muted";
+    empty.textContent = t("dashboard.memory.empty");
+    list.append(empty);
+    return;
+  }
+  for (const item of items) {
+    if (type === "facts") {
+      list.append(
+        memoryItem(
+          `${item.subject} / ${item.predicate}`,
+          typeof item.value === "string" ? item.value : JSON.stringify(item.value),
+          `${t("dashboard.memory.confidence")} ${item.confidence ?? "—"} · ${formatTime(item.recordedAt)}`,
+        ),
+      );
+    } else if (type === "episodes") {
+      list.append(
+        memoryItem(
+          item.title,
+          item.summary || "",
+          `${formatTime(item.startedAt)} → ${formatTime(item.endedAt)} · ${item.eventIds?.length ?? 0} ${t("dashboard.memory.events")}`,
+        ),
+      );
+    } else {
+      list.append(
+        memoryItem(
+          item.kind,
+          item.payloadPreview || "{}",
+          `${formatTime(item.occurredAt)} · ${item.id}`,
+        ),
+      );
+    }
+  }
+}
+
+async function loadMemory(type) {
+  const scope = state.currentScope;
+  if (!scope) return;
+  state.memoryType = type;
+  for (const button of document.querySelectorAll("[data-memory-type]")) {
+    button.classList.toggle("active", button.dataset.memoryType === type);
+  }
+  setText("#scope-detail-meta", t("dashboard.memory.loading"));
+  try {
+    const response = await fetch(
+      `/api/memory?scope=${encodeURIComponent(scope)}&type=${type}&limit=100`,
+      { headers: { accept: "application/json" } },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    setText(
+      "#scope-detail-meta",
+      t("dashboard.memory.count", { count: payload.items?.length ?? 0 }),
+    );
+    renderMemoryItems(type, payload.items ?? []);
+  } catch (error) {
+    setText(
+      "#scope-detail-meta",
+      t("dashboard.memory.error", { error: error.message }),
+    );
+    renderMemoryItems(type, []);
+  }
+}
+
+function openScope(scope) {
+  state.currentScope = scope;
+  setText("#scope-detail-name", scope);
+  $("#scope-detail").hidden = false;
+  selectTab("scopes");
+  void loadMemory(state.memoryType);
+}
+
+function closeScope() {
+  state.currentScope = null;
+  $("#scope-detail").hidden = true;
 }
 
 function renderStatus(snapshot) {
@@ -431,6 +543,21 @@ function wirePathControls() {
   });
 }
 
+function wireMemoryBrowser() {
+  for (const body of [$("#scope-rows"), $("#scope-rows-full")]) {
+    body?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-scope]");
+      if (button) openScope(button.dataset.scope);
+    });
+  }
+  $("#scope-detail-close")?.addEventListener("click", closeScope);
+  for (const button of document.querySelectorAll("[data-memory-type]")) {
+    button.addEventListener("click", () => {
+      void loadMemory(button.dataset.memoryType);
+    });
+  }
+}
+
 async function main() {
   try {
     await loadI18n();
@@ -441,6 +568,7 @@ async function main() {
   }
   wireTabs();
   wirePathControls();
+  wireMemoryBrowser();
   selectTab("overview");
   void refreshStatus();
   void refreshTasks();

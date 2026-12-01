@@ -61,7 +61,7 @@
     "table": {
       "scope": "Scope",
       "facts": "事實",
-      "episodes": "Episode",
+      "episodes": "Episodes",
       "events": "事件",
       "last_activity": "最後活動",
       "state": "狀態",
@@ -102,6 +102,18 @@
       "copy": "複製",
       "copied": "已複製",
       "copy_failed": "複製失敗"
+    },
+    "memory": {
+      "title": "Scope 內容",
+      "close": "關閉",
+      "facts": "事實",
+      "episodes": "Episodes",
+      "events": "事件",
+      "empty": "尚無資料",
+      "loading": "載入中…",
+      "count": "{count} 筆",
+      "error": "無法取得內容：{error}",
+      "confidence": "信心"
     }
   },
   "cli": {

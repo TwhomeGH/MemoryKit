@@ -194,6 +194,22 @@
             </table>
           </div>
         </section>
+        <section id="scope-detail" class="panel" hidden>
+          <div class="panel-head">
+            <h2>
+              <span data-i18n="dashboard.memory.title">Scope 內容</span>
+              <span id="scope-detail-name" class="mono scope-name"></span>
+            </h2>
+            <button id="scope-detail-close" type="button" class="link-button" data-i18n="dashboard.memory.close">關閉</button>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Memory type">
+            <button type="button" class="segmented-button active" data-memory-type="facts" data-i18n="dashboard.memory.facts">事實</button>
+            <button type="button" class="segmented-button" data-memory-type="episodes" data-i18n="dashboard.memory.episodes">Episodes</button>
+            <button type="button" class="segmented-button" data-memory-type="events" data-i18n="dashboard.memory.events">事件</button>
+          </div>
+          <p id="scope-detail-meta" class="muted small"></p>
+          <ul id="scope-memory-list" class="memory-list"></ul>
+        </section>
       </section>
     </main>
 

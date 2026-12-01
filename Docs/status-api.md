@@ -26,6 +26,7 @@
 | GET | `/api/status` | 完整 `StatusSnapshot` |
 | GET | `/api/tasks` | queue／spool 任務列表，支援篩選 |
 | GET | `/api/scopes` | scope 清單與 counts |
+| GET | `/api/memory` | 唯讀內容瀏覽：`scope`＋`type=facts\|episodes\|events` |
 | GET | `/api/events` | SSE：snapshot／task／event（commit）／heartbeat；支援 `sinceSeq` |
 | GET | `/api/stream` | v1：`/api/events` 的 alias |
 | POST | `/api/pair` | 規劃中：以配對碼換取 device token |
@@ -37,6 +38,28 @@
 ### `/api/status`
 
 回傳一份 `StatusSnapshot`。這是 CLI `status` 與 Web 首頁的主要資料。
+
+### `/api/memory`
+
+Query：
+
+| 參數 | 說明 |
+| --- | --- |
+| `scope` | 必填；精確 scope 或 alias |
+| `type` | `facts`（預設）／`episodes`／`events` |
+| `limit` | 1–100；預設 20 |
+
+回應形狀：
+
+```json
+{
+  "scope": "project:openbuildnet",
+  "type": "episodes",
+  "items": []
+}
+```
+
+`events` 不回傳完整 payload，只回 `payloadPreview`（最多約 600 字元）；`facts` 預設包含 superseded 版本；`episodes` 含時間範圍與來源 event ids。全部唯讀。
 
 ### `/api/tasks`
 
