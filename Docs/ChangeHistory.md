@@ -1,5 +1,27 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 12:29 CI Actions 升級到 Node 24 runtime
+
+**類型**: CI · **檔案**: `.github/workflows/ci.yml`、`scripts/check-actions.mjs`
+
+### 問題 - GitHub Actions 警告 checkout／setup-node／setup-python／upload-artifact 仍以 Node 20 為 runtime
+
+### 修改
+
+- `actions/checkout`、`actions/setup-node`、`actions/setup-python`、`actions/upload-artifact` 全部改為 v7。
+- 以各 repo `v7` tag 的 `action.yml` 確認 `using: node24`。
+- 新增 `scripts/check-actions.mjs`，已知 action major 低於 v7 就失敗。
+- `check:actions` 納入 `npm test`。
+- 新增 `Docs/ci.md`，記錄 jobs、action runtime 與檢查方式。
+
+### 驗證
+
+- `npm run check:actions`：`actions: OK`。
+- `npm test`：i18n、actions、core 37／cli 29／daemon 12／mcp 8／plugin 3 全綠。
+- YAML 以 PyYAML 解析成功。
+
+---
+
 ## 2026.12.01 12:25 GitHub Actions CI
 
 **類型**: CI · **檔案**: `.github/workflows/ci.yml`

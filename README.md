@@ -159,7 +159,7 @@ MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 h
 ### OpenCode
 
 OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server，使用相同的
-`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`；UI 翻譯見 `Docs/i18n.md`；API HTML 產生見 `Docs/api.md`。
+`MEMORYKIT_DB` 與 `MEMORYKIT_PROJECT`。詳細設定見 `Docs/hosts.md`；寫入／讀取的可見性保證見 `Docs/consistency.md`；daemon 與 IPC 契約見 `Docs/daemon.md`；操作日誌與錯誤回報見 `Docs/logging.md`；CLI／Web 共用狀態契約見 `Docs/status-api.md`；UI 翻譯見 `Docs/i18n.md`；API HTML 產生見 `Docs/api.md`；CI 與 Actions runtime 見 `Docs/ci.md`。
 
 已實測 OpenCode Session A 寫入、另一個 session 找回 `memory_recall` 與
 `memory_journal` 結果。

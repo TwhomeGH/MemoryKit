@@ -72,8 +72,11 @@ npm run docs:api:check
 
 - `test` matrix：Ubuntu + Windows、Node 24、`npm test`
 - `docs`：`npm run docs:api:check`
+- Actions 使用 `checkout`／`setup-node`／`setup-python`／`upload-artifact` v7（`node24`），並由 `check:actions` 防止退回舊 runtime
 - 安裝 changelogkit 後執行 `changelogkit export`，確認 `api-docs/memorykit/index.html`
 - 上傳 `build/api` artifact
+
+完整 CI 說明見 `Docs/ci.md`。
 
 ## changelogkit 掛載
 
