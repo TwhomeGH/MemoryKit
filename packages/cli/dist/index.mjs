@@ -2149,6 +2149,126 @@ var MemoryStore = class {
     });
   }
   /**
+   * 將新摘要與事件追加到既有 episode。
+   *
+   * 這是「同一 session 的後續工作」入口：不建立第二個 episode，只合併摘要、
+   * 擴張時間窗並補上 provenance。相同摘要文字重複呼叫不會重複貼上。
+   *
+   * @param {{
+   *   episodeId: string,
+   *   summary?: string,
+   *   eventIds?: string[],
+   *   startedAt?: string | null,
+   *   endedAt?: string | null,
+   *   dryRun?: boolean,
+   *   opId?: string | null,
+   * }} input
+   */
+  appendEpisode({
+    episodeId,
+    summary = "",
+    eventIds = [],
+    startedAt = null,
+    endedAt = null,
+    dryRun = false,
+    opId = null
+  }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
+    const episode = this.getEpisode(requireText(episodeId, "episodeId"));
+    if (!episode) {
+      throw new NotFoundError(`episode not found: ${episodeId}`);
+    }
+    if (typeof summary !== "string") {
+      throw new ValidationError("summary must be a string");
+    }
+    if (!Array.isArray(eventIds)) {
+      throw new ValidationError("eventIds must be an array of event ids");
+    }
+    const ids = new Set(eventIds);
+    if (ids.size === 0 && episode.sessionId) {
+      for (const event of this.listEvents({
+        scope: episode.scope,
+        sessionId: episode.sessionId,
+        limit: 1e3
+      })) {
+        ids.add(event.id);
+      }
+    }
+    const linkedEvents = [];
+    for (const eventId of ids) {
+      requireText(eventId, "eventId");
+      const event = this.getEvent(eventId);
+      if (!event) throw new NotFoundError(`event not found: ${eventId}`);
+      if (event.scope !== episode.scope) {
+        throw new ConflictError(`event belongs to another scope: ${eventId}`);
+      }
+      linkedEvents.push(event);
+    }
+    const suppliedStart = startedAt === void 0 || startedAt === null ? null : requireTimestamp(startedAt, "startedAt");
+    const suppliedEnd = endedAt === void 0 || endedAt === null ? null : requireTimestamp(endedAt, "endedAt");
+    if (suppliedStart && suppliedEnd && Date.parse(suppliedEnd) < Date.parse(suppliedStart)) {
+      throw new ValidationError("endedAt must not be earlier than startedAt");
+    }
+    let nextStartedAt = episode.startedAt;
+    let nextEndedAt = episode.endedAt;
+    const expand = (value) => {
+      if (!value) return;
+      if (Date.parse(value) < Date.parse(nextStartedAt)) nextStartedAt = value;
+      if (Date.parse(value) > Date.parse(nextEndedAt)) nextEndedAt = value;
+    };
+    expand(suppliedStart);
+    expand(suppliedEnd);
+    for (const event of linkedEvents) expand(event.occurredAt);
+    const text = summary.trim();
+    let nextSummary = episode.summary ?? "";
+    if (text !== "") {
+      if (nextSummary === "" || text.includes(nextSummary)) {
+        nextSummary = text;
+      } else if (!nextSummary.includes(text)) {
+        nextSummary = `${nextSummary}
+
+${text}`;
+      }
+    }
+    const preview2 = {
+      episodeId: episode.id,
+      scope: episode.scope,
+      title: episode.title,
+      summary: nextSummary,
+      startedAt: nextStartedAt,
+      endedAt: nextEndedAt,
+      eventIds: [.../* @__PURE__ */ new Set([...episode.eventIds, ...ids])],
+      appended: text !== "" && nextSummary !== episode.summary
+    };
+    if (dryRun) return preview2;
+    return this.transaction(() => {
+      this.db.prepare(
+        "UPDATE episodes SET summary = ?, started_at = ?, ended_at = ? WHERE id = ?"
+      ).run(nextSummary, nextStartedAt, nextEndedAt, episode.id);
+      const insert = this.db.prepare(
+        "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)"
+      );
+      for (const eventId of ids) insert.run(episode.id, eventId);
+      if (text !== "") {
+        this.autoLinkReferences({
+          scope: episode.scope,
+          fromType: "episode",
+          fromId: episode.id,
+          text
+        });
+      }
+      const result = this.getEpisode(episode.id);
+      this.recordAppliedOp({
+        opId,
+        operation: "episode.append",
+        scope: episode.scope,
+        result
+      });
+      return result;
+    });
+  }
+  /**
    * 重新計算 episode 時間窗，只會往前／往後擴張，不會縮小。
    * 預設 dry-run；`--apply` 由 CLI 或 daemon 呼叫。
    *
@@ -6756,7 +6876,7 @@ Commands:
   applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
-  episode   Merge episodes or repair episode windows (dry-run by default)
+  episode   Merge, append to, or repair episode windows (dry-run by default)
   digest   Build a thematic project digest (read-only)
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
@@ -6805,7 +6925,11 @@ Options:
   --write             Write the consolidated episode
   --into <id>         Target episode id (or unique prefix) for episode merge
   --from <ids>        Comma-separated source episode ids (or unique prefixes)
-  --dry-run           Preview episode merge/repair; default when --apply is omitted
+  --summary <text>    Summary text to append to an episode
+  --event <ids>       Comma-separated event ids to link when appending
+  --started-at <iso>  Optional window start for episode append
+  --ended-at <iso>    Optional window end for episode append
+  --dry-run           Preview episode merge/append/repair; default when --apply is omitted
   --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
@@ -7698,8 +7822,71 @@ try {
     );
   } else if (command === "episode") {
     const action = options._?.[0] ?? "";
-    if (action !== "merge" && action !== "repair-windows") {
+    if (action !== "merge" && action !== "append" && action !== "repair-windows") {
       throw new Error(`unknown episode action: ${action || "(none)"}`);
+    }
+    if (action === "append") {
+      if (!options.id) throw new Error("episode append requires --id <episode-id>");
+      const appendSummary = typeof options.summary === "string" ? options.summary : "";
+      const appendEventIds = options.event ? String(options.event).split(/[\s,]+/).map((value) => value.trim()).filter(Boolean) : [];
+      if (appendSummary.trim() === "" && appendEventIds.length === 0) {
+        throw new Error("episode append requires --summary or --event");
+      }
+      if (options.apply === true && options["dry-run"] === true) {
+        throw new Error("use either --dry-run or --apply, not both");
+      }
+      const dryRun2 = options.apply !== true;
+      const payload = {
+        episodeId: options.id,
+        summary: appendSummary,
+        eventIds: appendEventIds,
+        startedAt: options["started-at"] || null,
+        endedAt: options["ended-at"] || null
+      };
+      let result2;
+      let viaDaemon2 = false;
+      if (dryRun2) {
+        result2 = store.appendEpisode({ ...payload, dryRun: true });
+      } else {
+        try {
+          const client = await connectDaemon({ dbPath: db, timeoutMs: 500 });
+          try {
+            const response = await client.write("episode.append", payload, {
+              opId: `op_${randomUUID3()}`
+            });
+            if (response.status !== "committed" || !response.result) {
+              throw new Error(
+                `daemon episode.append did not commit: ${response.status}`
+              );
+            }
+            result2 = response.result;
+            viaDaemon2 = true;
+          } finally {
+            client.close();
+          }
+        } catch (error) {
+          if (error.code !== "DAEMON_UNAVAILABLE") throw error;
+          result2 = store.appendEpisode({ ...payload, dryRun: false });
+        }
+      }
+      if (options.json) {
+        process.stdout.write(
+          `${JSON.stringify({ ...result2, dryRun: dryRun2, viaDaemon: viaDaemon2 }, null, 2)}
+`
+        );
+      } else {
+        const lines = [
+          `Episode append (${dryRun2 ? "dry-run" : "applied"})`,
+          `- ${result2.scope} \xB7 ${result2.title}`,
+          `- summary appended: ${result2.appended ? "yes" : "no"}`,
+          `- window: ${result2.startedAt} \u2192 ${result2.endedAt}`,
+          `- events: ${result2.eventIds.length}`
+        ];
+        if (viaDaemon2) lines.push("Applied via: daemon");
+        process.stdout.write(`${lines.join("\n")}
+`);
+      }
+      process.exit(0);
     }
     if (action === "repair-windows") {
       if (options.apply === true && options["dry-run"] === true) {

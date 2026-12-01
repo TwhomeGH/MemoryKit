@@ -64,7 +64,7 @@ Commands:
   applied-ops  Prune applied_ops records (dry-run by default)
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
-  episode   Merge episodes or repair episode windows (dry-run by default)
+  episode   Merge, append to, or repair episode windows (dry-run by default)
   digest   Build a thematic project digest (read-only)
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
@@ -113,7 +113,11 @@ Options:
   --write             Write the consolidated episode
   --into <id>         Target episode id (or unique prefix) for episode merge
   --from <ids>        Comma-separated source episode ids (or unique prefixes)
-  --dry-run           Preview episode merge/repair; default when --apply is omitted
+  --summary <text>    Summary text to append to an episode
+  --event <ids>       Comma-separated event ids to link when appending
+  --started-at <iso>  Optional window start for episode append
+  --ended-at <iso>    Optional window end for episode append
+  --dry-run           Preview episode merge/append/repair; default when --apply is omitted
   --force             Override consolidate overlap or prune minimum age
   --title <text>      Title override for consolidate --write
   --best-effort       Exit 0 on errors (for host hooks; diagnostics go to stderr)
@@ -1069,8 +1073,74 @@ try {
     );
   } else if (command === "episode") {
     const action = options._?.[0] ?? "";
-    if (action !== "merge" && action !== "repair-windows") {
+    if (action !== "merge" && action !== "append" && action !== "repair-windows") {
       throw new Error(`unknown episode action: ${action || "(none)"}`);
+    }
+    if (action === "append") {
+      if (!options.id) throw new Error("episode append requires --id <episode-id>");
+      const appendSummary = typeof options.summary === "string" ? options.summary : "";
+      const appendEventIds = options.event
+        ? String(options.event)
+            .split(/[\s,]+/)
+            .map((value) => value.trim())
+            .filter(Boolean)
+        : [];
+      if (appendSummary.trim() === "" && appendEventIds.length === 0) {
+        throw new Error("episode append requires --summary or --event");
+      }
+      if (options.apply === true && options["dry-run"] === true) {
+        throw new Error("use either --dry-run or --apply, not both");
+      }
+      const dryRun = options.apply !== true;
+      const payload = {
+        episodeId: options.id,
+        summary: appendSummary,
+        eventIds: appendEventIds,
+        startedAt: options["started-at"] || null,
+        endedAt: options["ended-at"] || null,
+      };
+      let result;
+      let viaDaemon = false;
+      if (dryRun) {
+        result = store.appendEpisode({ ...payload, dryRun: true });
+      } else {
+        try {
+          const client = await connectDaemon({ dbPath: db, timeoutMs: 500 });
+          try {
+            const response = await client.write("episode.append", payload, {
+              opId: `op_${randomUUID()}`,
+            });
+            if (response.status !== "committed" || !response.result) {
+              throw new Error(
+                `daemon episode.append did not commit: ${response.status}`,
+              );
+            }
+            result = response.result;
+            viaDaemon = true;
+          } finally {
+            client.close();
+          }
+        } catch (error) {
+          if (error.code !== "DAEMON_UNAVAILABLE") throw error;
+          result = store.appendEpisode({ ...payload, dryRun: false });
+        }
+      }
+      if (options.json) {
+        process.stdout.write(
+          `${JSON.stringify({ ...result, dryRun, viaDaemon }, null, 2)}\n`,
+        );
+      } else {
+        const lines = [
+          `Episode append (${dryRun ? "dry-run" : "applied"})`,
+          `- ${result.scope} · ${result.title}`,
+          `- summary appended: ${result.appended ? "yes" : "no"}`,
+          `- window: ${result.startedAt} → ${result.endedAt}`,
+          `- events: ${result.eventIds.length}`,
+        ];
+        if (viaDaemon) lines.push("Applied via: daemon");
+        process.stdout.write(`${lines.join("\n")}\n`);
+      }
+      process.exit(0);
     }
     if (action === "repair-windows") {
       if (options.apply === true && options["dry-run"] === true) {

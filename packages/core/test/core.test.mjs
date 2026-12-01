@@ -126,6 +126,66 @@ test("episode 會串成可回查來源的工作日誌", () => {
   store.close();
 });
 
+test("既有 episode 可 append 摘要、擴張時間窗且不重複", () => {
+  const store = new MemoryStore();
+  const first = store.appendEvent({
+    scope: "project:session",
+    kind: "turn.summary",
+    sessionId: "ses_append",
+    occurredAt: "2026-03-01T09:00:00.000Z",
+    payload: { sessionId: "ses_append", message: "first turn" },
+  });
+  const episode = store.createEpisode({
+    scope: "project:session",
+    title: "long session",
+    summary: "first summary",
+    sessionId: "ses_append",
+    eventIds: [first.id],
+    startedAt: first.occurredAt,
+    endedAt: first.occurredAt,
+  });
+  const second = store.appendEvent({
+    scope: "project:session",
+    kind: "turn.summary",
+    sessionId: "ses_append",
+    occurredAt: "2026-03-01T10:00:00.000Z",
+    payload: { sessionId: "ses_append", message: "second turn" },
+  });
+
+  const dryRun = store.appendEpisode({
+    episodeId: episode.id,
+    summary: "dry run only",
+    eventIds: [second.id],
+    dryRun: true,
+  });
+  assert.match(dryRun.summary, /dry run only/);
+  assert.equal(store.getEpisode(episode.id).summary, "first summary");
+
+  const appended = store.appendEpisode({
+    episodeId: episode.id,
+    summary: "second summary",
+    eventIds: [second.id],
+  });
+  assert.equal(appended.summary, "first summary\n\nsecond summary");
+  assert.equal(appended.endedAt, second.occurredAt);
+  assert.deepEqual(appended.eventIds.sort(), [first.id, second.id].sort());
+  assert.equal(store.listEpisodes({ scope: "project:session" }).length, 1);
+
+  const repeated = store.appendEpisode({
+    episodeId: episode.id,
+    summary: "second summary",
+    eventIds: [second.id],
+  });
+  assert.equal(repeated.summary, appended.summary);
+
+  const replaced = store.appendEpisode({
+    episodeId: episode.id,
+    summary: "first summary\n\nsecond summary\n\nthird summary",
+  });
+  assert.equal(replaced.summary, "first summary\n\nsecond summary\n\nthird summary");
+  store.close();
+});
+
 test("recall 有 scope 隔離，link 可重複執行", () => {
   const store = new MemoryStore();
   const fact = store.writeFact({

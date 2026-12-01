@@ -184,6 +184,8 @@ export async function startDaemon({
         return store.createEpisode({ ...payload, opId });
       case "episode.link_events":
         return store.linkEpisodeEvents({ ...payload, opId });
+      case "episode.append":
+        return store.appendEpisode({ ...payload, opId });
       case "episode.merge":
         return store.mergeEpisodes({ ...payload, dryRun: false, opId });
       case "episode.repair_windows":

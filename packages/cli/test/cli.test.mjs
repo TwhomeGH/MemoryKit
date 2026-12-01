@@ -907,6 +907,79 @@ test("audit 列出 same-key 與未整併 session", () => {
 });
 
 
+test("episode append 預設 dry-run，--apply 才合併摘要", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    try {
+    const event = store.appendEvent({
+      scope: "project:append",
+      kind: "turn.summary",
+      occurredAt: "2026-12-01T01:00:00.000Z",
+      payload: { sessionId: "ses_append_cli", message: "first" },
+    });
+    const episode = store.createEpisode({
+      scope: "project:append",
+      title: "append test",
+      summary: "first summary",
+      sessionId: "ses_append_cli",
+      eventIds: [event.id],
+      startedAt: event.occurredAt,
+      endedAt: event.occurredAt,
+    });
+
+    const preview = run([
+      "episode",
+      "append",
+      "--id",
+      episode.id,
+      "--summary",
+      "second summary",
+      "--db",
+      path,
+      "--json",
+    ]);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(JSON.parse(preview.stdout).summary, /second summary/);
+    assert.equal(store.getEpisode(episode.id).summary, "first summary");
+
+    const applied = run([
+      "episode",
+      "append",
+      "--id",
+      episode.id,
+      "--summary",
+      "second summary",
+      "--db",
+      path,
+      "--apply",
+      "--json",
+    ]);
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(JSON.parse(applied.stdout).summary, /second summary/);
+    assert.match(store.getEpisode(episode.id).summary, /first summary/);
+
+    const repeated = run([
+      "episode",
+      "append",
+      "--id",
+      episode.id,
+      "--summary",
+      "second summary",
+      "--db",
+      path,
+      "--apply",
+      "--json",
+    ]);
+    assert.equal(repeated.status, 0, repeated.stderr);
+    const repeatedBody = JSON.parse(repeated.stdout);
+    assert.equal(repeatedBody.id, episode.id);
+    assert.equal(repeatedBody.summary, JSON.parse(applied.stdout).summary);
+    } finally {
+      store.close();
+    }
+  });
+});
+
 test("episode repair-windows 預設 dry-run，--apply 才擴張時間窗", () => {
   withDatabase((path) => {
     const store = new MemoryStore({ path });

@@ -123,6 +123,7 @@
 - [x] `episode merge`：dry-run／archive＋transaction apply，支援唯一前綴
 - [x] Session 中途 `session_end` 的語義：綁定 active session、拒絕未綁定 episode、處理追加事件
 - [x] Episode 時間窗：由 session events 推導、晚到事件擴張、`episode repair-windows` 維修
+- [x] 既有 episode append：`memory_session_end` 合併新摘要、擴張時間窗、補事件，不建立第二個 episode；`episode append` CLI
 - [x] 跨專案 lookup：`memory_projects` + 有界的 `memory_search`
 - [x] `memorykit archive`：快照＋manifest＋hash 驗證，不刪資料
 - [x] 跨 session rollup：`memory_rollup`／CLI `rollup`／`resume --rollup-days`

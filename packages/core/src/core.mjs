@@ -1538,6 +1538,141 @@ export class MemoryStore {
   }
 
   /**
+   * 將新摘要與事件追加到既有 episode。
+   *
+   * 這是「同一 session 的後續工作」入口：不建立第二個 episode，只合併摘要、
+   * 擴張時間窗並補上 provenance。相同摘要文字重複呼叫不會重複貼上。
+   *
+   * @param {{
+   *   episodeId: string,
+   *   summary?: string,
+   *   eventIds?: string[],
+   *   startedAt?: string | null,
+   *   endedAt?: string | null,
+   *   dryRun?: boolean,
+   *   opId?: string | null,
+   * }} input
+   */
+  appendEpisode({
+    episodeId,
+    summary = "",
+    eventIds = [],
+    startedAt = null,
+    endedAt = null,
+    dryRun = false,
+    opId = null,
+  }) {
+    const applied = this.getAppliedOp(opId);
+    if (applied) return applied;
+    const episode = this.getEpisode(requireText(episodeId, "episodeId"));
+    if (!episode) {
+      throw new NotFoundError(`episode not found: ${episodeId}`);
+    }
+    if (typeof summary !== "string") {
+      throw new ValidationError("summary must be a string");
+    }
+    if (!Array.isArray(eventIds)) {
+      throw new ValidationError("eventIds must be an array of event ids");
+    }
+
+    const ids = new Set(eventIds);
+    if (ids.size === 0 && episode.sessionId) {
+      for (const event of this.listEvents({
+        scope: episode.scope,
+        sessionId: episode.sessionId,
+        limit: 1000,
+      })) {
+        ids.add(event.id);
+      }
+    }
+
+    const linkedEvents = [];
+    for (const eventId of ids) {
+      requireText(eventId, "eventId");
+      const event = this.getEvent(eventId);
+      if (!event) throw new NotFoundError(`event not found: ${eventId}`);
+      if (event.scope !== episode.scope) {
+        throw new ConflictError(`event belongs to another scope: ${eventId}`);
+      }
+      linkedEvents.push(event);
+    }
+
+    const suppliedStart =
+      startedAt === undefined || startedAt === null
+        ? null
+        : requireTimestamp(startedAt, "startedAt");
+    const suppliedEnd =
+      endedAt === undefined || endedAt === null
+        ? null
+        : requireTimestamp(endedAt, "endedAt");
+    if (suppliedStart && suppliedEnd && Date.parse(suppliedEnd) < Date.parse(suppliedStart)) {
+      throw new ValidationError("endedAt must not be earlier than startedAt");
+    }
+
+    let nextStartedAt = episode.startedAt;
+    let nextEndedAt = episode.endedAt;
+    const expand = (value) => {
+      if (!value) return;
+      if (Date.parse(value) < Date.parse(nextStartedAt)) nextStartedAt = value;
+      if (Date.parse(value) > Date.parse(nextEndedAt)) nextEndedAt = value;
+    };
+    expand(suppliedStart);
+    expand(suppliedEnd);
+    for (const event of linkedEvents) expand(event.occurredAt);
+
+    const text = summary.trim();
+    let nextSummary = episode.summary ?? "";
+    if (text !== "") {
+      if (nextSummary === "" || text.includes(nextSummary)) {
+        // 呼叫端若送完整 session 摘要，直接取代舊摘要，避免重複貼上。
+        nextSummary = text;
+      } else if (!nextSummary.includes(text)) {
+        nextSummary = `${nextSummary}\n\n${text}`;
+      }
+    }
+
+    const preview = {
+      episodeId: episode.id,
+      scope: episode.scope,
+      title: episode.title,
+      summary: nextSummary,
+      startedAt: nextStartedAt,
+      endedAt: nextEndedAt,
+      eventIds: [...new Set([...episode.eventIds, ...ids])],
+      appended: text !== "" && nextSummary !== episode.summary,
+    };
+    if (dryRun) return preview;
+
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          "UPDATE episodes SET summary = ?, started_at = ?, ended_at = ? WHERE id = ?",
+        )
+        .run(nextSummary, nextStartedAt, nextEndedAt, episode.id);
+      const insert = this.db.prepare(
+        "INSERT OR IGNORE INTO episode_events(episode_id, event_id) VALUES (?, ?)",
+      );
+      for (const eventId of ids) insert.run(episode.id, eventId);
+      if (text !== "") {
+        this.autoLinkReferences({
+          scope: episode.scope,
+          fromType: "episode",
+          fromId: episode.id,
+          text,
+        });
+      }
+      const result = this.getEpisode(episode.id);
+      this.recordAppliedOp({
+        opId,
+        operation: "episode.append",
+        scope: episode.scope,
+        result,
+      });
+      return result;
+    });
+  }
+
+  /**
    * 重新計算 episode 時間窗，只會往前／往後擴張，不會縮小。
    * 預設 dry-run；`--apply` 由 CLI 或 daemon 呼叫。
    *

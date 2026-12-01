@@ -282,12 +282,36 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     );
     assert.equal(endedAgain.id, ended.id);
 
-    const duplicate = await client.callTool({
-      name: "memory_session_end",
-      arguments: { title: "duplicate session episode" },
-    });
-    assert.equal(duplicate.isError, true);
-    assert.match(duplicate.content[0].text, /episode already exists/);
+    const duplicate = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: { title: "duplicate session episode" },
+      }),
+    );
+    assert.equal(duplicate.id, ended.id);
+
+    const later = parse(
+      await client.callTool({
+        name: "memory_observe",
+        arguments: {
+          kind: "turn.summary",
+          payload: { sessionId: "ses_mcp", message: "later work" },
+        },
+      }),
+    );
+    const extended = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: {
+          sessionId: "ses_mcp",
+          title: "MCP consolidation",
+          summary: "later summary",
+        },
+      }),
+    );
+    assert.equal(extended.id, ended.id);
+    assert.match(extended.summary, /later summary/);
+    assert.ok(extended.eventIds.includes(later.id));
 
     const autoEvent = parse(
       await client.callTool({
@@ -521,6 +545,19 @@ test("MCP daemon mode 的 reads 走 daemon：search／digest／consolidate／ses
       }),
     );
     assert.ok(episode.id);
+
+    const appended = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: {
+          sessionId: "ses_daemon_reads",
+          title: "Daemon read session",
+          summary: "later daemon summary",
+        },
+      }),
+    );
+    assert.equal(appended.id, episode.id);
+    assert.match(appended.summary, /later daemon summary/);
 
     const search = parse(
       await client.callTool({

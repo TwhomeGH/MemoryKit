@@ -273,6 +273,8 @@ subject/predicate、以及共用的 commit／路徑／URL／scope 名稱；不�
 
 MCP 只負責介面；OpenCode 由 plugin 自動注入 resume context，其他 host 需在 session
 開始呼叫 `memory_recall` 或執行 `memorykit resume`，結束時呼叫 `memory_session_end`。
+同一 session 已有 episode 時，`memory_session_end` 會 append 新摘要、擴張時間窗並補事件
+連結，不會建立第二個 episode；`memory_consolidate` 回傳 `sessionId: null` 時仍可這樣補寫。
 各 host 的全域 instruction（Codex `~/.codex/AGENTS.md`、OpenCode
 `~/.config/opencode/AGENTS.md`）負責提醒模型在結束時寫 journal；`doctor` 會檢查。
 

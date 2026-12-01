@@ -1,5 +1,31 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 02:43 既有 episode 支援 append
+
+**類型**: 工作日誌 · **檔案**: `packages/core/src/core.mjs`、`packages/mcp/src/index.mjs`、`packages/cli/src/index.mjs`、`packages/daemon/src/server.mjs`
+
+### 問題
+
+長期 Codex session 反覆 resume 後，同一 session 已有 episode；`memory_consolidate` 回傳 `sessionId: null`，模型依 instruction 不呼叫 `memory_session_end`。新事件雖被連結、時間窗也擴張，但 episode summary 永遠停在第一次建立時，`resume`／`rollup`／`search` 只看到舊摘要。
+
+### 修改
+
+- core 新增 `appendEpisode`：合併摘要、擴張時間窗、補 event links；相同摘要不重複貼上；若呼叫端送完整摘要（包含舊摘要）則取代而非重複串接。
+- daemon 新增 `episode.append` write op。
+- `memory_session_end` 遇到既有 session episode 時改走 append，不再回 conflict；沒有 `sessionId` 時也允許綁到最近 session 後 append。
+- `memory_consolidate` 的 null 訊息改為提示可用 `memory_session_end` append。
+- CLI 新增 `episode append --id <id> --summary <text> [--event <ids>] [--apply]`，預設 dry-run。
+- 更新兩份全域 instruction 與 host 文件。
+
+### 驗證
+
+- core test：append 摘要、時間窗、provenance、重複摘要、完整摘要取代、dry-run 不寫入。
+- MCP test：既有 episode 再呼叫 `memory_session_end` 會 append，不建立第二個 episode。
+- CLI test：append 預設 dry-run，`--apply` 才寫入。
+- 全 suite 通過；daemon 19／MCP 11／CLI 36／plugin 4。
+
+---
+
 ## 2026.12.02 02:14 Daemon 效能指標 v1
 
 **類型**: 可觀測性 · **檔案**: `packages/daemon/src/metrics.mjs`、`packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/spool.mjs`、`packages/cli/src/observe.mjs`、`packages/daemon/src/dashboard/`

@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { MemoryStore, ConflictError, NotFoundError, ValidationError, resolveDbPath, resolveScope, isServicePaused } from "@memorykit/core";
+import { MemoryStore, NotFoundError, ValidationError, resolveDbPath, resolveScope, isServicePaused } from "@memorykit/core";
 import { ensureDaemon as ensureDaemonProcess } from "@memorykit/daemon";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -487,7 +487,11 @@ server.registerTool(
         () => store.getLatestUnconsolidatedSession({ scope }),
       ));
     if (!sessionId) {
-      return { sessionId: null, message: "no unconsolidated session" };
+      return {
+        sessionId: null,
+        message:
+          "no unconsolidated session; if this session did substantive work, call memory_session_end without sessionId to append to the latest session episode",
+      };
     }
     return readThrough(
       "session.draft",
@@ -501,7 +505,7 @@ server.registerTool(
   "memory_session_end",
   {
     description:
-      "Save an episode for the current work session. Pass sessionId from memory_consolidate to make it idempotent; without it, the latest session is bound automatically. Use manual: true only for an intentionally unbound journal entry.",
+      "Save or extend an episode for the current work session. Pass sessionId from memory_consolidate to make it idempotent; without it, the latest session is bound automatically. If that session already has an episode, the new summary is appended (or replaces it when a full summary is passed) instead of creating a second episode. Use manual: true only for an intentionally unbound journal entry.",
     inputSchema: {
       scope: z.string().optional(),
       title: z.string().min(1),
@@ -520,8 +524,8 @@ server.registerTool(
     let sessionId = args.sessionId || null;
     const eventIds = args.eventIds || [];
 
-    // 沒有 sessionId 也沒有 eventIds 時，優先把 episode 綁到最近 session；
-    // 若該 session 已有 episode，拒絕建立重複的未綁定手動 episode。
+    // 沒有 sessionId 也沒有 eventIds 時，優先綁到最近 session；
+    // 該 session 已有 episode 時走 append，不建立第二個 episode。
     if (!sessionId && eventIds.length === 0 && args.manual !== true) {
       const latest = await readThrough(
         "session.latest",
@@ -531,20 +535,6 @@ server.registerTool(
       if (!latest) {
         throw new ValidationError(
           "sessionId or eventIds is required; pass manual: true for an unbound journal entry",
-        );
-      }
-      const existing = await readThrough(
-        "session.episode",
-        { scope, sessionId: latest.sessionId },
-        () =>
-          store.getEpisodeBySession({
-            scope,
-            sessionId: latest.sessionId,
-          }),
-      );
-      if (existing) {
-        throw new ConflictError(
-          `episode already exists for session ${latest.sessionId}; pass sessionId to update links or manual: true for an unbound entry`,
         );
       }
       sessionId = latest.sessionId;
@@ -557,14 +547,23 @@ server.registerTool(
         () => store.getEpisodeBySession({ scope, sessionId }),
       );
       if (existing) {
-        // 舊 episode 可能是在 eventIds 缺失時建立；補上 provenance。
+        // 同一個 session 的後續工作只追加摘要與 provenance，不建立第二個 episode。
         return writeThrough(
-          "episode.link_events",
-          { episodeId: existing.id, eventIds },
+          "episode.append",
+          {
+            episodeId: existing.id,
+            summary: args.summary || "",
+            eventIds,
+            startedAt: args.startedAt || null,
+            endedAt: args.endedAt || null,
+          },
           () =>
-            store.linkEpisodeEvents({
+            store.appendEpisode({
               episodeId: existing.id,
+              summary: args.summary || "",
               eventIds,
+              startedAt: args.startedAt || null,
+              endedAt: args.endedAt || null,
             }),
         );
       }
