@@ -210,6 +210,31 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     );
     assert.equal(endedAgain.id, ended.id);
 
+    const duplicate = await client.callTool({
+      name: "memory_session_end",
+      arguments: { title: "duplicate session episode" },
+    });
+    assert.equal(duplicate.isError, true);
+    assert.match(duplicate.content[0].text, /episode already exists/);
+
+    const autoEvent = parse(
+      await client.callTool({
+        name: "memory_observe",
+        arguments: {
+          kind: "turn.summary",
+          payload: { sessionId: "ses_auto", message: "auto bind" },
+        },
+      }),
+    );
+    const autoEnded = parse(
+      await client.callTool({
+        name: "memory_session_end",
+        arguments: { title: "auto-bound session" },
+      }),
+    );
+    assert.equal(autoEnded.sessionId, "ses_auto");
+    assert.ok(autoEnded.eventIds.includes(autoEvent.id));
+
     await client.callTool({
       name: "memory_fact_write",
       arguments: {

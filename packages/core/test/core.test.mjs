@@ -1750,6 +1750,8 @@ test("session episode 自動連結 session events，後續事件也會補上", (
     payload: { sessionId, message: "後續工作" },
     occurredAt: "2026-12-01T01:02:00.000Z",
   });
+  assert.equal(store.getLatestSession({ scope }).sessionId, sessionId);
+  assert.equal(store.getLatestSession({ scope }).lastKind, "turn.summary");
   assert.ok(store.getEpisode(episode.id).eventIds.includes(later.id));
 
   const linked = store.linkEpisodeEvents({ episodeId: episode.id });

@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-import { MemoryStore, NotFoundError, resolveScope, isServicePaused } from "@memorykit/core";
+import { MemoryStore, ConflictError, NotFoundError, ValidationError, resolveScope, isServicePaused } from "@memorykit/core";
 import { ensureDaemon as ensureDaemonProcess } from "@memorykit/daemon";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -421,7 +421,7 @@ server.registerTool(
   "memory_session_end",
   {
     description:
-      "Save an episode for the current work session. Pass sessionId from memory_consolidate to make it idempotent.",
+      "Save an episode for the current work session. Pass sessionId from memory_consolidate to make it idempotent; without it, the latest session is bound automatically. Use manual: true only for an intentionally unbound journal entry.",
     inputSchema: {
       scope: z.string().optional(),
       title: z.string().min(1),
@@ -430,25 +430,50 @@ server.registerTool(
       endedAt: z.string().optional(),
       eventIds: z.array(z.string()).optional(),
       sessionId: z.string().optional(),
+      manual: z.boolean().optional(),
       visibility: z.string().optional(),
     },
   },
   tool(async (args) => {
     const scope = scopeFrom(args);
-    if (args.sessionId) {
+    let sessionId = args.sessionId || null;
+    const eventIds = args.eventIds || [];
+
+    // 沒有 sessionId 也沒有 eventIds 時，優先把 episode 綁到最近 session；
+    // 若該 session 已有 episode，拒絕建立重複的未綁定手動 episode。
+    if (!sessionId && eventIds.length === 0 && args.manual !== true) {
+      const latest = store.getLatestSession({ scope });
+      if (!latest) {
+        throw new ValidationError(
+          "sessionId or eventIds is required; pass manual: true for an unbound journal entry",
+        );
+      }
       const existing = store.getEpisodeBySession({
         scope,
-        sessionId: args.sessionId,
+        sessionId: latest.sessionId,
+      });
+      if (existing) {
+        throw new ConflictError(
+          `episode already exists for session ${latest.sessionId}; pass sessionId to update links or manual: true for an unbound entry`,
+        );
+      }
+      sessionId = latest.sessionId;
+    }
+
+    if (sessionId) {
+      const existing = store.getEpisodeBySession({
+        scope,
+        sessionId,
       });
       if (existing) {
         // 舊 episode 可能是在 eventIds 缺失時建立；補上 provenance。
         return writeThrough(
           "episode.link_events",
-          { episodeId: existing.id, eventIds: args.eventIds || [] },
+          { episodeId: existing.id, eventIds },
           () =>
             store.linkEpisodeEvents({
               episodeId: existing.id,
-              eventIds: args.eventIds || [],
+              eventIds,
             }),
         );
       }
@@ -460,8 +485,8 @@ server.registerTool(
       summary: args.summary || "",
       startedAt: args.startedAt || endedAt,
       endedAt,
-      eventIds: args.eventIds || [],
-      sessionId: args.sessionId || null,
+      eventIds,
+      sessionId,
       visibility: args.visibility || "private",
     };
     return writeThrough("episode.create", payload, () =>

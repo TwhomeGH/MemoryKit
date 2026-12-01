@@ -12,6 +12,9 @@
 - `appendEvent` 在 session 已有 episode 時，後續事件自動補上 `episode_events`（additive，不改 episode 內容）。
 - 新增 `linkEpisodeEvents` 與 daemon op `episode.link_events`，可補舊 episode 的 provenance。
 - `memory_session_end` 對既有 episode 會先補連結，而不是直接回傳。
+- `memory_session_end` 沒有 `sessionId`／`eventIds` 時，會綁到目前 scope 最新的 session；若該 session 已有 episode，回 `ConflictError`。
+- 只有明確 `manual: true` 才允許建立未綁定 session 的手動 episode。
+- 兩個 host 的全域 instruction 改名：consolidate 回 `sessionId: null` 時不要直接寫 session_end。
 
 ### 邊界
 
@@ -23,6 +26,7 @@
 
 - core：建立 session episode 時自動帶入 events；後續事件會補連結。
 - MCP：`memory_session_end` 只傳 sessionId 時，回傳的 eventIds 與 consolidate draft 一致。
+- MCP：重複呼叫不帶 sessionId 會回 conflict；新的 session 會自動綁定。
 
 ---
 

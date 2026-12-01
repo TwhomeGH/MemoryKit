@@ -1566,6 +1566,32 @@ export class MemoryStore {
   }
 
   /**
+   * 回傳最近一個有 session id 的事件所屬 session；供 session_end 綁定。
+   *
+   * @param {{ scope: string }} input
+   */
+  getLatestSession({ scope }) {
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
+    const row = this.db
+      .prepare(
+        `SELECT session_id, kind, occurred_at
+         FROM events
+         WHERE scope_id = ?
+           AND session_id IS NOT NULL
+         ORDER BY occurred_at DESC, recorded_at DESC
+         LIMIT 1`,
+      )
+      .get(scope);
+    if (!row) return null;
+    return {
+      sessionId: row.session_id,
+      lastKind: row.kind,
+      lastOccurredAt: row.occurred_at,
+      ended: row.kind === "session.end",
+    };
+  }
+
+  /**
    * 從同一個 session 的 events 產生 episode 草稿；不寫入資料庫。
    *
    * @param {{ scope: string, sessionId: string }} input
