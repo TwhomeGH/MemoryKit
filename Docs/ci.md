@@ -50,6 +50,7 @@ GitHub Actions 的 action 本身也要跑在 Node 24。目前使用：
 - 上傳後用 `gh api .../artifacts?name=github-pages` 等待 artifact 可見，
   避免 GitHub artifact API 的短暫延遲讓 `deploy-pages` 查到 0 筆。
 - workflow 權限需要 `actions: read` 才能查 artifact。
+- Pages 分成 `build` 與 `deploy` 兩個 job；同一 job 內 upload 後立刻 `deploy-pages` 可能查到 0 筆，job 邊界能避開這個 artifact 服務延遲。
 - export step 必須帶 `GITHUB_TOKEN`；否則 changelogkit 的 workflow health 無法查詢各 action 的 `action.yml`，頁面會全部顯示 Unknown。
 
 檢查：

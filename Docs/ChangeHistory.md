@@ -17,7 +17,8 @@
 ### 驗證
 
 - YAML 解析成功；`check:actions` 2 workflow files OK。
-- 待 push 後確認 Pages run 與頁面。
+- run 46580254821：build 17s、deploy 18s，全部成功。
+- `https://twhomegh.github.io/MemoryKit/development/workflows.html` 顯示 12 actions · 0 EOL · 0 unknown，runtime 為 `node24`／`composite`。
 
 ---
 
@@ -38,7 +39,7 @@
 ### 驗證
 
 - 本機 `_site/development/workflows.html` 顯示正常。
-- 待 push 後確認 Pages 版本。
+- push 後 run 46580073468 仍因同一 job 的 artifact 服務延遲失敗；已由後續 build／deploy 分 job 修正。
 
 ---
 
