@@ -76,7 +76,7 @@ test("所有 MCP 工具都宣告四個 annotations hints，且全為 boolean", a
   try {
     client = await connect(db);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length, 17);
     for (const tool of tools) {
       for (const key of [
         "readOnlyHint",
@@ -98,6 +98,7 @@ test("所有 MCP 工具都宣告四個 annotations hints，且全為 boolean", a
     assert.deepEqual(readOnly, [
       "memory_audit",
       "memory_consolidate",
+      "memory_digest",
       "memory_journal",
       "memory_journal_today",
       "memory_pending",
@@ -422,6 +423,17 @@ test("MCP tools write, recall and resume across process restarts", async () => {
     assert.equal(rollup.scope, "project:test");
     assert.ok(rollup.episodeCount >= 1);
     assert.match(rollup.text, /MCP consolidation/);
+
+    const digest = parse(
+      await client.callTool({
+        name: "memory_digest",
+        arguments: { days: 90 },
+      }),
+    );
+    assert.equal(digest.scope, "project:test");
+    assert.ok(Array.isArray(digest.themes));
+    assert.ok(digest.themeCount >= 1);
+    assert.ok(Array.isArray(digest.unthemedEpisodes));
   } finally {
     if (client) {
       await client.close();

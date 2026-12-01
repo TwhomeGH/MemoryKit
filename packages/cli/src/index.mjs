@@ -61,6 +61,7 @@ Commands:
   audit    Report cross-scope keys, links and gaps (read-only)
   consolidate  Build (and optionally write) an episode from a session's events
   episode   Merge episodes or repair episode windows (dry-run by default)
+  digest   Build a thematic project digest (read-only)
   rollup   Print a project digest from recent episodes (read-only)
   related  Show related objects for a fact, episode or event (read-only)
   scope-alias  Add, list or remove scope aliases
@@ -75,7 +76,8 @@ Options:
   --time-zone <tz>    IANA time zone for today's journal (default: host time zone)
   --facts <n>         Max facts in resume (default: 10)
   --episodes <n>      Max episodes in resume (default: 3)
-  --days <n>          Lookback window for rollup (default: 30)
+  --days <n>          Lookback window for digest/rollup (default: 90 / 30)
+  --max-themes <n>    Max themes in digest (default: 10)
   --limit <n>         Max episodes in rollup, or results in related (default: 20)
   --type <kind>       Object type for related: fact, episode or event
   --id <id>           Object id for related
@@ -808,6 +810,67 @@ try {
         ? `${JSON.stringify(rollup, null, 2)}\n`
         : rollup.text,
     );
+  } else if (command === "digest") {
+    const digest = store.buildProjectDigest({
+      scope,
+      days: integerOption(options.days, "days", 90, 3650),
+      maxThemes: integerOption(options["max-themes"], "max-themes", 10, 100),
+    });
+    if (options.json) {
+      process.stdout.write(`${JSON.stringify(digest, null, 2)}\n`);
+    } else {
+      const shortValue = (value, max = 160) => {
+        const text = typeof value === "string" ? value : JSON.stringify(value);
+        return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+      };
+      const lines = [
+        "# 主題 digest",
+        "",
+        `scope: ${digest.scope}`,
+        `期間: ${digest.from.slice(0, 10)} → ${digest.to.slice(0, 10)}（${digest.days} 天）`,
+        `主題: ${digest.themeCount} · 事實: ${digest.factCount} · Episode: ${digest.episodeCount}`,
+        "",
+      ];
+      for (const theme of digest.themes) {
+        lines.push(
+          `## ${theme.title}（${theme.factCount} facts, ${theme.episodeCount} episodes）`,
+          "",
+        );
+        for (const fact of theme.facts) {
+          lines.push(
+            `- 事實 ${fact.subject}/${fact.predicate}: ${shortValue(fact.value)}`,
+          );
+        }
+        for (const episode of theme.episodes) {
+          lines.push(
+            `- 工作 ${episode.startedAt.slice(0, 10)} · ${episode.title}` +
+              (episode.summary ? `：${shortValue(episode.summary, 200)}` : ""),
+          );
+        }
+        for (const reference of theme.references) {
+          lines.push(`- 引用 ${reference.type}:${reference.id}（${reference.count}）`);
+        }
+        for (const conflict of theme.conflicts) {
+          lines.push(
+            `- same-key ${conflict.subject}/${conflict.predicate}: ${conflict.facts
+              .map((fact) => `${fact.scope}=${shortValue(fact.value, 60)}`)
+              .join(" · ")}`,
+          );
+        }
+        lines.push("");
+      }
+      if (digest.unthemedEpisodes.length > 0) {
+        lines.push("## 未分類 episode", "");
+        for (const episode of digest.unthemedEpisodes) {
+          lines.push(
+            `- ${episode.startedAt.slice(0, 10)} · ${episode.title}` +
+              (episode.summary ? `：${shortValue(episode.summary, 200)}` : ""),
+          );
+        }
+        lines.push("");
+      }
+      process.stdout.write(`${lines.join("\n").trimEnd()}\n`);
+    }
   } else if (command === "scope-alias") {
     if (options.list) {
       process.stdout.write(

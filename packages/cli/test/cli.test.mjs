@@ -583,6 +583,71 @@ test("rollup 印出期間摘要，--json 可供腳本使用", () => {
   });
 });
 
+
+test("digest 依主題分組，--json 可讀取結構", () => {
+  withDatabase((path) => {
+    const store = new MemoryStore({ path });
+    const scope = "project:digest";
+    const at = new Date().toISOString();
+    store.writeFact({
+      scope,
+      subject: "rtmp.gop",
+      predicate: "idr_per_boundary",
+      value: 1,
+    });
+    store.writeFact({
+      scope,
+      subject: "media.codec",
+      predicate: "idr",
+      value: "i-frame",
+    });
+    store.createEpisode({
+      scope,
+      title: "RTMP GOP 檢查",
+      summary: "rtmp.gop 行為",
+      startedAt: at,
+      endedAt: at,
+    });
+    store.createEpisode({
+      scope,
+      title: "一般筆記",
+      summary: "沒有主題",
+      startedAt: at,
+      endedAt: at,
+    });
+    store.close();
+
+    const json = run([
+      "digest",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--json",
+    ]);
+    assert.equal(json.status, 0, json.stderr);
+    const parsed = JSON.parse(json.stdout);
+    assert.deepEqual(
+      parsed.themes.map((theme) => theme.key).sort(),
+      ["media", "rtmp"],
+    );
+    assert.equal(parsed.unthemedEpisodes.length, 1);
+
+    const text = run([
+      "digest",
+      "--db",
+      path,
+      "--scope",
+      scope,
+      "--max-themes",
+      "1",
+    ]);
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /# 主題 digest/);
+    assert.match(text.stdout, /其他/);
+  });
+});
+
 test("prune 先寫冷儲存再移除 payload，restore-payloads 可還原", () => {
   withDatabase((path, root) => {
     const store = new MemoryStore({ path });

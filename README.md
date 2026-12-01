@@ -121,6 +121,26 @@ memorykit config show
 
 設定檔只存本機環境資訊，不進 git；MCP、plugin、CLI 與 daemon 共用同一份 DB 設定。
 
+### CLI 全域安裝（不依賴 npm link）
+
+若要讓 `memorykit` 不依賴 `H:\MemoryKit` 的 workspace source，先 build 成單一 bundle，再用本機 tarball 全域安裝：
+
+```powershell
+npm run build:cli
+npm pack --workspace @memorykit/cli --pack-destination dist
+npm install -g dist\memorykit-cli-0.1.0.tgz --force
+```
+
+產物包含：
+
+```text
+packages/cli/dist/index.mjs   memorykit 主程式
+packages/cli/dist/cli.mjs     daemon 啟動入口
+```
+
+這樣 global `memorykit` 指向 tarball 解壓後的 `dist`，不需要 `H:\MemoryKit\node_modules`。
+`npm test` 會 build 並用 `check:cli` 確認 bundle 沒有 runtime `@memorykit/*` import。
+
 scope 由 MCP server 的 cwd 往上找 `.git` 推導；同一個 DB 會依 repo root 自動分
 scope。除非要固定共用某個 scope，否則不要設定 `MEMORYKIT_PROJECT`。
 
@@ -307,6 +327,7 @@ node packages\cli\src\index.mjs scope-alias --list
 node packages\cli\src\index.mjs doctor
 node packages\cli\src\index.mjs consolidate --session <id>
 node packages\cli\src\index.mjs episode repair-windows --scope project:memorykit
+node packages\cli\src\index.mjs digest --days 90
 node packages\cli\src\index.mjs rollup --days 30
 node packages\cli\src\index.mjs related --type fact --id <id>
 node packages\cli\src\index.mjs archive --output data\archives
@@ -387,6 +408,9 @@ episode、尚未 consolidate 的 session、alias 與 archive 狀態。`--json` �
 `episode repair-windows` 只擴張 episode 時間窗，不會縮小；預設 dry-run，`--apply` 才寫入。
 它會讓 episode 窗口覆蓋所有已連結 events，適合修復舊資料；audit 的
 `episodeWindowMismatches` 會列出不一致的 episode。
+
+`digest` 是唯讀主題視圖：事實依 `subject` 前綴分組，episode 用標題／摘要關鍵字對應；
+無法對應的 episode 放 `unthemedEpisodes`。可加 `--max-themes` 限制主題數，超過時合併為 `other`。
 
 `rollup` 產生專案層級的近期摘要（預設 30 天）：目前事實＋期間內 episodes，輸出長度
 有上限。`--json` 給腳本用，`--no-facts` 只列工作。`resume --rollup-days <n>` 可選擇

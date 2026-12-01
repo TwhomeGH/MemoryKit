@@ -1,5 +1,57 @@
 # MemoryKit 變更歷史
 
+## 2026.12.01 20:51 主題式 digest v1（唯讀）
+
+**類型**: 功能 · **檔案**: `packages/core/src/core.mjs`、`packages/cli/src/index.mjs`、`packages/mcp/src/index.mjs`
+
+### 修改
+
+- 新增 `buildProjectDigest`：事實依 `subject` 前綴分組，episode 用標題／摘要關鍵字對應主題。
+- 輸出 `themes`、`unthemedEpisodes`、每個主題的 facts／episodes／references／same-key 觀察。
+- `maxThemes` 超過時合併為 `other`。
+- 新增 CLI `memorykit digest --days 90 --max-themes 10` 與 MCP `memory_digest`。
+- 全程唯讀，不寫入 fact／episode，也不放進預設 resume。
+
+### 驗證
+
+- core：前綴分組、episode 對應、unthemed、maxThemes、same-key、deterministic 與不寫入。
+- CLI：`digest --json` 與 `--max-themes` 文字輸出。
+- MCP：`memory_digest` 回傳 themes／unthemedEpisodes。
+- 完整套件：core 42 / cli 33 / daemon 18 / mcp 10 / plugin 4；i18n 183 keys。
+
+---
+
+## 2026.12.01 20:49 CLI 改為自包含 bundle 與全域 tarball 安裝
+
+**類型**: 可靠性 · **檔案**: `packages/cli/package.json`、`scripts/check-cli.mjs`、`package.json`
+
+### 問題 - 只 bundle 了 OpenCode plugin，global `memorykit` 仍是 npm link source
+
+`npm link` 建立的 global shim 仍指向：
+
+```text
+C:\Users\agp05\AppData\Roaming\npm\node_modules\@memorykit\cli
+→ H:\MemoryKit\packages\cli
+```
+
+因此 SSH 或不同 session 只要看不到 `H:` 或 workspace，`memorykit` 仍會 module not found。
+
+### 修改
+
+- CLI 用 esbuild 產出 `dist/index.mjs` 與 `dist/cli.mjs`，core／daemon 已 bundle。
+- `bin.memorykit` 改指向 `dist/index.mjs`；`files` 只包含 `dist`。
+- 新增 `npm run build:cli`、`npm run check:cli`；`npm test` 會先 build 再檢查。
+- 用 `npm pack --workspace @memorykit/cli` + `npm install -g <tarball>` 取代 npm link，global 安裝只依賴 C: 與 Node。
+
+### 驗證
+
+- `node packages/cli/dist/index.mjs status` 可讀到 schema 8。
+- bundle 內沒有 runtime `@memorykit/core`／`@memorykit/daemon` import。
+- 全域 tarball 安裝後，從 `C:\Windows\System32` 執行 `memorykit status` 成功。
+- bundled CLI 的 `service start` 能啟動 `dist/cli.mjs`，不依賴 H: source。
+
+---
+
 ## 2026.12.01 20:26 OpenCode plugin 改為自包含 bundle
 
 **類型**: 可靠性 · **檔案**: `packages/opencode-plugin/`、`packages/cli/src/doctor.mjs`、`scripts/check-plugin.mjs`

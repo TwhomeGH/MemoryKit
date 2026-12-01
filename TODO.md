@@ -51,6 +51,7 @@
 - [x] Codex `SessionStart` hook 自動注入
 - [x] OpenCode plugin 自動注入
 - [x] OpenCode plugin 改為自包含 `dist/index.js` bundle；doctor 檢查 entry／bundle／鮮度
+- [x] CLI 改為自包含 `dist/index.mjs` bundle；global tarball 安裝不依賴 npm link
 - [x] 跨專案 scope：MCP 由 cwd 的 repo root 推導（移除硬編碼 MEMORYKIT_PROJECT）
 - [x] `memorykit doctor`：DB／scope／MCP／hook 唯讀檢查（`--json`）
 - [ ] session 結束自動 session_end（依 host 能力）
@@ -131,7 +132,8 @@
 - [x] daemon／IPC 契約（`Docs/daemon.md`）
 - [x] `BEGIN IMMEDIATE`＋`busy_timeout`（C1–C4 強化）
 - [x] `domain:media`／`domain:rtmp` 基礎事實
-- [ ] 主題式長期 digest（跨多個 episode 歸納，不只是時間序列）
+- [x] 主題式長期 digest v1：`memory_digest`／`memorykit digest`（唯讀分組）
+- [ ] 主題式 digest 的跨 episode 歸納與衝突整理
 - [ ] 自動排程 archive／prune（目前為明確指令）
 - [x] CLI 匯出／匯入（merge）
 - [ ] 定期備份／排程

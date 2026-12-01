@@ -2724,6 +2724,244 @@ ${episode.summary}` : episode.summary;
     };
   }
   /**
+   * 產生主題式專案 digest（derived view，不寫 DB）。
+   *
+   * 主題以 subject 的第一段前綴分組；episode 用標題／摘要中的關鍵字
+   * 對應主題，無法對應的放入 unthemedEpisodes。
+   *
+   * @param {{
+   *   scope: string,
+   *   now?: Date | string,
+   *   days?: number,
+   *   maxThemes?: number,
+   *   factLimit?: number,
+   *   episodeLimit?: number,
+   * }} input
+   */
+  buildProjectDigest({
+    scope,
+    now: now2 = /* @__PURE__ */ new Date(),
+    days = 90,
+    maxThemes = 10,
+    factLimit = 100,
+    episodeLimit = 100
+  }) {
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
+    const instant = now2 instanceof Date ? now2 : new Date(requireTimestamp(now2, "now"));
+    if (Number.isNaN(instant.getTime())) {
+      throw new ValidationError("now must be a valid date");
+    }
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      throw new ValidationError("days must be an integer between 1 and 3650");
+    }
+    if (!Number.isInteger(maxThemes) || maxThemes < 1 || maxThemes > 100) {
+      throw new ValidationError("maxThemes must be an integer between 1 and 100");
+    }
+    const to = instant.toISOString();
+    const from = new Date(instant.getTime() - days * 864e5).toISOString();
+    const facts = this.recall({
+      scope,
+      limit: normalizeLimit(factLimit, 100)
+    });
+    const episodes = this.listEpisodes({
+      scope,
+      from,
+      to,
+      limit: normalizeLimit(episodeLimit, 100)
+    });
+    const themeKeyFor = (subject) => {
+      const first = String(subject).split(/[./]/)[0].trim();
+      return first ? first.toLowerCase() : "general";
+    };
+    const themes = /* @__PURE__ */ new Map();
+    const ensureTheme = (key, title) => {
+      if (!themes.has(key)) {
+        themes.set(key, {
+          key,
+          title,
+          facts: [],
+          episodes: [],
+          keywords: /* @__PURE__ */ new Set(),
+          conflicts: [],
+          lastActivityAt: null
+        });
+      }
+      return themes.get(key);
+    };
+    const touch = (theme, at) => {
+      if (!at) return;
+      if (!theme.lastActivityAt || Date.parse(at) > Date.parse(theme.lastActivityAt)) {
+        theme.lastActivityAt = at;
+      }
+    };
+    for (const fact of facts) {
+      const key = themeKeyFor(fact.subject);
+      const title = String(fact.subject).split(/[./]/)[0] || "general";
+      const theme = ensureTheme(key, title);
+      theme.facts.push(fact);
+      theme.keywords.add(key);
+      theme.keywords.add(String(fact.subject).toLowerCase());
+      touch(theme, fact.recordedAt);
+    }
+    for (const theme of themes.values()) {
+      theme.facts.sort(
+        (a, b) => a.subject.localeCompare(b.subject) || a.predicate.localeCompare(b.predicate) || a.id.localeCompare(b.id)
+      );
+    }
+    const unthemedEpisodes = [];
+    for (const episode of episodes) {
+      const text = `${episode.title} ${episode.summary}`.toLowerCase();
+      let best = null;
+      let bestScore = 0;
+      for (const theme of themes.values()) {
+        let score = 0;
+        for (const keyword of theme.keywords) {
+          if (keyword.length >= 3 && text.includes(keyword)) score += 1;
+        }
+        if (score > bestScore || score === bestScore && best && theme.key < best.key) {
+          best = theme;
+          bestScore = score;
+        }
+      }
+      if (best && bestScore > 0) {
+        best.episodes.push(episode);
+        touch(best, episode.endedAt);
+      } else {
+        unthemedEpisodes.push(episode);
+      }
+    }
+    const sameKey = this.auditMemory().sameKey;
+    for (const group of sameKey) {
+      const theme = themes.get(themeKeyFor(group.subject));
+      if (!theme) continue;
+      const inScope = group.facts.filter((fact) => fact.scope === scope);
+      if (inScope.length === 0) continue;
+      theme.conflicts.push({
+        kind: "same-key",
+        subject: group.subject,
+        predicate: group.predicate,
+        facts: group.facts.map((fact) => ({
+          id: fact.id,
+          scope: fact.scope,
+          value: fact.value,
+          confidence: fact.confidence
+        }))
+      });
+    }
+    const allFactIds = [...new Set(facts.map((fact) => fact.id))];
+    const allEpisodeIds = [...new Set(episodes.map((episode) => episode.id))];
+    const referenceRows = [];
+    if (allFactIds.length > 0) {
+      referenceRows.push(
+        ...this.db.prepare(
+          `SELECT from_type, from_id, to_type, to_id, COUNT(*) AS count
+             FROM links
+             WHERE from_type = 'fact' AND from_id IN (${allFactIds.map(() => "?").join(", ")})
+             GROUP BY from_type, from_id, to_type, to_id`
+        ).all(...allFactIds)
+      );
+    }
+    if (allEpisodeIds.length > 0) {
+      referenceRows.push(
+        ...this.db.prepare(
+          `SELECT from_type, from_id, to_type, to_id, COUNT(*) AS count
+             FROM links
+             WHERE from_type = 'episode' AND from_id IN (${allEpisodeIds.map(() => "?").join(", ")})
+             GROUP BY from_type, from_id, to_type, to_id`
+        ).all(...allEpisodeIds)
+      );
+    }
+    const referencesBySource = /* @__PURE__ */ new Map();
+    for (const row of referenceRows) {
+      const key = `${row.from_type}:${row.from_id}`;
+      if (!referencesBySource.has(key)) referencesBySource.set(key, []);
+      referencesBySource.get(key).push({
+        type: row.to_type,
+        id: row.to_id,
+        count: row.count
+      });
+    }
+    const themeOutput = [...themes.values()].map((theme) => {
+      const references = [];
+      for (const fact of theme.facts) {
+        references.push(...referencesBySource.get(`fact:${fact.id}`) ?? []);
+      }
+      for (const episode of theme.episodes) {
+        references.push(...referencesBySource.get(`episode:${episode.id}`) ?? []);
+      }
+      const uniqueReferences = /* @__PURE__ */ new Map();
+      for (const reference of references) {
+        const key = `${reference.type}:${reference.id}`;
+        const current = uniqueReferences.get(key);
+        uniqueReferences.set(key, {
+          type: reference.type,
+          id: reference.id,
+          count: (current?.count ?? 0) + reference.count
+        });
+      }
+      return {
+        key: theme.key,
+        title: theme.title,
+        factCount: theme.facts.length,
+        episodeCount: theme.episodes.length,
+        lastActivityAt: theme.lastActivityAt,
+        facts: theme.facts,
+        episodes: theme.episodes.map((episode) => ({
+          id: episode.id,
+          title: episode.title,
+          summary: summarizeValue(episode.summary, 200),
+          startedAt: episode.startedAt,
+          endedAt: episode.endedAt,
+          source: episode.source
+        })),
+        references: [...uniqueReferences.values()].sort(
+          (a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id)
+        ),
+        conflicts: theme.conflicts
+      };
+    });
+    themeOutput.sort(
+      (a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.key.localeCompare(b.key)
+    );
+    let outputThemes = themeOutput;
+    if (themeOutput.length > maxThemes) {
+      const keepCount = Math.max(0, maxThemes - 1);
+      const kept = themeOutput.slice(0, keepCount);
+      const rest = themeOutput.slice(keepCount);
+      const other = {
+        key: "other",
+        title: "\u5176\u4ED6",
+        factCount: rest.reduce((sum, theme) => sum + theme.factCount, 0),
+        episodeCount: rest.reduce((sum, theme) => sum + theme.episodeCount, 0),
+        lastActivityAt: rest.map((theme) => theme.lastActivityAt).filter(Boolean).sort().at(-1) ?? null,
+        facts: rest.flatMap((theme) => theme.facts),
+        episodes: rest.flatMap((theme) => theme.episodes),
+        references: rest.flatMap((theme) => theme.references),
+        conflicts: rest.flatMap((theme) => theme.conflicts)
+      };
+      outputThemes = [...kept, other];
+    }
+    return {
+      scope,
+      from,
+      to,
+      days,
+      generatedAt: to,
+      themeCount: outputThemes.length,
+      factCount: facts.length,
+      episodeCount: episodes.length,
+      themes: outputThemes,
+      unthemedEpisodes: unthemedEpisodes.map((episode) => ({
+        id: episode.id,
+        title: episode.title,
+        summary: summarizeValue(episode.summary, 200),
+        startedAt: episode.startedAt,
+        endedAt: episode.endedAt,
+        source: episode.source
+      }))
+    };
+  }
+  /**
    * 產生 session 開始時可注入的精簡 context：目前事實與當日／最近工作。
    *
    * 這是 derived view，不寫入任何資料；host 可把它當成 `additionalContext`

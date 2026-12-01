@@ -612,6 +612,27 @@ server.registerTool(
 );
 
 server.registerTool(
+  "memory_digest",
+  {
+    description:
+      "Build a read-only thematic digest from current facts and recent episodes. Themes are grouped by subject prefix; unthemed episodes are listed separately.",
+    inputSchema: {
+      scope: z.string().optional(),
+      days: z.number().int().min(1).max(3650).optional(),
+      maxThemes: z.number().int().min(1).max(100).optional(),
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  tool(async (args) =>
+    store.buildProjectDigest({
+      scope: scopeFrom(args),
+      days: args.days || 90,
+      maxThemes: args.maxThemes || 10,
+    }),
+  ),
+);
+
+server.registerTool(
   "memory_audit",
   {
     description:

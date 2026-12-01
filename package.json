@@ -11,13 +11,15 @@
   },
   "scripts": {
     "check:i18n": "node scripts/check-i18n.mjs",
-    "test": "node scripts/check-i18n.mjs && node scripts/check-actions.mjs && npm run build:plugin && npm run check:plugin && npm --workspaces --if-present test",
+    "test": "node scripts/check-i18n.mjs && node scripts/check-actions.mjs && npm run build:plugin && npm run check:plugin && npm run build:cli && npm run check:cli && npm --workspaces --if-present test",
     "docs:api": "typedoc --options typedoc.json",
     "check:api": "node scripts/check-api.mjs",
     "docs:api:check": "npm run docs:api && npm run check:api",
     "check:actions": "node scripts/check-actions.mjs",
     "build:plugin": "npm --workspace @memorykit/opencode-plugin run build",
-    "check:plugin": "node scripts/check-plugin.mjs"
+    "check:plugin": "node scripts/check-plugin.mjs",
+    "build:cli": "npm --workspace @memorykit/cli run build",
+    "check:cli": "node scripts/check-cli.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

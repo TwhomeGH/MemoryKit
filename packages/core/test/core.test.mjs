@@ -1034,6 +1034,112 @@ test("buildProjectRollup 只納入期間內 episode，並可限制長度", () =>
   store.close();
 });
 
+test("buildProjectDigest 依 subject 前綴分組，並標記 unthemed episode", () => {
+  const store = new MemoryStore();
+  const scope = "project:digest";
+  store.writeFact({
+    scope,
+    subject: "rtmp.gop",
+    predicate: "idr_per_boundary",
+    value: 1,
+  });
+  store.writeFact({
+    scope,
+    subject: "media.codec",
+    predicate: "idr",
+    value: "i-frame",
+  });
+  store.writeFact({
+    scope,
+    subject: "opencode/bridge",
+    predicate: "status",
+    value: "connected",
+  });
+  store.createEpisode({
+    scope,
+    title: "RTMP GOP 檢查",
+    summary: "確認 rtmp.gop 行為",
+    startedAt: "2026-12-01T01:00:00.000Z",
+    endedAt: "2026-12-01T01:10:00.000Z",
+  });
+  store.createEpisode({
+    scope,
+    title: "Media codec 筆記",
+    summary: "media.codec 與 timestamp",
+    startedAt: "2026-12-01T02:00:00.000Z",
+    endedAt: "2026-12-01T02:10:00.000Z",
+  });
+  store.createEpisode({
+    scope,
+    title: "一般部署筆記",
+    summary: "沒有對應主題",
+    startedAt: "2026-12-01T03:00:00.000Z",
+    endedAt: "2026-12-01T03:10:00.000Z",
+  });
+
+  const before = store.stats();
+  const digest = store.buildProjectDigest({
+    scope,
+    now: "2026-12-02T00:00:00.000Z",
+    days: 30,
+  });
+  assert.deepEqual(
+    digest.themes.map((theme) => theme.key).sort(),
+    ["media", "opencode", "rtmp"],
+  );
+  assert.equal(digest.factCount, 3);
+  assert.equal(digest.episodeCount, 3);
+  const rtmp = digest.themes.find((theme) => theme.key === "rtmp");
+  assert.equal(rtmp.factCount, 1);
+  assert.equal(rtmp.episodes.length, 1);
+  assert.equal(rtmp.episodes[0].title, "RTMP GOP 檢查");
+  assert.equal(digest.unthemedEpisodes.length, 1);
+  assert.equal(digest.unthemedEpisodes[0].title, "一般部署筆記");
+  assert.deepEqual(store.stats(), before);
+  assert.deepEqual(
+    store.buildProjectDigest({
+      scope,
+      now: "2026-12-02T00:00:00.000Z",
+      days: 30,
+    }),
+    digest,
+  );
+  store.close();
+});
+
+test("buildProjectDigest 限制 maxThemes 並保留 same-key 觀察", () => {
+  const store = new MemoryStore();
+  const scope = "project:digest-limit";
+  store.writeFact({
+    scope,
+    subject: "rtmp.gop",
+    predicate: "idr_per_boundary",
+    value: 2,
+  });
+  store.writeFact({
+    scope: "domain:rtmp",
+    subject: "rtmp.gop",
+    predicate: "idr_per_boundary",
+    value: 1,
+  });
+  store.writeFact({
+    scope,
+    subject: "media.codec",
+    predicate: "idr",
+    value: "i-frame",
+  });
+  const digest = store.buildProjectDigest({
+    scope,
+    now: "2026-12-02T00:00:00.000Z",
+    maxThemes: 1,
+  });
+  assert.equal(digest.themeCount, 1);
+  assert.equal(digest.themes[0].key, "other");
+  const rtmp = digest.themes[0];
+  assert.ok(rtmp.conflicts.some((entry) => entry.kind === "same-key"));
+  store.close();
+});
+
 test("renderResume 可用 rollupDays 補上近期專案摘要", () => {
   const store = new MemoryStore();
   const scope = "project:resume-rollup";
