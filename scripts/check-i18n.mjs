@@ -57,7 +57,7 @@ function sourceKeys() {
   for (const file of files) {
     const text = readFileSync(join(DASHBOARD_DIR, file), "utf8");
     for (const match of text.matchAll(
-      /(?:data-i18n(?:-title|-aria-label)?="([^"]+)"|t\("([^"]+)")/g,
+      /(?:data-i18n(?:-title|-aria-label|-placeholder)?="([^"]+)"|t\("([^"]+)")/g,
     )) {
       const key = match[1] ?? match[2];
       if (!key || !key.startsWith("dashboard.")) continue;

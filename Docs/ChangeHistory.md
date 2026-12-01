@@ -11,6 +11,8 @@
 - 新增唯讀 `GET /api/memory?scope=...&type=facts|episodes|events&limit=...`。
 - facts 包含 superseded 版本；episodes 包含時間範圍與來源 event ids；events 只回 `payloadPreview`（最多 600 字元）。
 - Scopes 表的 scope 改為可點按鈕，開啟 detail panel；Facts／Episodes／Events 三個頁籤。
+- 點擊 scope 會自動捲到 detail panel；兩個 scope 表同步標示目前選取。
+- detail panel 支援目前列表搜尋、過濾後筆數、pretty JSON 與 superseded 標示。
 - 只讀、分頁上限 100、不新增任何寫入路徑。
 - scope 名稱保留 canonical 小寫，不受 panel heading 的 uppercase 影響。
 

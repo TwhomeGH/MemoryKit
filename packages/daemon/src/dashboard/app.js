@@ -23,6 +23,7 @@ const state = {
   tab: "overview",
   currentScope: null,
   memoryType: "facts",
+  memoryItems: [],
 };
 
 const TABS = ["overview", "tasks", "events", "scopes"];
@@ -114,6 +115,7 @@ function fillScopeRows(body, scopes) {
   body.replaceChildren();
   for (const scope of scopes ?? []) {
     const row = document.createElement("tr");
+    row.classList.toggle("scope-row-selected", scope.id === state.currentScope);
     const name = document.createElement("td");
     name.className = "mono";
     name.dataset.label = "Scope";
@@ -178,23 +180,59 @@ function memoryItem(title, value, meta) {
   return item;
 }
 
+function formatJsonValue(value) {
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+function formatPayload(text) {
+  if (!text) return "{}";
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
 function renderMemoryItems(type, items) {
   const list = $("#scope-memory-list");
   list.replaceChildren();
-  if (!items.length) {
+  const query = ($("#memory-search")?.value ?? "").trim().toLowerCase();
+  const visible = query
+    ? items.filter((item) => JSON.stringify(item).toLowerCase().includes(query))
+    : items;
+  setText(
+    "#scope-detail-meta",
+    query
+      ? t("dashboard.memory.count_filtered", {
+          shown: visible.length,
+          total: items.length,
+        })
+      : t("dashboard.memory.count", { count: items.length }),
+  );
+  if (!visible.length) {
     const empty = document.createElement("li");
     empty.className = "muted";
-    empty.textContent = t("dashboard.memory.empty");
+    empty.textContent = t(
+      query ? "dashboard.memory.no_match" : "dashboard.memory.empty",
+    );
     list.append(empty);
     return;
   }
-  for (const item of items) {
+  for (const item of visible) {
     if (type === "facts") {
+      const superseded = item.supersededBy
+        ? ` · ${t("dashboard.memory.superseded")}`
+        : "";
       list.append(
         memoryItem(
           `${item.subject} / ${item.predicate}`,
-          typeof item.value === "string" ? item.value : JSON.stringify(item.value),
-          `${t("dashboard.memory.confidence")} ${item.confidence ?? "—"} · ${formatTime(item.recordedAt)}`,
+          formatJsonValue(item.value),
+          `${t("dashboard.memory.confidence")} ${item.confidence ?? "—"} · ${formatTime(item.recordedAt)}${superseded}`,
         ),
       );
     } else if (type === "episodes") {
@@ -209,8 +247,8 @@ function renderMemoryItems(type, items) {
       list.append(
         memoryItem(
           item.kind,
-          item.payloadPreview || "{}",
-          `${formatTime(item.occurredAt)} · ${item.id}`,
+          formatPayload(item.payloadPreview),
+          `${formatTime(item.occurredAt)} · ${item.source ?? "—"} · ${item.id}`,
         ),
       );
     }
@@ -232,31 +270,35 @@ async function loadMemory(type) {
     );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
-    setText(
-      "#scope-detail-meta",
-      t("dashboard.memory.count", { count: payload.items?.length ?? 0 }),
-    );
-    renderMemoryItems(type, payload.items ?? []);
+    state.memoryItems = payload.items ?? [];
+    renderMemoryItems(type, state.memoryItems);
   } catch (error) {
+    state.memoryItems = [];
+    renderMemoryItems(type, []);
     setText(
       "#scope-detail-meta",
       t("dashboard.memory.error", { error: error.message }),
     );
-    renderMemoryItems(type, []);
   }
 }
 
 function openScope(scope) {
   state.currentScope = scope;
+  const search = $("#memory-search");
+  if (search) search.value = "";
   setText("#scope-detail-name", scope);
   $("#scope-detail").hidden = false;
   selectTab("scopes");
   void loadMemory(state.memoryType);
+  requestAnimationFrame(() => {
+    $("#scope-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 function closeScope() {
   state.currentScope = null;
   $("#scope-detail").hidden = true;
+  renderScopes(state.snapshot?.scopes);
 }
 
 function renderStatus(snapshot) {
@@ -551,6 +593,9 @@ function wireMemoryBrowser() {
     });
   }
   $("#scope-detail-close")?.addEventListener("click", closeScope);
+  $("#memory-search")?.addEventListener("input", () => {
+    renderMemoryItems(state.memoryType, state.memoryItems);
+  });
   for (const button of document.querySelectorAll("[data-memory-type]")) {
     button.addEventListener("click", () => {
       void loadMemory(button.dataset.memoryType);

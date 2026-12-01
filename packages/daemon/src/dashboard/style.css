@@ -312,6 +312,26 @@ main {
   gap: 0.6rem;
 }
 
+.memory-toolbar {
+  margin-bottom: 0.65rem;
+}
+
+.memory-toolbar input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 16%);
+  color: var(--text);
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.memory-toolbar input:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
 .memory-item {
   border: 1px solid var(--line);
   border-radius: 0.65rem;
@@ -453,6 +473,14 @@ th {
 
 tbody tr:hover {
   background: rgb(111 179 255 / 7%);
+}
+
+tbody tr.scope-row-selected {
+  background: rgb(111 179 255 / 13%);
+}
+
+tbody tr.scope-row-selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .mono {

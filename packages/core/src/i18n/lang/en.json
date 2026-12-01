@@ -113,7 +113,11 @@
       "loading": "Loading…",
       "count": "{count} items",
       "error": "Unable to load content: {error}",
-      "confidence": "confidence"
+      "confidence": "confidence",
+      "search": "Search this list…",
+      "count_filtered": "{shown} / {total} items",
+      "no_match": "No matching items",
+      "superseded": "superseded"
     }
   },
   "cli": {

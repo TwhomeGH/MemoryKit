@@ -113,7 +113,11 @@
       "loading": "載入中…",
       "count": "{count} 筆",
       "error": "無法取得內容：{error}",
-      "confidence": "信心"
+      "confidence": "信心",
+      "search": "搜尋目前列表…",
+      "count_filtered": "{shown} / {total} 筆",
+      "no_match": "沒有符合的項目",
+      "superseded": "已被取代"
     }
   },
   "cli": {
