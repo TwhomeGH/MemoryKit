@@ -4929,7 +4929,8 @@ function recordCodexEvent(store2, payload, {
 }
 function recordOpencodeTurn(store2, payload, { scope: scope2 = codexHookScope(payload), opId = null } = {}) {
   const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
-  const message = typeof payload.message === "string" ? payload.message : "";
+  const rawMessage = typeof payload.message === "string" ? payload.message : "";
+  const message = rawMessage.replace(/^§\d+§\s*/, "").trim();
   const model = typeof payload.model === "string" ? payload.model : null;
   return store2.appendEvent({
     scope: scope2,
@@ -4939,7 +4940,7 @@ function recordOpencodeTurn(store2, payload, { scope: scope2 = codexHookScope(pa
       sessionId,
       turnId: payload.messageId ?? null,
       message: message !== "" ? clipText2(redactSecrets(message)) : null,
-      messageChars: message.length
+      messageChars: rawMessage.length
     },
     metadata: { model, captured: true },
     opId
