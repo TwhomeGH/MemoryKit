@@ -19,7 +19,7 @@
 
 - queue 測試：committed／failed 都保留，耗時欄位有限值，pending 清空。
 - HTTP 測試：完成兩個寫入後 `/api/tasks?state=committed` 回 recent 與耗時。
-- Playwright 桌面與 390px 手機：最近完成 3 筆、耗時 1ms／1ms／5ms，無水平溢出。
+- Playwright 桌面與 390px 手機：最近完成 3 筆、耗時 1ms／1ms／5ms，無水平溢出；手機版 OpId 可換行不截斷。
 
 ---
 

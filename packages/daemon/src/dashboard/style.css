@@ -677,6 +677,11 @@ footer {
   table.responsive td[colspan]::before {
     content: none;
   }
+
+  table.responsive td.nowrap {
+    white-space: normal;
+    word-break: break-all;
+  }
 }
 
 .pair-wrap {
