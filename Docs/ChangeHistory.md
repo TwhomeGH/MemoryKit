@@ -18,6 +18,7 @@ idle hook 會帶 `sessionID`，`ctx.session.context()` 可取得最後一則 ass
   `session.auto_consolidate`；不直接寫 SQLite。
 - 跳過 compaction／Magic Context 的 `<output><compartments>` 內部摘要與 `summary: true`
   訊息，避免把壓縮內容寫入 journal。
+- 捕捉前移除回覆開頭的 `§N§` context tag，避免內部標記進入 journal。
 - `autoConsolidateSession` 可指定 `source`，OpenCode 建立的 episode 標為 `opencode`。
 - 實驗性 hook 失敗只記 host log，不阻斷 session；service paused 時跳過。
 

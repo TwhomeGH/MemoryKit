@@ -35,11 +35,12 @@ function lastAssistantMessage(messages) {
     if (message?.type !== "assistant") continue;
     // compaction／Magic Context 產生的內部輸出不是工作 turn。
     if (message.summary === true) continue;
-    const text = (message.content ?? [])
-      .filter((part) => part?.type === "text" && typeof part.text === "string")
-      .map((part) => part.text)
-      .join("\n")
-      .trim();
+    const text = stripContextTag(
+      (message.content ?? [])
+        .filter((part) => part?.type === "text" && typeof part.text === "string")
+        .map((part) => part.text)
+        .join("\n"),
+    );
     if (text !== "" && !isInternalContextOutput(text)) {
       return {
         id: message.id ?? createHash("sha256").update(text).digest("hex"),
@@ -55,6 +56,10 @@ function lastAssistantMessage(messages) {
 
 function isInternalContextOutput(text) {
   return /^<output>\s*<compartments?/i.test(text) || /<compartment\s/i.test(text);
+}
+
+function stripContextTag(text) {
+  return text.replace(/^§\d+§\s*/, "").trim();
 }
 
 function isMachineJson(text) {

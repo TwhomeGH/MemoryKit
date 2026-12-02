@@ -140,7 +140,8 @@ export function recordCodexEvent(
  */
 export function recordOpencodeTurn(store, payload, { scope = codexHookScope(payload), opId = null } = {}) {
   const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
-  const message = typeof payload.message === "string" ? payload.message : "";
+  const rawMessage = typeof payload.message === "string" ? payload.message : "";
+  const message = rawMessage.replace(/^§\d+§\s*/, "").trim();
   const model = typeof payload.model === "string" ? payload.model : null;
   return store.appendEvent({
     scope,
@@ -150,7 +151,7 @@ export function recordOpencodeTurn(store, payload, { scope = codexHookScope(payl
       sessionId,
       turnId: payload.messageId ?? null,
       message: message !== "" ? clipText(redactSecrets(message)) : null,
-      messageChars: message.length,
+      messageChars: rawMessage.length,
     },
     metadata: { model, captured: true },
     opId,

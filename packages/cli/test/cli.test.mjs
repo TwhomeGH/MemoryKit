@@ -355,7 +355,7 @@ test("opencode-hook 把 idle 回覆寫成 turn.summary 並建立 opencode episod
     const result = runHook(["opencode-hook", "--db", path], {
       sessionId: "ses_oc_hook",
       messageId: "msg_oc_1",
-      message: "OpenCode final answer",
+      message: "§999§ OpenCode final answer",
       model: "deepseek/deepseek-flash",
       cwd: repo,
       opId: "op_opencode_msg_oc_1",

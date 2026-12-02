@@ -195,7 +195,7 @@ test("experimental.idle 捕捉最後 assistant 訊息，同一訊息不重複", 
       id: "msg_assistant",
       type: "assistant",
       model: { providerID: "deepseek", id: "deepseek-flash" },
-      content: [{ type: "text", text: "OpenCode 自動 journal 測試" }],
+      content: [{ type: "text", text: "§999§ OpenCode 自動 journal 測試" }],
     });
 
     const dispose = await plugin.setup(ctx);
