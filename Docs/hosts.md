@@ -63,9 +63,11 @@ Codex CLI `0.172.0`＋`gpt-6-astra` 已實測：
 - `SessionEnd`：寫 `session.end` event（session id、reason、transcript path）。
 - `SessionStart` 的 wrapper 同時寫 `session.start` event。
 
-這些都是 append-only events，不會自動建立 episode；journal 仍由模型呼叫
-`memory_session_end` 產生，避免把 transcript 解析失敗的內容寫進日誌。設定
-`MEMORYKIT_CAPTURE_TURNS=0` 可只保留長度與 turn metadata，不存訊息內容。
+這些都是 append-only events。`Stop`／`SessionEnd` 之後 hook 會再呼叫
+`session.auto_consolidate`：從 `turn.summary` 建立或追加 episode，不解析 transcript；
+已存在的 episode 只追加尚未出現的 turn。模型仍可用 `memory_session_end` 補上更精緻的
+摘要，不會建立第二個 episode。設定 `MEMORYKIT_CAPTURE_TURNS=0` 可只保留長度與 turn
+metadata，不存訊息內容；此時不會自動建立有內容的 episode。
 
 已驗證同一個 `codex exec` session 產生 `session.start`／`turn.summary`／`session.end`
 三個 events，且 session id 一致。

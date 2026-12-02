@@ -405,7 +405,7 @@ Minimal：
 - singleton：第二個 daemon 會收到 `DAEMON_ALREADY_RUNNING`
 - queue：`submitSeq`／`commitSeq`、FIFO、`QUEUE_FULL`
 - pending overlay：`pending` 可見 queued／writing
-- write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.append`、`episode.merge`、`episode.repair_windows`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
+- write ops：`event.append`、`fact.write`、`fact.supersede`、`episode.create`、`episode.link_events`、`episode.append`、`episode.merge`、`episode.repair_windows`、`session.auto_consolidate`、`link.create`、`dashboard.pairing.create`、`dashboard.device.revoke`、`dashboard.devices.revoke_all`
 - read ops：`status`、`pending`、`recall`、`fact.get`、`search`、`related`、`journal`、`journal.today`、`projects`、`rollup`、`digest`、`audit`、`session.draft`、`session.latest`、`session.episode`、`session.latest_unconsolidated`、`dashboard.devices.list`、`dashboard.audit.list`
 - `recall` 支援 `includePending` 與 `minCommitSeq`；後者最多等 5 秒，逾時回 `barrier.stale: true`
 - `StatusSnapshot` 的 queue／commit／writes／metrics 欄位

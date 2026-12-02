@@ -1,8 +1,9 @@
 /**
  * Codex hook 的事件擷取。
  *
- * 這裡只寫 append-only events，不直接建立 episode；journal 仍由模型呼叫
- * `memory_session_end` 策展，避免把 transcript 解析失敗的內容寫進日誌。
+ * 這裡寫 append-only events；Stop／SessionEnd 之後由 CLI 呼叫
+ * `session.auto_consolidate`，用 turn.summary 建立／追加 episode。
+ * 不解析 transcript，也不自動產生 facts。
  */
 
 import { resolveScope } from "@memorykit/core";

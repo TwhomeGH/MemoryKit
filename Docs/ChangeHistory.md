@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 09:47 Codex hook 自動建立與追加 episode
+
+**類型**: Host 接入 · **檔案**: `packages/core/src/core.mjs`、`packages/daemon/src/server.mjs`、`packages/cli/src/index.mjs`、`packages/cli/src/hooks.mjs`
+
+### 問題
+
+Codex hooks 只寫 turn.summary events；episode 仍依賴模型呼叫 memory_session_end。長期 session 若模型沒呼叫，journal 永遠停在舊摘要，只能手動補或開新 session。
+
+### 修改
+
+- core 新增 `autoConsolidateSession`：從 session 的 turn.summary 建立 episode（source codex-hook），既有 episode 只追加尚未出現在 summary 的 turn；不解析 transcript、不建立 facts。
+- daemon 新增 `session.auto_consolidate` write op。
+- `codex-hook` 在 Stop／SessionEnd 寫完 event 後呼叫 auto consolidate；失敗只記 host log，不阻斷 hook。
+- 模型仍可呼叫 `memory_session_end`  refinement，append 邏輯會去重。
+
+### 驗證
+
+- core test：自動建立、重複呼叫不重複、追加新 turn、時間窗擴張。
+- CLI test：單一 Stop 建立 episode；同一 session 連續 Stop 只建立一個並 append 新摘要；daemon 模式也建立 episode。
+- 既有 hook secret redaction 測試仍通過。
+
+---
+
 ## 2026.12.02 04:00 OpenCode plugin 讓舊 session 補上／刷新 resume
 
 **類型**: Host 接入 · **檔案**: `packages/opencode-plugin/src/index.js`、`packages/opencode-plugin/test/plugin.test.mjs`

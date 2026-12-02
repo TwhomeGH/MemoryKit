@@ -298,6 +298,10 @@ test("codex-hook 把 Stop 摘要寫成 event，並遮蔽 secret", () => {
     assert.match(events[0].payload.message, /\[REDACTED\]/);
     assert.doesNotMatch(events[0].payload.message, /sk-abcdefghijklmnop/);
     assert.equal(events[0].payload.messageChars, message.length);
+    const episodes = store.listEpisodes({ scope: `project:${basename(repo)}` });
+    assert.equal(episodes.length, 1);
+    assert.equal(episodes[0].source, "codex-hook");
+    assert.match(episodes[0].summary, /\[REDACTED\]/);
     store.close();
   } finally {
     rmSync(root, {
@@ -306,6 +310,37 @@ test("codex-hook 把 Stop 摘要寫成 event，並遮蔽 secret", () => {
       maxRetries: 10,
       retryDelay: 100,
     });
+  }
+});
+
+test("codex-hook 同一 session 連續 Stop 只建立一個 episode 並 append 新摘要", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-auto-"));
+  const repo = join(root, "auto-demo");
+  const path = join(root, "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const scope = `project:${basename(repo)}`;
+    for (const message of ["first auto message", "second auto message"]) {
+      const result = runHook(["codex-hook", "--db", path], {
+        hook_event_name: "Stop",
+        session_id: "ses_auto_hook",
+        turn_id: `turn_${message.split(" ")[0]}`,
+        cwd: repo,
+        last_assistant_message: message,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+
+    const store = new MemoryStore({ path });
+    const episodes = store.listEpisodes({ scope });
+    assert.equal(episodes.length, 1);
+    assert.match(episodes[0].summary, /first auto message/);
+    assert.match(episodes[0].summary, /second auto message/);
+    assert.equal(episodes[0].eventIds.length, 2);
+    store.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -1122,6 +1157,7 @@ test("codex hook 在 daemon 模式自動啟動並經 daemon 寫入", () => {
       const reader = new MemoryStore({ path, readOnly: true });
       try {
         assert.equal(reader.stats().events, 2);
+        assert.equal(reader.stats().episodes, 1);
       } finally {
         reader.close();
       }

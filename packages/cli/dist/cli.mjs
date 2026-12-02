@@ -2646,6 +2646,60 @@ ${episode.summary}` : episode.summary;
     };
   }
   /**
+   * 從 session events 自動建立或追加 episode。
+   *
+   * Codex hook 在 Stop／SessionEnd 後呼叫；不依賴模型記得呼叫
+   * memory_session_end。只使用 turn.summary 的文字，不解析 transcript。
+   * 已存在的 episode 只追加尚未出現在 summary 的 turn，避免重複。
+   *
+   * @param {{ scope: string, sessionId: string, opId?: string | null }} input
+   */
+  autoConsolidateSession({ scope, sessionId, opId = null }) {
+    scope = this.resolveScopeAlias(requireText(scope, "scope"));
+    requireText(sessionId, "sessionId");
+    const events = this.listEvents({
+      scope,
+      sessionId,
+      limit: 1e3
+    }).reverse();
+    if (events.length === 0) return null;
+    const messages = [];
+    for (const event of events) {
+      if (event.kind !== "turn.summary") continue;
+      const message = typeof event.payload?.message === "string" ? event.payload.message.trim() : "";
+      if (message !== "" && messages[messages.length - 1] !== message) {
+        messages.push(message);
+      }
+    }
+    if (messages.length === 0) {
+      return this.getEpisodeBySession({ scope, sessionId });
+    }
+    const existing = this.getEpisodeBySession({ scope, sessionId });
+    if (!existing) {
+      const first = events[0].occurredAt;
+      const title = `Session ${sessionId.slice(0, 8)} ${first.slice(0, 10)}`;
+      return this.createEpisode({
+        scope,
+        title,
+        summary: clipText(messages.join("\n\n"), 4e3),
+        eventIds: events.map((event) => event.id),
+        sessionId,
+        source: "codex-hook",
+        opId
+      });
+    }
+    const newMessages = messages.filter(
+      (message) => !existing.summary.includes(message)
+    );
+    if (newMessages.length === 0) return existing;
+    return this.appendEpisode({
+      episodeId: existing.id,
+      summary: newMessages.join("\n\n"),
+      eventIds: events.map((event) => event.id),
+      opId
+    });
+  }
+  /**
    * 將 episode 串成工作日誌的 derived Markdown view。
    *
    * 提供 `timeZone` 時，日期標題會依該時區分組，而不是 UTC 日期。
@@ -5776,6 +5830,12 @@ async function startDaemon({
         return store.linkEpisodeEvents({ ...payload, opId });
       case "episode.append":
         return store.appendEpisode({ ...payload, opId });
+      case "session.auto_consolidate":
+        return store.autoConsolidateSession({
+          scope: payload.scope,
+          sessionId: payload.sessionId,
+          opId
+        });
       case "episode.merge":
         return store.mergeEpisodes({ ...payload, dryRun: false, opId });
       case "episode.repair_windows":

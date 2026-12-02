@@ -193,6 +193,45 @@ test("既有 episode 可 append 摘要、擴張時間窗且不重複", () => {
   store.close();
 });
 
+test("autoConsolidateSession 從 turn.summary 自動建立並追加 episode", () => {
+  const store = new MemoryStore();
+  const scope = "project:auto";
+  const sessionId = "ses_auto";
+  store.appendEvent({
+    scope,
+    kind: "session.start",
+    payload: { sessionId, source: "test" },
+    occurredAt: "2026-03-01T09:00:00.000Z",
+  });
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { sessionId, message: "first auto turn" },
+    occurredAt: "2026-03-01T09:01:00.000Z",
+  });
+  const first = store.autoConsolidateSession({ scope, sessionId });
+  assert.equal(first.sessionId, sessionId);
+  assert.equal(first.source, "codex-hook");
+  assert.match(first.summary, /first auto turn/);
+
+  const repeated = store.autoConsolidateSession({ scope, sessionId });
+  assert.equal(repeated.summary, first.summary);
+  assert.equal(store.listEpisodes({ scope }).length, 1);
+
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: { sessionId, message: "second auto turn" },
+    occurredAt: "2026-03-01T09:02:00.000Z",
+  });
+  const appended = store.autoConsolidateSession({ scope, sessionId });
+  assert.match(appended.summary, /first auto turn/);
+  assert.match(appended.summary, /second auto turn/);
+  assert.equal(appended.endedAt, "2026-03-01T09:02:00.000Z");
+  assert.equal(store.listEpisodes({ scope }).length, 1);
+  store.close();
+});
+
 test("recall 有 scope 隔離，link 可重複執行", () => {
   const store = new MemoryStore();
   const fact = store.writeFact({

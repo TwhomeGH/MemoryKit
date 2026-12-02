@@ -186,6 +186,12 @@ export async function startDaemon({
         return store.linkEpisodeEvents({ ...payload, opId });
       case "episode.append":
         return store.appendEpisode({ ...payload, opId });
+      case "session.auto_consolidate":
+        return store.autoConsolidateSession({
+          scope: payload.scope,
+          sessionId: payload.sessionId,
+          opId,
+        });
       case "episode.merge":
         return store.mergeEpisodes({ ...payload, dryRun: false, opId });
       case "episode.repair_windows":

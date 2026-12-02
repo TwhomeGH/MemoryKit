@@ -342,10 +342,13 @@ stdout 會成為 developer context。scope 沒有資料時不輸出；DB 錯誤�
 session。新增或修改 hook 後需在 Codex 執行 `/hooks` 審查並信任；未信任前會被跳過。
 非互動驗證可用 `codex exec --dangerously-bypass-hook-trust`。
 
-`Stop`／`SessionEnd` 另外把 session 邊界與 turn 摘要寫成 events（`turn.summary`、
-`session.end`），不會自動建立 episode；journal 仍由 `memory_session_end` 策展。
+`Stop`／`SessionEnd` 把 session 邊界與 turn 摘要寫成 events（`turn.summary`、
+`session.end`），並自動呼叫 `session.auto_consolidate`：用 turn.summary 建立或追加
+episode，不解析 transcript。模型仍可用 `memory_session_end` 補上更精緻的摘要；
+自動 journal 不會產生 facts。
 
-Codex session 開始時應呼叫 `memory_recall`，結束時呼叫 `memory_session_end`。
+Codex session 開始時應呼叫 `memory_recall`；模型有時間時仍建議在結束補一筆
+`memory_session_end`，但即使沒有，hook 也會留下可讀的 episode。
 
 已在 Codex CLI 0.172.0＋`gpt-6-astra` 實測：
 

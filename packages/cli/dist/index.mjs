@@ -2716,6 +2716,60 @@ ${episode.summary}` : episode.summary;
     };
   }
   /**
+   * 從 session events 自動建立或追加 episode。
+   *
+   * Codex hook 在 Stop／SessionEnd 後呼叫；不依賴模型記得呼叫
+   * memory_session_end。只使用 turn.summary 的文字，不解析 transcript。
+   * 已存在的 episode 只追加尚未出現在 summary 的 turn，避免重複。
+   *
+   * @param {{ scope: string, sessionId: string, opId?: string | null }} input
+   */
+  autoConsolidateSession({ scope: scope2, sessionId, opId = null }) {
+    scope2 = this.resolveScopeAlias(requireText(scope2, "scope"));
+    requireText(sessionId, "sessionId");
+    const events = this.listEvents({
+      scope: scope2,
+      sessionId,
+      limit: 1e3
+    }).reverse();
+    if (events.length === 0) return null;
+    const messages = [];
+    for (const event of events) {
+      if (event.kind !== "turn.summary") continue;
+      const message = typeof event.payload?.message === "string" ? event.payload.message.trim() : "";
+      if (message !== "" && messages[messages.length - 1] !== message) {
+        messages.push(message);
+      }
+    }
+    if (messages.length === 0) {
+      return this.getEpisodeBySession({ scope: scope2, sessionId });
+    }
+    const existing = this.getEpisodeBySession({ scope: scope2, sessionId });
+    if (!existing) {
+      const first = events[0].occurredAt;
+      const title = `Session ${sessionId.slice(0, 8)} ${first.slice(0, 10)}`;
+      return this.createEpisode({
+        scope: scope2,
+        title,
+        summary: clipText(messages.join("\n\n"), 4e3),
+        eventIds: events.map((event) => event.id),
+        sessionId,
+        source: "codex-hook",
+        opId
+      });
+    }
+    const newMessages = messages.filter(
+      (message) => !existing.summary.includes(message)
+    );
+    if (newMessages.length === 0) return existing;
+    return this.appendEpisode({
+      episodeId: existing.id,
+      summary: newMessages.join("\n\n"),
+      eventIds: events.map((event) => event.id),
+      opId
+    });
+  }
+  /**
    * 將 episode 串成工作日誌的 derived Markdown view。
    *
    * 提供 `timeZone` 時，日期標題會依該時區分組，而不是 UTC 日期。
@@ -6889,7 +6943,7 @@ Commands:
   prune    Offload old event payloads to a cold archive (dry-run by default)
   restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
-  codex-hook           Codex Stop/SessionEnd hook: record event only
+  codex-hook           Codex Stop/SessionEnd hook: record event + auto journal
 
 Options:
   --scope <id>        MemoryKit scope (default: project:<repo name>)
@@ -7525,6 +7579,22 @@ if (isHook && daemonMode) {
 `
         );
       }
+      if (event && typeof payload.session_id === "string" && (event.kind === "turn.summary" || event.kind === "session.end")) {
+        try {
+          await client.write(
+            "session.auto_consolidate",
+            { scope: hookScope, sessionId: payload.session_id },
+            { opId: `op_${randomUUID3()}` }
+          );
+        } catch (error) {
+          hookLog(
+            "error",
+            "hook.auto_failed",
+            error instanceof Error ? error.message : String(error),
+            { sessionId: payload.session_id }
+          );
+        }
+      }
       if (command === "codex-session-start") {
         const reader = new MemoryStore({ path: db, readOnly: true });
         try {
@@ -7569,6 +7639,21 @@ try {
         `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}
 `
       );
+    }
+    if (event && typeof payload.session_id === "string" && (event.kind === "turn.summary" || event.kind === "session.end")) {
+      try {
+        store.autoConsolidateSession({
+          scope: hookScope,
+          sessionId: payload.session_id
+        });
+      } catch (error) {
+        hookLog(
+          "error",
+          "hook.auto_failed",
+          error instanceof Error ? error.message : String(error),
+          { sessionId: payload.session_id }
+        );
+      }
     }
     if (command === "codex-session-start") {
       process.stdout.write(

@@ -72,7 +72,7 @@ Commands:
   prune    Offload old event payloads to a cold archive (dry-run by default)
   restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
-  codex-hook           Codex Stop/SessionEnd hook: record event only
+  codex-hook           Codex Stop/SessionEnd hook: record event + auto journal
 
 Options:
   --scope <id>        MemoryKit scope (default: project:<repo name>)
@@ -779,6 +779,26 @@ if (isHook && daemonMode) {
           `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
         );
       }
+      if (
+        event &&
+        typeof payload.session_id === "string" &&
+        (event.kind === "turn.summary" || event.kind === "session.end")
+      ) {
+        try {
+          await client.write(
+            "session.auto_consolidate",
+            { scope: hookScope, sessionId: payload.session_id },
+            { opId: `op_${randomUUID()}` },
+          );
+        } catch (error) {
+          hookLog(
+            "error",
+            "hook.auto_failed",
+            error instanceof Error ? error.message : String(error),
+            { sessionId: payload.session_id },
+          );
+        }
+      }
       if (command === "codex-session-start") {
         const reader = new MemoryStore({ path: db, readOnly: true });
         try {
@@ -823,6 +843,25 @@ try {
       process.stderr.write(
         `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
       );
+    }
+    if (
+      event &&
+      typeof payload.session_id === "string" &&
+      (event.kind === "turn.summary" || event.kind === "session.end")
+    ) {
+      try {
+        store.autoConsolidateSession({
+          scope: hookScope,
+          sessionId: payload.session_id,
+        });
+      } catch (error) {
+        hookLog(
+          "error",
+          "hook.auto_failed",
+          error instanceof Error ? error.message : String(error),
+          { sessionId: payload.session_id },
+        );
+      }
     }
     if (command === "codex-session-start") {
       process.stdout.write(
