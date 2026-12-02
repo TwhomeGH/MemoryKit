@@ -211,6 +211,7 @@
       "applied": "Applied",
       "applying": "Settings saved; rebinding. If the page does not reload, use the new URL.",
       "local_only": "Only localhost admin can change settings.",
+      "readonly": "Read-only",
       "error": "Settings failed"
     }
   },

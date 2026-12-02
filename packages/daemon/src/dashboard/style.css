@@ -2,6 +2,7 @@
   --bg: #0b0f14;
   --panel: #121923;
   --panel-2: #172231;
+  --bg-soft: #0f1722;
   --line: #243447;
   --text: #e7eef7;
   --muted: #8ea2b8;
@@ -806,7 +807,24 @@ footer {
 .settings-form {
   display: grid;
   gap: 0.75rem;
+  margin-top: 1rem;
   max-width: 34rem;
+}
+
+.settings-remote {
+  margin: 1rem 0 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: 0.6rem;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#settings-message,
+#settings-error {
+  margin-top: 1rem;
 }
 
 .settings-field {

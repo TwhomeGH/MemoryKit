@@ -327,6 +327,7 @@
             <span id="settings-state" class="badge">—</span>
           </div>
           <p class="muted small" data-i18n="dashboard.settings.note">只允許本機 admin。LAN 或 port 變更會重新綁定 HTTP listener；DB 路徑不在此修改。</p>
+          <p id="settings-remote" class="settings-remote" hidden></p>
           <form id="settings-form" class="settings-form">
             <label class="settings-field">
               <span data-i18n="dashboard.settings.db">DB 路徑（唯讀）</span>
@@ -362,7 +363,7 @@
 
     <footer>
       <span data-i18n="dashboard.footer">MemoryKit · read-only local console</span>
-      <span class="mono">127.0.0.1</span>
+      <span id="footer-host" class="mono">127.0.0.1</span>
     </footer>
 
     <script type="module" src="/assets/dashboard/app.js"></script>

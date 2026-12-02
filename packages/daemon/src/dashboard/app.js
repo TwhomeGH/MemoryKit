@@ -1074,13 +1074,16 @@ function wirePathControls() {
 function renderSettings(settings) {
   const form = $("#settings-form");
   const error = $("#settings-error");
+  const remote = $("#settings-remote");
   if (state.settingsRemote) {
     form.hidden = true;
-    error.textContent = t("dashboard.settings.local_only");
-    error.hidden = false;
-    setText("#settings-state", t("dashboard.settings.local_only"));
+    error.hidden = true;
+    remote.textContent = t("dashboard.settings.local_only");
+    remote.hidden = false;
+    setText("#settings-state", t("dashboard.settings.readonly"));
     return;
   }
+  remote.hidden = true;
   form.hidden = false;
   error.hidden = Boolean(!settings?.error);
   if (settings?.error) error.textContent = settings.error;
@@ -1233,6 +1236,7 @@ async function main() {
   } catch (error) {
     console.error("i18n load failed", error);
   }
+  setText("#footer-host", window.location.host || "—");
   wireTabs();
   wirePathControls();
   wireMemoryBrowser();

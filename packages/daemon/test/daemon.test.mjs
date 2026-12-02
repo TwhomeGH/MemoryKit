@@ -543,6 +543,8 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
     assert.match(dashboardHtml, /db-path-full/);
     assert.match(dashboardHtml, /build-version/);
     assert.match(dashboardHtml, /metrics-write-p50/);
+    assert.match(dashboardHtml, /settings-remote/);
+    assert.match(dashboardHtml, /footer-host/);
     const app = await fetch(`${info.url}/assets/dashboard/app.js`);
     assert.equal(app.status, 200);
     const appText = await app.text();

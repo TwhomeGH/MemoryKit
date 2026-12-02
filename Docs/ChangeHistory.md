@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 13:18 設定頁遠端提示與間距
+
+**類型**: Dashboard UI · **檔案**: `packages/daemon/src/dashboard/index.html`、`app.js`、`style.css`
+
+### 問題
+
+遠端（非 localhost）開啟「設定」時，同一句「只有本機 admin 可以修改設定」同時出現在右上 badge 與紅色錯誤框；表單隱藏後留下大片空白，紅色框也缺少與上方說明的間距。footer 另外固定顯示 `127.0.0.1`，與實際 LAN 位址不一致。
+
+### 修改
+
+- 遠端改為單一 `.settings-remote` 提示區塊（左側黃色 accent），不再使用紅色錯誤框；badge 顯示「唯讀」。
+- 提示區塊與表單加上 `margin-top: 1rem`，修正卡片內距。
+- footer 改由 `window.location.host` 顯示目前位址。
+- 補上 `--bg-soft` CSS 變數；新增 `readonly` i18n key。
+
+### 驗證
+
+- Playwright LAN `192.168.0.102:19322`：badge「唯讀」、提示只出現一次、紅色框隱藏、表單隱藏、無水平溢出。
+- localhost：表單正常顯示、remote 提示隱藏、footer `127.0.0.1:19322`。
+- daemon 測試與 i18n 檢查通過。
+
+---
+
 ## 2026.12.02 12:22 OpenCode idle 自動 journal
 
 **類型**: Host 接入 · **檔案**: `packages/opencode-plugin/src/index.js`、`packages/cli/src/hooks.mjs`、`packages/cli/src/index.mjs`、`packages/core/src/core.mjs`、`packages/daemon/src/server.mjs`
