@@ -229,6 +229,18 @@ test("autoConsolidateSession 從 turn.summary 自動建立並追加 episode", ()
   assert.match(appended.summary, /second auto turn/);
   assert.equal(appended.endedAt, "2026-03-01T09:02:00.000Z");
   assert.equal(store.listEpisodes({ scope }).length, 1);
+
+  store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    payload: {
+      sessionId,
+      message: JSON.stringify({ suggestions: [{ title: "machine payload" }] }),
+    },
+    occurredAt: "2026-03-01T09:03:00.000Z",
+  });
+  const afterMachine = store.autoConsolidateSession({ scope, sessionId });
+  assert.doesNotMatch(afterMachine.summary, /suggestions/);
   store.close();
 });
 

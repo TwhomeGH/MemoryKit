@@ -75,6 +75,18 @@ function resumeSummary(value, limit = 160) {
   return summarizeValue(segments.at(-1) ?? text, limit);
 }
 
+/** 判斷是否為機器生成的 JSON 摘要（例如 Codex app 的 suggestion payload）。 */
+function isMachineGeneratedSummary(text) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object";
+  } catch {
+    return false;
+  }
+}
+
 /** 高訊號引用：commit、檔案路徑、URL、scope 名稱。 */
 const REFERENCE_PATTERNS = [
   /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi,
@@ -2226,7 +2238,11 @@ export class MemoryStore {
         typeof event.payload?.message === "string"
           ? event.payload.message.trim()
           : "";
-      if (message !== "" && messages[messages.length - 1] !== message) {
+      if (
+        message !== "" &&
+        !isMachineGeneratedSummary(message) &&
+        messages[messages.length - 1] !== message
+      ) {
         messages.push(message);
       }
     }

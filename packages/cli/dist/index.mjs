@@ -930,6 +930,16 @@ function resumeSummary(value, limit = 160) {
   const segments = text.split(/\n{2,}/).map((segment) => segment.trim()).filter(Boolean);
   return summarizeValue(segments.at(-1) ?? text, limit);
 }
+function isMachineGeneratedSummary(text) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object";
+  } catch {
+    return false;
+  }
+}
 var REFERENCE_PATTERNS = [
   /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi,
   /\b(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[A-Za-z0-9_.-]+[\\/])+[A-Za-z0-9_.-]+\.(?:md|mjs|js|ts|tsx|jsx|json|py|rs|go|kt|java|yml|yaml|toml|sql|sh|ps1|cmd|txt|html|css|pdf)\b/gi,
@@ -2737,7 +2747,7 @@ ${episode.summary}` : episode.summary;
     for (const event of events) {
       if (event.kind !== "turn.summary") continue;
       const message = typeof event.payload?.message === "string" ? event.payload.message.trim() : "";
-      if (message !== "" && messages[messages.length - 1] !== message) {
+      if (message !== "" && !isMachineGeneratedSummary(message) && messages[messages.length - 1] !== message) {
         messages.push(message);
       }
     }

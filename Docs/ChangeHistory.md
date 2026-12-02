@@ -11,6 +11,7 @@ Codex hooks 只寫 turn.summary events；episode 仍依賴模型呼叫 memory_se
 ### 修改
 
 - core 新增 `autoConsolidateSession`：從 session 的 turn.summary 建立 episode（source codex-hook），既有 episode 只追加尚未出現在 summary 的 turn；不解析 transcript、不建立 facts。
+- 跳過純 JSON 的機器訊息（例如 Codex app suggestion payload），避免自動 journal 產生不可讀的 episode。
 - daemon 新增 `session.auto_consolidate` write op。
 - `codex-hook` 在 Stop／SessionEnd 寫完 event 後呼叫 auto consolidate；失敗只記 host log，不阻斷 hook。
 - 模型仍可呼叫 `memory_session_end`  refinement，append 邏輯會去重。
