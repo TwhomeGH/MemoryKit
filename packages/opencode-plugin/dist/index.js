@@ -4248,8 +4248,9 @@ function lastAssistantMessage(messages) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message?.type !== "assistant") continue;
+    if (message.summary === true) continue;
     const text = (message.content ?? []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\n").trim();
-    if (text !== "") {
+    if (text !== "" && !isInternalContextOutput(text)) {
       return {
         id: message.id ?? createHash2("sha256").update(text).digest("hex"),
         text,
@@ -4258,6 +4259,9 @@ function lastAssistantMessage(messages) {
     }
   }
   return null;
+}
+function isInternalContextOutput(text) {
+  return /^<output>\s*<compartments?/i.test(text) || /<compartment\s/i.test(text);
 }
 function isMachineJson(text) {
   const trimmed = text.trim();

@@ -216,6 +216,17 @@ test("experimental.idle 捕捉最後 assistant 訊息，同一訊息不重複", 
       });
       await fireIdle("ses_idle");
       assert.equal(captured.length, 1, "純 JSON 機器訊息不捕捉");
+
+      contextMessages.push({
+        id: "msg_compaction",
+        type: "assistant",
+        summary: true,
+        content: [
+          { type: "text", text: "<output><compartments>internal</compartments></output>" },
+        ],
+      });
+      await fireIdle("ses_idle");
+      assert.equal(captured.length, 1, "compaction 內部輸出不捕捉");
     } finally {
       await dispose();
     }
