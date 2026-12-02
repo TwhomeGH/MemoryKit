@@ -190,6 +190,7 @@ export async function startDaemon({
         return store.autoConsolidateSession({
           scope: payload.scope,
           sessionId: payload.sessionId,
+          source: payload.source ?? "codex-hook",
           opId,
         });
       case "episode.merge":

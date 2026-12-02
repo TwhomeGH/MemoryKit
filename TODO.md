@@ -55,7 +55,7 @@
 - [x] `memorykit info`：build time、git revision、channel、status API／schema／MCP protocol
 - [x] 跨專案 scope：MCP 由 cwd 的 repo root 推導（移除硬編碼 MEMORYKIT_PROJECT）
 - [x] `memorykit doctor`：DB／scope／MCP／hook 唯讀檢查（`--json`）
-- [ ] session 結束自動 session_end（依 host 能力）
+- [x] session 結束自動 journal（Codex Stop／SessionEnd；OpenCode experimental.idle）
 - [x] Codex Stop／SessionEnd 事件擷取
 - [x] Codex hook 自動 journal：turn.summary → episode 建立／append（source codex-hook，不解析 transcript、不產生 facts）
 - [x] 全域 instruction：Codex／OpenCode 的 session_end 不變量

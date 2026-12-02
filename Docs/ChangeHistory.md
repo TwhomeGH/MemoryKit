@@ -1,5 +1,33 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 12:22 OpenCode idle 自動 journal
+
+**類型**: Host 接入 · **檔案**: `packages/opencode-plugin/src/index.js`、`packages/cli/src/hooks.mjs`、`packages/cli/src/index.mjs`、`packages/core/src/core.mjs`、`packages/daemon/src/server.mjs`
+
+### 探測結果
+
+OpenCode 2.4.3 的 `session.idle` 事件不會 emit；實際可用的是插件的
+`ctx.session.hook("experimental.idle")`。以 `opencode run --standalone` 實測，
+idle hook 會帶 `sessionID`，`ctx.session.context()` 可取得最後一則 assistant 訊息。
+
+### 修改
+
+- plugin 註冊 `experimental.idle`：取最後一則 assistant text，跳過空白與純 JSON，
+  同一 message 不重複，交給全域 `memorykit opencode-hook`。
+- CLI 新增 `opencode-hook`：經 daemon 寫 `turn.summary`（source opencode）並呼叫
+  `session.auto_consolidate`；不直接寫 SQLite。
+- `autoConsolidateSession` 可指定 `source`，OpenCode 建立的 episode 標為 `opencode`。
+- 實驗性 hook 失敗只記 host log，不阻斷 session；service paused 時跳過。
+
+### 驗證
+
+- 真實 OpenCode probe：idle hook 觸發，context 回傳 assistant text。
+- CLI test：opencode-hook 寫 event、建立 source=opencode episode。
+- plugin test：idle capture、重複去重、純 JSON 跳過。
+- 全 suite 通過。
+
+---
+
 ## 2026.12.02 10:59 任務頁顯示最近完成與耗時
 
 **類型**: Dashboard · **檔案**: `packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/dashboard/app.js`、`packages/daemon/src/dashboard/index.html`

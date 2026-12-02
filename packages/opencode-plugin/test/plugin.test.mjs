@@ -9,18 +9,22 @@ import { MemoryStore, readHostLogs, setServicePaused } from "@memorykit/core";
 import plugin from "../src/index.js";
 import bundledPlugin from "../dist/index.js";
 
-function fakeContext({ dbPath, directory }) {
+function fakeContext({ dbPath, directory, capture }) {
   const puts = [];
   let promptHook;
+  let idleHook;
+  const contextMessages = [];
   const ctx = {
-    options: { dbPath },
+    options: { dbPath, capture },
     location: { directory, project: { canonical: directory } },
     session: {
       hook: async (name, callback) => {
-        assert.equal(name, "prompt");
-        promptHook = callback;
+        if (name === "prompt") promptHook = callback;
+        else if (name === "experimental.idle") idleHook = callback;
+        else assert.fail(`unexpected hook: ${name}`);
         return { dispose() {} };
       },
+      context: async () => contextMessages,
       instructions: {
         entry: {
           put: async (input) => {
@@ -30,7 +34,14 @@ function fakeContext({ dbPath, directory }) {
       },
     },
   };
-  return { ctx, puts, fire: (sessionID) => promptHook({ sessionID }) };
+  return {
+    ctx,
+    puts,
+    contextMessages,
+    fire: (sessionID) => promptHook({ sessionID }),
+    fireIdle: (sessionID, background = []) =>
+      idleHook({ sessionID, background }),
+  };
 }
 
 test("bundle 可獨立載入，且與 source plugin 相同 id", () => {
@@ -159,6 +170,52 @@ test("沒有資料的 scope 不注入空 context", async () => {
       await fire("ses_empty");
       assert.equal(puts.length, 1);
       assert.match(puts[0].value, /ARRIVED_LATER/);
+    } finally {
+      await dispose();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("experimental.idle 捕捉最後 assistant 訊息，同一訊息不重複", async () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-plugin-idle-"));
+  const repo = join(root, "idle-demo");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const dbPath = join(root, "memory.db");
+    const captured = [];
+    const { ctx, contextMessages, fireIdle } = fakeContext({
+      dbPath,
+      directory: repo,
+      capture: async (input) => captured.push(input),
+    });
+    contextMessages.push({
+      id: "msg_assistant",
+      type: "assistant",
+      model: { providerID: "deepseek", id: "deepseek-flash" },
+      content: [{ type: "text", text: "OpenCode 自動 journal 測試" }],
+    });
+
+    const dispose = await plugin.setup(ctx);
+    try {
+      await fireIdle("ses_idle");
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0].sessionID, "ses_idle");
+      assert.equal(captured[0].message, "OpenCode 自動 journal 測試");
+      assert.equal(captured[0].messageId, "msg_assistant");
+
+      await fireIdle("ses_idle");
+      assert.equal(captured.length, 1, "同一 assistant 訊息只捕捉一次");
+
+      contextMessages.push({
+        id: "msg_machine",
+        type: "assistant",
+        content: [{ type: "text", text: '{"suggestions":[]}' }],
+      });
+      await fireIdle("ses_idle");
+      assert.equal(captured.length, 1, "純 JSON 機器訊息不捕捉");
     } finally {
       await dispose();
     }

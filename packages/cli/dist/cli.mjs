@@ -2664,7 +2664,7 @@ ${episode.summary}` : episode.summary;
    *
    * @param {{ scope: string, sessionId: string, opId?: string | null }} input
    */
-  autoConsolidateSession({ scope, sessionId, opId = null }) {
+  autoConsolidateSession({ scope, sessionId, opId = null, source = "codex-hook" }) {
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(sessionId, "sessionId");
     const events = this.listEvents({
@@ -2694,7 +2694,7 @@ ${episode.summary}` : episode.summary;
         summary: clipText(messages.join("\n\n"), 4e3),
         eventIds: events.map((event) => event.id),
         sessionId,
-        source: "codex-hook",
+        source: requireText(source, "source"),
         opId
       });
     }
@@ -5874,6 +5874,7 @@ async function startDaemon({
         return store.autoConsolidateSession({
           scope: payload.scope,
           sessionId: payload.sessionId,
+          source: payload.source ?? "codex-hook",
           opId
         });
       case "episode.merge":

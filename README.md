@@ -16,7 +16,7 @@ MemoryKit 是**基座層**，不是 agent 的人格、心情或平台插件。DS
 packages/core   # SQLite schema、事件、事實、關聯、recall
 packages/mcp    # MCP adapter
 packages/cli    # 本機 CLI：resume 與狀態檢查
-packages/opencode-plugin  # OpenCode V2 plugin：session 開始注入 resume
+packages/opencode-plugin  # OpenCode V2 plugin：resume 注入 + idle 自動 journal
 ```
 
 ## 快速開始
@@ -287,7 +287,9 @@ OpenCode 的 `~/.config/opencode/opencode.jsonc` 已加入同一個 stdio server
 `memory_journal` 結果。
 
 `packages/opencode-plugin` 會在第一個 prompt 把 `memorykit resume` 的內容寫入
-session instructions（key: `memorykit-context`），不需要模型主動呼叫。全域設定：
+session instructions（key: `memorykit-context`），不需要模型主動呼叫；`experimental.idle`
+時會把最後一則 assistant 文字交給全域 `memorykit opencode-hook`，經 daemon 寫入
+turn.summary 並自動建立／追加 episode。全域設定：
 
 ```jsonc
 {
@@ -302,6 +304,8 @@ session instructions（key: `memorykit-context`），不需要模型主動呼叫
 
 plugin 的 scope 由 `ctx.location` 的 repo root 推導；DB 路徑可用 `dbPath` 或
 `MEMORYKIT_DB`。同一個 session 在 resume 內容變更時刷新；空 scope 不算已注入，之後有資料仍會補上。
+`experimental.idle` 是實驗性 hook，不會在 interruption／failure／manual compaction 後執行；
+純 JSON 機器訊息會跳過，同一 assistant message 不會重複捕捉。
 
 plugin 實際載入的是 `dist/index.js`，`@memorykit/core` 已 bundle 進去；不要在 runtime
 直接 import workspace source，否則 OpenCode 熱重載會保留舊 core module cache。

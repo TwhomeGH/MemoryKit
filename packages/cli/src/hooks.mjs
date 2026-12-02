@@ -127,3 +127,32 @@ export function recordCodexEvent(
 
   return null;
 }
+
+/**
+ * OpenCode idle hook 的最終 assistant 訊息寫成 turn.summary。
+ *
+ * 只接受插件已整理好的純文字；不解析 OpenCode 內部 transcript。
+ *
+ * @param {import("@memorykit/core").MemoryStore} store
+ * @param {Record<string, unknown>} payload
+ * @param {{ scope?: string, opId?: string | null }} [options]
+ * @returns {object}
+ */
+export function recordOpencodeTurn(store, payload, { scope = codexHookScope(payload), opId = null } = {}) {
+  const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
+  const message = typeof payload.message === "string" ? payload.message : "";
+  const model = typeof payload.model === "string" ? payload.model : null;
+  return store.appendEvent({
+    scope,
+    kind: "turn.summary",
+    source: "opencode",
+    payload: {
+      sessionId,
+      turnId: payload.messageId ?? null,
+      message: message !== "" ? clipText(redactSecrets(message)) : null,
+      messageChars: message.length,
+    },
+    metadata: { model, captured: true },
+    opId,
+  });
+}

@@ -25,7 +25,7 @@ import {
 
 import { ensureDaemon, connectDaemon } from "@memorykit/daemon";
 
-import { codexHookScope, recordCodexEvent } from "./hooks.mjs";
+import { codexHookScope, recordCodexEvent, recordOpencodeTurn } from "./hooks.mjs";
 import { createArchive } from "./archive.mjs";
 import { applyPayloadPrune, restorePayloadArchive, summarizePlan } from "./prune.mjs";
 import { formatDoctor, runDoctor } from "./doctor.mjs";
@@ -73,6 +73,7 @@ Commands:
   restore-payloads  Restore payloads from a prune archive
   codex-session-start  Codex SessionStart hook: record event + print resume
   codex-hook           Codex Stop/SessionEnd hook: record event + auto journal
+  opencode-hook        OpenCode idle hook: record turn + auto journal
 
 Options:
   --scope <id>        MemoryKit scope (default: project:<repo name>)
@@ -136,7 +137,11 @@ function dbPath(value) {
 }
 
 function isHookCommand(value) {
-  return value === "codex-hook" || value === "codex-session-start";
+  return (
+    value === "codex-hook" ||
+    value === "codex-session-start" ||
+    value === "opencode-hook"
+  );
 }
 
 /** @param {string} level @param {string} code @param {string} message @param {Record<string, unknown>} [fields] */
@@ -766,10 +771,16 @@ if (isHook && daemonMode) {
     });
     try {
       const sink = {
-        appendEvent: (event) =>
-          client.write("event.append", event).then((response) => response.result),
+        appendEvent: (event, opId = null) =>
+          client.write("event.append", event, { opId }).then((response) => response.result),
       };
-      const event = await recordCodexEvent(sink, payload, { scope: hookScope });
+      const event =
+        command === "opencode-hook"
+          ? await recordOpencodeTurn(sink, payload, {
+              scope: hookScope,
+              opId: typeof payload.opId === "string" ? payload.opId : null,
+            })
+          : await recordCodexEvent(sink, payload, { scope: hookScope });
       if (event === null) {
         hookLog("info", "hook.ignored", "hook event ignored", {
           command,
@@ -779,15 +790,25 @@ if (isHook && daemonMode) {
           `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
         );
       }
+      const hookSessionId =
+        typeof payload.session_id === "string"
+          ? payload.session_id
+          : typeof payload.sessionId === "string"
+            ? payload.sessionId
+            : null;
       if (
         event &&
-        typeof payload.session_id === "string" &&
+        hookSessionId &&
         (event.kind === "turn.summary" || event.kind === "session.end")
       ) {
         try {
           await client.write(
             "session.auto_consolidate",
-            { scope: hookScope, sessionId: payload.session_id },
+            {
+              scope: hookScope,
+              sessionId: hookSessionId,
+              source: command === "opencode-hook" ? "opencode" : "codex-hook",
+            },
             { opId: `op_${randomUUID()}` },
           );
         } catch (error) {
@@ -834,7 +855,13 @@ try {
   if (isHook) {
     const payload = readHookPayload();
     const hookScope = codexHookScope(payload);
-    const event = recordCodexEvent(store, payload, { scope: hookScope });
+    const event =
+      command === "opencode-hook"
+        ? recordOpencodeTurn(store, payload, {
+            scope: hookScope,
+            opId: typeof payload.opId === "string" ? payload.opId : null,
+          })
+        : recordCodexEvent(store, payload, { scope: hookScope });
     if (event === null) {
       hookLog("info", "hook.ignored", "hook event ignored", {
         command,
@@ -844,15 +871,22 @@ try {
         `[memorykit-hook] ignored: ${payload.hook_event_name ?? "unknown"}\n`,
       );
     }
+    const hookSessionId =
+      typeof payload.session_id === "string"
+        ? payload.session_id
+        : typeof payload.sessionId === "string"
+          ? payload.sessionId
+          : null;
     if (
       event &&
-      typeof payload.session_id === "string" &&
+      hookSessionId &&
       (event.kind === "turn.summary" || event.kind === "session.end")
     ) {
       try {
         store.autoConsolidateSession({
           scope: hookScope,
-          sessionId: payload.session_id,
+          sessionId: hookSessionId,
+          source: command === "opencode-hook" ? "opencode" : "codex-hook",
         });
       } catch (error) {
         hookLog(

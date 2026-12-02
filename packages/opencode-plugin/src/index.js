@@ -5,12 +5,14 @@
  * 而不是改寫使用者輸入。任何失敗都只寫 log，不阻斷 session。
  */
 
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import { MemoryStore, createHostLogger, isServicePaused, resolveDbPath, resolveScope } from "@memorykit/core";
 
 const PLUGIN_ID = "memorykit";
 const CONTEXT_KEY = "memorykit-context";
+const CAPTURE_TIMEOUT_MS = 5000;
 
 let hostLogger = null;
 
@@ -24,6 +26,85 @@ function dbPath(options) {
   return resolveDbPath({
     explicit: options?.dbPath || null,
     env: process.env,
+  });
+}
+
+function lastAssistantMessage(messages) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.type !== "assistant") continue;
+    const text = (message.content ?? [])
+      .filter((part) => part?.type === "text" && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("\n")
+      .trim();
+    if (text !== "") {
+      return {
+        id: message.id ?? createHash("sha256").update(text).digest("hex"),
+        text,
+        model: message.model
+          ? `${message.model.providerID}/${message.model.id}`
+          : null,
+      };
+    }
+  }
+  return null;
+}
+
+function isMachineJson(text) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 把 turn 寫入交給全域 CLI；CLI 再經 daemon 寫入並自動 journal。
+ * 不在 plugin 內直接寫 SQLite。
+ */
+async function captureTurn({ dbPath: path, directory, sessionID, message, messageId, model }) {
+  const command =
+    process.env.MEMORYKIT_CLI ||
+    (process.platform === "win32" ? "memorykit.cmd" : "memorykit");
+  const child = spawn(command, ["opencode-hook", "--best-effort"], {
+    env: {
+      ...process.env,
+      MEMORYKIT_DB: path,
+      MEMORYKIT_DAEMON: process.env.MEMORYKIT_DAEMON || "auto",
+    },
+    shell: process.platform === "win32",
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true,
+  });
+
+  const payload = {
+    sessionId: sessionID,
+    messageId,
+    message,
+    model,
+    cwd: directory,
+    opId: `op_opencode_${messageId}`,
+  };
+  child.stdin.end(JSON.stringify(payload));
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("opencode-hook timed out"));
+    }, CAPTURE_TIMEOUT_MS);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`opencode-hook exited with ${code}`));
+    });
   });
 }
 
@@ -50,6 +131,7 @@ export default {
     // 記住每個 session 最後注入的 resume hash；內容變更時刷新，
     // 但空 scope 不算已注入，之後有資料仍可補上。
     const injected = new Map();
+    const captured = new Map();
     const registration = await ctx.session.hook("prompt", async (event) => {
       if (isServicePaused(path)) {
         log("warn", "plugin.paused", "service paused; skip injection");
@@ -97,8 +179,57 @@ export default {
       }
     });
 
+    let idleRegistration = null;
+    try {
+      idleRegistration = await ctx.session.hook("experimental.idle", async (event) => {
+        if (isServicePaused(path)) {
+          log("warn", "plugin.paused", "service paused; skip journal capture");
+          return;
+        }
+        if (Array.isArray(event.background) && event.background.length > 0) {
+          return;
+        }
+        try {
+          const messages = await ctx.session.context({ sessionID: event.sessionID });
+          const message = lastAssistantMessage(messages);
+          if (!message || isMachineJson(message.text)) return;
+          if (captured.get(event.sessionID) === message.id) return;
+
+          const scope = resolveScope({
+            scope: ctx.options?.scope,
+            env: process.env,
+            directory: ctx.location.project?.canonical || ctx.location.directory,
+          });
+          const capture = ctx.options?.capture ?? captureTurn;
+          await capture({
+            dbPath: path,
+            directory: ctx.location.project?.canonical || ctx.location.directory,
+            sessionID: event.sessionID,
+            message: message.text,
+            messageId: message.id,
+            model: message.model,
+          });
+          captured.set(event.sessionID, message.id);
+          if (captured.size > 200) {
+            captured.delete(captured.keys().next().value);
+          }
+          log("info", "plugin.journal", `captured turn for scope=${scope} session=${event.sessionID}`, {
+            scope,
+            sessionId: event.sessionID,
+          });
+        } catch (error) {
+          log("error", "plugin.capture_failed", `turn capture failed: ${error.message}`, {
+            sessionId: event.sessionID,
+          });
+        }
+      });
+    } catch (error) {
+      log("warn", "plugin.idle_unavailable", `experimental.idle hook unavailable: ${error.message}`);
+    }
+
     return () => {
       registration?.dispose?.();
+      idleRegistration?.dispose?.();
       store?.close();
     };
   },

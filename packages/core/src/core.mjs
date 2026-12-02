@@ -2221,7 +2221,7 @@ export class MemoryStore {
    *
    * @param {{ scope: string, sessionId: string, opId?: string | null }} input
    */
-  autoConsolidateSession({ scope, sessionId, opId = null }) {
+  autoConsolidateSession({ scope, sessionId, opId = null, source = "codex-hook" }) {
     scope = this.resolveScopeAlias(requireText(scope, "scope"));
     requireText(sessionId, "sessionId");
     const events = this.listEvents({
@@ -2260,7 +2260,7 @@ export class MemoryStore {
         summary: clipText(messages.join("\n\n"), 4000),
         eventIds: events.map((event) => event.id),
         sessionId,
-        source: "codex-hook",
+        source: requireText(source, "source"),
         opId,
       });
     }

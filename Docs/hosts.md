@@ -119,10 +119,12 @@ OpenCode 已在 `~/.config/opencode/opencode.jsonc` 的 `mcp` 加入同一個 st
 ```
 
 - 第一個 prompt 會把 `memorykit resume` 寫入 session instructions（key: `memorykit-context`）。
+- `experimental.idle` 時把最後一則 assistant 文字交給 `memorykit opencode-hook`，經 daemon 寫入
+  `turn.summary` 並自動建立／追加 episode；同一 message 不重複，純 JSON 機器訊息跳過。
 - 同一 session 的 resume 內容變更時會刷新（`plugin.refreshed`）；相同內容不重複注入。
 - 空 scope 不注入，也不會被標記成已注入；之後有資料的同一個 session 仍會補上。
 - scope 由 `ctx.location` 的 repo root 解析。
-- plugin 失敗只寫 log，不阻斷 prompt。
+- plugin 失敗只寫 log，不阻斷 prompt；`experimental.idle` 不會在 interruption／failure／manual compaction 後執行。
 - 已驗證：在獨立 repo 以只存在 DB 的標記提問，模型正確回答且未使用工具。
 - plugin 以 `dist/index.js` 載入，core 已 bundle；`npm run build:plugin` 後重啟 OpenCode service。
 - 不要讓 plugin runtime import `@memorykit/core` 的 workspace source：OpenCode 熱重載會保留舊 module cache，可能出現 `Export named ... not found`。

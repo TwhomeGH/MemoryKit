@@ -344,6 +344,40 @@ test("codex-hook 同一 session 連續 Stop 只建立一個 episode 並 append �
   }
 });
 
+test("opencode-hook 把 idle 回覆寫成 turn.summary 並建立 opencode episode", () => {
+  const root = mkdtempSync(join(tmpdir(), "memorykit-cli-oc-hook-"));
+  const repo = join(root, "oc-hook-demo");
+  const path = join(root, "memory.db");
+
+  try {
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const scope = `project:${basename(repo)}`;
+    const result = runHook(["opencode-hook", "--db", path], {
+      sessionId: "ses_oc_hook",
+      messageId: "msg_oc_1",
+      message: "OpenCode final answer",
+      model: "deepseek/deepseek-flash",
+      cwd: repo,
+      opId: "op_opencode_msg_oc_1",
+    });
+    assert.equal(result.status, 0, result.stderr);
+
+    const store = new MemoryStore({ path });
+    const events = store.listEvents({ scope });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "turn.summary");
+    assert.equal(events[0].source, "opencode");
+    assert.equal(events[0].payload.message, "OpenCode final answer");
+    const episodes = store.listEpisodes({ scope });
+    assert.equal(episodes.length, 1);
+    assert.equal(episodes[0].source, "opencode");
+    assert.match(episodes[0].summary, /OpenCode final answer/);
+    store.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test("codex-hook 把 SessionEnd 寫成 session.end event", () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-cli-end-"));
   const repo = join(root, "hook-end");
