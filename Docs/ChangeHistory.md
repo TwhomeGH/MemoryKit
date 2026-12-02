@@ -1,5 +1,28 @@
 # MemoryKit 變更歷史
 
+## 2026.12.02 10:59 任務頁顯示最近完成與耗時
+
+**類型**: Dashboard · **檔案**: `packages/daemon/src/queue.mjs`、`packages/daemon/src/server.mjs`、`packages/daemon/src/dashboard/app.js`、`packages/daemon/src/dashboard/index.html`
+
+### 問題
+
+任務頁只顯示目前 queue／spool；一般寫入 1–5ms 完成，前端 2 秒輪詢時任務已消失，正常情況看不到任何任務或進度。
+
+### 修改
+
+- WriteQueue 保留最近 100 筆完成任務（committed／failed），記錄 finishedAt、queueWaitMs、executionMs、durationMs、errorCode。
+- `/api/tasks` 新增 `recent`；`state=committed|failed` 可只查最近完成。
+- Dashboard 任務頁分成「佇列／暫存任務」與「最近完成」；進行中任務顯示目前耗時，最近完成顯示完成時間與耗時。
+- 新增 i18n keys（finished、duration、recent、recent_count）。
+
+### 驗證
+
+- queue 測試：committed／failed 都保留，耗時欄位有限值，pending 清空。
+- HTTP 測試：完成兩個寫入後 `/api/tasks?state=committed` 回 recent 與耗時。
+- Playwright 桌面與 390px 手機：最近完成 3 筆、耗時 1ms／1ms／5ms，無水平溢出。
+
+---
+
 ## 2026.12.02 09:47 Codex hook 自動建立與追加 episode
 
 **類型**: Host 接入 · **檔案**: `packages/core/src/core.mjs`、`packages/daemon/src/server.mjs`、`packages/cli/src/index.mjs`、`packages/cli/src/hooks.mjs`

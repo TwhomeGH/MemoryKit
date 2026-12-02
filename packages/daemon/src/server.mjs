@@ -870,7 +870,19 @@ export async function startDaemon({
               (state === null || task.state === state) &&
               (scope === null || task.scope === scope),
           );
-          return { tasks: tasks.slice(0, limit), total: tasks.length };
+          const recentState =
+            state === "committed" || state === "failed" ? state : null;
+          const recent =
+            state !== null && recentState === null
+              ? []
+              : queue
+                  .recentTasks(scope, limit)
+                  .filter((task) => recentState === null || task.state === recentState);
+          return {
+            tasks: tasks.slice(0, limit),
+            recent: recent.slice(0, limit),
+            total: tasks.length,
+          };
         },
         getScopes: () => ({ scopes: buildStatus().scopes }),
         getMemory: (url) => {

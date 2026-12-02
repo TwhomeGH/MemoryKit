@@ -15,6 +15,7 @@ import {
 const state = {
   snapshot: null,
   tasks: [],
+  recentTasks: [],
   events: [],
   lastSeq: 0,
   instanceId: null,
@@ -564,6 +565,14 @@ function renderStatus(snapshot) {
   renderScopes(snapshot.scopes);
 }
 
+function taskDurationMs(task) {
+  if (Number.isFinite(task.durationMs)) return task.durationMs;
+  const base = task.startedAt ?? task.submittedAt;
+  if (!base) return null;
+  const started = Date.parse(base);
+  return Number.isFinite(started) ? Math.max(0, Date.now() - started) : null;
+}
+
 function renderTasks() {
   const body = $("#task-rows");
   body.replaceChildren();
@@ -582,23 +591,70 @@ function renderTasks() {
     const submitted = document.createElement("td");
     submitted.dataset.label = "Submitted";
     submitted.textContent = formatTime(task.submittedAt);
+    const duration = document.createElement("td");
+    duration.dataset.label = t("dashboard.table.duration");
+    duration.textContent = formatMs(taskDurationMs(task));
     const opId = document.createElement("td");
     opId.className = "mono nowrap";
     opId.dataset.label = "OpId";
     opId.textContent = task.opId ?? "—";
-    row.append(stateCell, op, scope, submitted, opId);
+    row.append(stateCell, op, scope, submitted, duration, opId);
     body.append(row);
   }
   if (!body.children.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     cell.className = "muted";
     cell.textContent = t("dashboard.task.empty");
     row.append(cell);
     body.append(row);
   }
   setText("#task-count", t("dashboard.task.count", { count: state.tasks.length }));
+  renderRecentTasks();
+}
+
+function renderRecentTasks() {
+  const body = $("#recent-task-rows");
+  body.replaceChildren();
+  for (const task of state.recentTasks) {
+    const row = document.createElement("tr");
+    const stateCell = document.createElement("td");
+    stateCell.dataset.label = t("dashboard.table.state");
+    stateCell.append(badge(task.state ?? "unknown", toneForState(task.state)));
+    const op = document.createElement("td");
+    op.dataset.label = t("dashboard.table.operation");
+    op.textContent = task.operation ?? "—";
+    const scope = document.createElement("td");
+    scope.className = "mono";
+    scope.dataset.label = t("dashboard.table.scope");
+    scope.textContent = task.scope ?? "—";
+    const finished = document.createElement("td");
+    finished.dataset.label = t("dashboard.table.finished");
+    finished.textContent = formatTime(task.finishedAt);
+    const duration = document.createElement("td");
+    duration.dataset.label = t("dashboard.table.duration");
+    duration.textContent = formatMs(taskDurationMs(task));
+    const opId = document.createElement("td");
+    opId.className = "mono nowrap";
+    opId.dataset.label = t("dashboard.table.op_id");
+    opId.textContent = task.opId ?? "—";
+    row.append(stateCell, op, scope, finished, duration, opId);
+    body.append(row);
+  }
+  if (!body.children.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.className = "muted";
+    cell.textContent = t("dashboard.task.empty");
+    row.append(cell);
+    body.append(row);
+  }
+  setText(
+    "#recent-task-count",
+    t("dashboard.task.recent_count", { count: state.recentTasks.length }),
+  );
 }
 
 function renderEvents() {
@@ -909,6 +965,7 @@ async function refreshTasks() {
   try {
     const response = await fetchJson("/api/tasks?limit=50");
     state.tasks = response.tasks ?? [];
+    state.recentTasks = response.recent ?? [];
     renderTasks();
   } catch (error) {
     setText("#task-count", t("dashboard.tasks_unavailable", { error: error.message }));

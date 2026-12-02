@@ -162,9 +162,29 @@ Query：
       "operation": "fact_write",
       "submittedAt": "2026-11-30T01:20:00.000Z",
       "startedAt": null,
+      "finishedAt": null,
+      "queueWaitMs": null,
+      "executionMs": null,
+      "durationMs": null,
+      "errorCode": null,
       "attempts": 1,
       "preview": "rtmp.gop/idr_per_boundary = 2",
       "lastError": null
+    }
+  ],
+  "recent": [
+    {
+      "opId": "op_01K...",
+      "state": "committed",
+      "scope": "project:oryx",
+      "operation": "fact.write",
+      "submittedAt": "2026-11-30T01:20:00.000Z",
+      "startedAt": "2026-11-30T01:20:00.001Z",
+      "finishedAt": "2026-11-30T01:20:00.003Z",
+      "queueWaitMs": 0,
+      "executionMs": 2,
+      "durationMs": 2,
+      "errorCode": null
     }
   ]
 }
@@ -172,6 +192,8 @@ Query：
 
 - `preview` 最多 120 字元，套用 secret redaction
 - 不提供完整 payload
+- `tasks` 只含目前 queued／writing／spooled；`recent` 是最近完成（committed／failed）的 bounded ring（最多 100 筆），正常快速寫入不會消失在 UI 裡
+- `state=committed|failed` 只回傳對應的 recent；其他 `state` 不混入 recent
 
 ### `/api/events`
 
@@ -506,6 +528,7 @@ CREATE TABLE dashboard_pairing_codes (
 - 若 `sinceSeq` 超出保留範圍，送 `resync` 事件
 - `tasks` 包含 daemon queue 的 queued／writing 與 spool 的 spooled；dead-letter 尚未列入
 - `tasks` 支援 `state`、`scope`、`limit`，回應含 `total`
+- `recent` 保留最近完成任務的耗時與 queue wait；任務 tab 同時顯示進行中與最近完成
 - 已實作配對碼／device cookie：`/api/pair`、`/pair`、CLI `dashboard pair|devices|revoke|revoke-all`
 - 已實作本機 admin：`/api/devices`、`/api/pairing-code`、撤銷端點與 dashboard「裝置」頁
 - localhost 預設免 token；LAN 遠端必須配對

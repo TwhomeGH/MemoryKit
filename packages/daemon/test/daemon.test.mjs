@@ -141,6 +141,39 @@ test("queue waitForCommitSeq 逾時回 stale，不假裝成功", async () => {
   assert.equal(result.observedSeq, 0);
 });
 
+test("queue recentTasks 保留完成與失敗任務的耗時", async () => {
+  const queue = new WriteQueue({
+    limit: 5,
+    dispatch: async (_op, payload) => {
+      if (payload.fail === true) {
+        const error = new Error("boom");
+        error.code = "TEST_FAIL";
+        throw error;
+      }
+      return { id: "ok" };
+    },
+  });
+
+  const ok = queue.enqueue({
+    op: "fact.write",
+    payload: { scope: "project:recent" },
+  });
+  await ok.promise;
+  const failed = queue.enqueue({
+    op: "fact.write",
+    payload: { scope: "project:recent", fail: true },
+  });
+  await assert.rejects(() => failed.promise);
+
+  const recent = queue.recentTasks("project:recent");
+  assert.equal(recent.length, 2);
+  assert.equal(recent[0].state, "failed");
+  assert.equal(recent[0].errorCode, "TEST_FAIL");
+  assert.equal(recent[1].state, "committed");
+  assert.ok(Number.isFinite(recent[1].durationMs));
+  assert.equal(queue.pending("project:recent").length, 0);
+});
+
 test("第二個 daemon 啟動會被 singleton 拒絕", async () => {
   const { root, dbPath } = tempDb();
   let daemon;
@@ -553,6 +586,14 @@ test("HTTP status API 回傳 status/tasks/scopes，SSE 先送 snapshot", async (
       value: "cursor",
     });
     client.close();
+
+    const recentTasks = await fetch(
+      `${info.url}/api/tasks?state=committed&scope=project:http`,
+    ).then((res) => res.json());
+    assert.ok(recentTasks.recent.length >= 2);
+    assert.equal(recentTasks.recent[0].state, "committed");
+    assert.ok(Number.isFinite(recentTasks.recent[0].durationMs));
+    assert.ok(Number.isFinite(recentTasks.recent[0].executionMs));
 
     const memory = await fetch(
       `${info.url}/api/memory?scope=project:http&type=facts`,

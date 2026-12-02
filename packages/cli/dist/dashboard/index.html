@@ -192,9 +192,24 @@
           <div class="table-wrap">
             <table class="responsive">
               <thead>
-                <tr><th data-i18n="dashboard.table.state">State</th><th data-i18n="dashboard.table.operation">Operation</th><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.submitted">Submitted</th><th data-i18n="dashboard.table.op_id">OpId</th></tr>
+                <tr><th data-i18n="dashboard.table.state">State</th><th data-i18n="dashboard.table.operation">Operation</th><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.submitted">Submitted</th><th data-i18n="dashboard.table.duration">Duration</th><th data-i18n="dashboard.table.op_id">OpId</th></tr>
               </thead>
               <tbody id="task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="dashboard.task.recent">Recent tasks</h2>
+            <span id="recent-task-count" class="muted"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive">
+              <thead>
+                <tr><th data-i18n="dashboard.table.state">State</th><th data-i18n="dashboard.table.operation">Operation</th><th data-i18n="dashboard.table.scope">Scope</th><th data-i18n="dashboard.table.finished">Finished</th><th data-i18n="dashboard.table.duration">Duration</th><th data-i18n="dashboard.table.op_id">OpId</th></tr>
+              </thead>
+              <tbody id="recent-task-rows"></tbody>
             </table>
           </div>
         </section>

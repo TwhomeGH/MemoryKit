@@ -81,12 +81,16 @@
       "state": "狀態",
       "operation": "操作",
       "submitted": "提交時間",
+      "finished": "完成時間",
+      "duration": "耗時",
       "op_id": "OpId"
     },
     "task": {
       "title": "佇列／暫存任務",
       "empty": "目前沒有任務",
-      "count": "{count} 個任務"
+      "count": "{count} 個任務",
+      "recent": "最近完成",
+      "recent_count": "{count} 筆"
     },
     "event": {
       "title": "提交事件",

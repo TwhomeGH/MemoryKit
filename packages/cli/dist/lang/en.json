@@ -81,12 +81,16 @@
       "state": "State",
       "operation": "Operation",
       "submitted": "Submitted",
+      "finished": "Finished",
+      "duration": "Duration",
       "op_id": "OpId"
     },
     "task": {
       "title": "Queue / Spool tasks",
       "empty": "No tasks",
-      "count": "{count} tasks"
+      "count": "{count} tasks",
+      "recent": "Recent tasks",
+      "recent_count": "{count} tasks"
     },
     "event": {
       "title": "Commit events",

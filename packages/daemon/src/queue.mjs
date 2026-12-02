@@ -76,6 +76,8 @@ export class WriteQueue {
     this.lastCommitAt = null;
     this.history = [];
     this.historyLimit = 1000;
+    this.recent = [];
+    this.recentLimit = 100;
     this.running = false;
     this.paused = false;
     this.idleResolvers = [];
@@ -150,9 +152,28 @@ export class WriteQueue {
       operation: task.op,
       submittedAt: task.submittedAt,
       startedAt: task.startedAt,
+      finishedAt: task.finishedAt ?? null,
+      queueWaitMs: task.queueWaitMs ?? null,
+      executionMs: task.executionMs ?? null,
+      durationMs: task.durationMs ?? null,
+      errorCode: task.errorCode ?? null,
       attempts: task.attempts,
       preview: task.preview,
     };
+  }
+
+  /**
+   * 最近完成的任務（commit 或 failed）。
+   *
+   * @param {string | null} [scope]
+   * @param {number} [limit]
+   */
+  recentTasks(scope = null, limit = 50) {
+    const count = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    return this.recent
+      .filter((task) => scope === null || task.scope === scope)
+      .slice(-count)
+      .reverse();
   }
 
   /** @param {string | null} scope */
@@ -368,11 +389,27 @@ export class WriteQueue {
       } catch (error) {
         this.failed += 1;
         task.state = "failed";
+        task.errorCode =
+          error && typeof error === "object" && "code" in error
+            ? String(error.code)
+            : "ERROR";
         this.recordMetrics(task, false, error);
         task.reject(error);
       } finally {
+        const submittedMs = Date.parse(task.submittedAt);
+        const startedMs = Date.parse(task.startedAt);
+        const finishedMs = Date.now();
+        task.finishedAt = new Date(finishedMs).toISOString();
+        task.queueWaitMs = Math.max(0, startedMs - submittedMs);
+        task.executionMs = Math.max(0, finishedMs - startedMs);
+        task.durationMs = Math.max(0, finishedMs - submittedMs);
         this.tasks.delete(task.opId);
-        this.emit({ type: "task", task: this.publicTask(task) });
+        const finishedTask = this.publicTask(task);
+        this.recent.push(finishedTask);
+        if (this.recent.length > this.recentLimit) {
+          this.recent.splice(0, this.recent.length - this.recentLimit);
+        }
+        this.emit({ type: "task", task: finishedTask });
       }
     }
 
