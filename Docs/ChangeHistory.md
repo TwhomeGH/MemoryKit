@@ -1,5 +1,36 @@
 # MemoryKit 變更歷史
 
+## 2026.12.03 11:22 唯讀記憶面量測工具
+
+**類型**: 診斷工具 · **檔案**: `scripts/measure-memory-surfaces.mjs`、`package.json`
+
+### 背景
+
+MCP memory、Magic Context 與 MemoryKit 三套記憶面同時存在。單看 `memory.jsonl` 的 entity 數量，無法判斷 MCP memory 是否被讀取；也不能把 Magic Context 的 reduce／drop 活動誤認為 MCP memory 的活動。需要一個只讀、可重複的量測基線，先觀察各儲存面的實際資料量與成長，不急著停用或搬遷。
+
+### 修改
+
+- 新增 `scripts/measure-memory-surfaces.mjs`：以唯讀方式量測 MCP memory JSONL、Magic Context `context.db`、MemoryKit `memory.db`。
+- MCP memory：entities、relations、observations、檔案大小與最後修改時間；另解析 Codex runlog 的 `mcp__memory__*` 呼叫次數。
+- Magic Context：memories 總數、active／archived、embeddings、最近 1／7／30 天 created／updated／mutations、來源與分類分布、前幾個 project。
+- MemoryKit：schema 版本、scopes／events／facts／episodes／links 數量與最新事件時間。
+- 預設路徑使用家目錄、`MEMORYKIT_DB`、`~/.memorykit/config.json`，也可用參數覆寫；支援 `--json`。
+- 新增 `npm run measure:surfaces`。腳本不寫入任何 DB、不啟動或停止服務。
+
+### 驗證
+
+- `node --check scripts/measure-memory-surfaces.mjs` 通過。
+- `npm run measure:surfaces` 實際讀到三套資料：MCP memory 6 entities／3 relations、Magic Context 2,278 memories（1,842 active／436 archived）、MemoryKit 11 scopes／218 events／12 facts／79 episodes。
+- 基線顯示 Magic Context 24 小時內 created 56、updated 257，確認其為活躍系統；MCP memory 的 JSONL 最後寫入為 2026-11-14，但 Codex runlog 仍有一筆 `search_nodes`，因此不能據此判定未使用。
+
+### 限制
+
+- MCP memory 的 entity 數量只反映寫入，讀取型工具不會增加資料。
+- Codex runlog 只涵蓋 Codex；OpenCode 目前沒有等價的 MCP tool-call 紀錄。
+- 本工具只建立量測基線，不判定重疊歸屬，也不執行停用、搬遷或匯入。
+
+---
+
 ## 2026.12.02 13:18 設定頁遠端提示與間距
 
 **類型**: Dashboard UI · **檔案**: `packages/daemon/src/dashboard/index.html`、`app.js`、`style.css`

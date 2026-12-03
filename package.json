@@ -16,6 +16,7 @@
     "check:api": "node scripts/check-api.mjs",
     "docs:api:check": "npm run docs:api && npm run check:api",
     "check:actions": "node scripts/check-actions.mjs",
+    "measure:surfaces": "node scripts/measure-memory-surfaces.mjs",
     "build:plugin": "npm --workspace @memorykit/opencode-plugin run build",
     "check:plugin": "node scripts/check-plugin.mjs",
     "build:cli": "npm --workspace @memorykit/cli run build",
