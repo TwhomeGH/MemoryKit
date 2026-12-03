@@ -70,6 +70,12 @@ server {
 memorykit dashboard pair --db H:\MemoryKit\data\memory.db --label "平板"
 ```
 
+如果平板已配對過但 cookie 掉了，先產生替換碼；新配對成功後才會撤銷舊裝置：
+
+```powershell
+memorykit dashboard pair --db H:\MemoryKit\data\memory.db --label "平板" --replace <舊 device-id>
+```
+
 手機開：
 
 ```text

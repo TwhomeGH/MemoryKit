@@ -1,5 +1,39 @@
 # MemoryKit 變更歷史
 
+## 2026.12.04 05:50 Dashboard 重新配對可替換既有裝置
+
+**類型**: Dashboard Auth · **檔案**: `packages/core/src/schema.mjs`、`core.mjs`、`packages/daemon/src/server.mjs`、`http-status.mjs`、`dashboard/app.js`、`packages/cli/src/dashboard.mjs`、`index.mjs`
+
+### 問題
+
+iPad 的 cookie 遺失後重新配對，會建立新的 device，但舊 device 仍保持 active。裝置頁因此出現多台同名的 iPad，也留下多組有效 token。舊流程只能先撤銷再重新配對，若配對失敗會兩邊都不能用。
+
+### 修改
+
+- schema v9：`dashboard_pairing_codes` 新增 `replaces_device_id`，舊資料庫自動補欄位。
+- `createDashboardPairingCode({ replacesDeviceId })`：可綁定既有 device；建立時驗證 device 存在，label 未指定時沿用舊 device label。
+- `pairDashboardDevice`：配對成功後在同一個 transaction 內建立新 device、撤銷舊 device、寫入 `pairing.succeeded` 與 `device.revoked`（`detail.reason = "replaced"`）。
+- 配對失敗或舊裝置已撤銷時，不影響舊 token；舊裝置不存在則 audit 記錄 no-op。
+- daemon 在替換成功後關閉舊 device 的 SSE；`/api/pair` 回應新增 `replacedDeviceId`。
+- CLI：`memorykit dashboard pair --label "iPad" --replace <device-id>`。
+- Dashboard 裝置列新增「替換」按鈕，產生配對碼時顯示「配對成功後撤銷舊裝置 <label>」。
+- 修正裝置表「操作」欄誤用「撤銷」i18n key。
+
+### 驗證
+
+- core 45、CLI 39、daemon 20、MCP 11、plugin 6 全數通過；i18n 203 keys。
+- 暫時 daemon + Playwright：建立 iPad → 按「替換」→ 新 device 配對 → 舊 device 顯示「已撤銷」、新 device「有效」；audit 同時出現 `pairing.succeeded` 與 `device.revoked`，console errors 0。
+- core 測試驗證舊 token 立即失效、新 token 可用、替換 audit 的 `reason` 與 `replacementDeviceId`。
+- daemon 測試驗證 `/api/pairing-code` 接受 `replacesDeviceId`，且 `/api/pair` 回傳 `replacedDeviceId`。
+- 真實 DB 已升至 schema 9；重建並重啟 daemon 後，`http://127.0.0.1:19322` 的裝置頁顯示「替換」按鈕，console errors 0，既有 device 與稽核資料未變。
+
+### 限制
+
+- 替換不會自動依 label 尋找舊裝置；必須明確指定 device id，避免同名裝置被誤撤銷。
+- 舊裝置必須由本機 admin 或 CLI 發起替換；遠端裝置仍只能配對，不能自行替換。
+
+---
+
 ## 2026.12.03 11:22 唯讀記憶面量測工具
 
 **類型**: 診斷工具 · **檔案**: `scripts/measure-memory-surfaces.mjs`、`package.json`

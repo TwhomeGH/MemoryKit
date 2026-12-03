@@ -237,6 +237,9 @@ memorykit dashboard devices
 memorykit dashboard revoke <device-id>
 memorykit dashboard revoke-all
 memorykit dashboard audit --limit 20
+
+# 平板 cookie 掉了：重新配對並替換舊 device
+memorykit dashboard pair --label "平板" --replace <舊-device-id>
 ```
 
 LAN 走 HTTP 時 cookie 可能被同網段竊聽；正式使用請放在反向代理 TLS、Tailscale／WireGuard

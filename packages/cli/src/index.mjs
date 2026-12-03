@@ -108,6 +108,7 @@ Options:
   --kind <kind>       Filter tail events by kind
   --reason <text>     Reason recorded by service stop/restart
   --label <text>      Device label for dashboard pair
+  --replace <id>      Replace an existing dashboard device after pairing
   --ttl-minutes <n>   Pairing code TTL for dashboard pair (default: 10)
   --limit <n>         Max dashboard audit entries (default: 50)
   --session <id>      Session id for consolidate
@@ -550,6 +551,7 @@ if (command === "dashboard") {
       target: options._?.[1] ?? null,
       label: options.label || null,
       ttlMinutes: integerOption(options["ttl-minutes"], "ttl-minutes", 10, 60),
+      replacesDeviceId: options.replace || null,
       limit: integerOption(options.limit, "limit", 50, 500),
     });
     process.stdout.write(

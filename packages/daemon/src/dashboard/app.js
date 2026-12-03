@@ -786,14 +786,21 @@ function renderDevices() {
     );
     row.append(status);
     const actions = document.createElement("td");
-    actions.dataset.label = t("dashboard.device.revoke");
+    actions.dataset.label = t("dashboard.device.actions");
     if (!device.revokedAt) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "link-button";
-      button.textContent = t("dashboard.device.revoke");
-      button.addEventListener("click", () => void revokeDevice(device.id));
-      actions.append(button);
+      const replace = document.createElement("button");
+      replace.type = "button";
+      replace.className = "link-button";
+      replace.textContent = t("dashboard.device.replace");
+      replace.addEventListener("click", () => void createPairingCode(device));
+      actions.append(replace, " ");
+
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "link-button";
+      revoke.textContent = t("dashboard.device.revoke");
+      revoke.addEventListener("click", () => void revokeDevice(device.id));
+      actions.append(revoke);
     } else {
       actions.textContent = "—";
     }
@@ -890,17 +897,19 @@ async function refreshDevices() {
   }
 }
 
-async function createPairingCode() {
+async function createPairingCode(replacesDevice = null) {
   const error = $("#device-error");
   const code = $("#device-code");
   error.hidden = true;
   try {
+    const label = replacesDevice?.label || $("#device-pair-label").value.trim() || null;
     const response = await fetch("/api/pairing-code", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ttlMinutes: 10,
-        label: $("#device-pair-label").value.trim() || null,
+        label,
+        replacesDeviceId: replacesDevice?.id ?? null,
       }),
     });
     const body = await response.json().catch(() => ({}));
@@ -910,7 +919,10 @@ async function createPairingCode() {
       return;
     }
     if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-    code.textContent = `${t("dashboard.device.code_ready")}: ${body.code} · ${t("dashboard.device.expires")} ${formatTime(body.expiresAt)}`;
+    const replacement = body.replacesDeviceId
+      ? ` · ${t("dashboard.device.replaces", { label: body.label })}`
+      : "";
+    code.textContent = `${t("dashboard.device.code_ready")}: ${body.code} · ${t("dashboard.device.expires")} ${formatTime(body.expiresAt)}${replacement}`;
     code.dataset.kind = "ok";
     code.hidden = false;
     await refreshDevices();
@@ -957,7 +969,7 @@ async function revokeAllDevices() {
 }
 
 function wireDevices() {
-  $("#device-pair").addEventListener("click", () => void createPairingCode());
+  $("#device-pair").addEventListener("click", () => void createPairingCode(null));
   $("#device-revoke-all").addEventListener("click", () => void revokeAllDevices());
 }
 

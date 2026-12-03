@@ -2196,6 +2196,65 @@ test("dashboard 配對碼建立 device、驗證 token，撤銷後立即失效", 
   }
 });
 
+test("dashboard 重新配對可替換既有裝置，舊 token 立即失效", () => {
+  const store = new MemoryStore();
+  try {
+    const firstCode = store.createDashboardPairingCode({ label: "iPad" });
+    const first = store.pairDashboardDevice({
+      code: firstCode.code,
+      label: "iPad",
+      ip: "192.0.2.10",
+      userAgent: "first-browser",
+    });
+
+    assert.throws(
+      () =>
+        store.createDashboardPairingCode({
+          label: "iPad",
+          replacesDeviceId: "dev_missing",
+        }),
+      NotFoundError,
+    );
+
+    const replacementCode = store.createDashboardPairingCode({
+      replacesDeviceId: first.device.id,
+    });
+    assert.equal(replacementCode.replacesDeviceId, first.device.id);
+    assert.equal(replacementCode.label, "iPad");
+
+    const replacement = store.pairDashboardDevice({
+      code: replacementCode.code,
+      ip: "192.0.2.11",
+      userAgent: "replacement-browser",
+    });
+    assert.equal(replacement.device.label, "iPad");
+    assert.equal(replacement.replacedDeviceId, first.device.id);
+    assert.notEqual(replacement.device.id, first.device.id);
+
+    assert.equal(
+      store.authenticateDashboardDevice({ token: first.token }),
+      null,
+    );
+    assert.equal(
+      store.authenticateDashboardDevice({ token: replacement.token })?.id,
+      replacement.device.id,
+    );
+
+    const oldDevice = store
+      .listDashboardDevices()
+      .find((device) => device.id === first.device.id);
+    assert.ok(oldDevice?.revokedAt);
+
+    const revoked = store
+      .listDashboardAudit({ limit: 20 })
+      .find((entry) => entry.action === "device.revoked" && entry.deviceId === first.device.id);
+    assert.equal(revoked?.detail.reason, "replaced");
+    assert.equal(revoked?.detail.replacementDeviceId, replacement.device.id);
+  } finally {
+    store.close();
+  }
+});
+
 test("config 檔案提供 db 與 dashboard 預設，CLI/env 可覆寫", () => {
   const root = mkdtempSync(join(tmpdir(), "memorykit-config-"));
   const configPath = join(root, "config.json");

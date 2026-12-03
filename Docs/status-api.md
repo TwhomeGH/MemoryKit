@@ -36,7 +36,7 @@
 | GET | `/api/devices/audit` | 最近認證／device 稽核；只允許 localhost admin |
 | GET | `/api/settings` | 目前 dashboard 設定；只允許 localhost admin |
 | POST | `/api/settings` | 修改 host／port／localTrust／trustProxy；只允許 localhost admin |
-| POST | `/api/pairing-code` | 產生短效配對碼；只允許 localhost admin |
+| POST | `/api/pairing-code` | 產生短效配對碼；可帶 `replacesDeviceId`，配對成功後撤銷舊裝置；只允許 localhost admin |
 | POST | `/api/devices/:id/revoke` | 撤銷單一裝置；只允許 localhost admin |
 | POST | `/api/devices/revoke-all` | 撤銷全部裝置；只允許 localhost admin |
 
@@ -48,7 +48,7 @@
 {
   "apiVersion": 1,
   "daemonVersion": "0.1.0",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "buildSource": "bundle",
   "build": {
     "version": "0.1.0",
@@ -397,6 +397,8 @@ daemon 建立 device + 簽發該裝置專屬 token
 - 一次性；配對成功才建立 device
 - 連續失敗 5 次鎖住該配對碼，不靠重啟解鎖
 - 配對碼只存 salt＋hash，顯示一次
+- `replacesDeviceId` 只用於替換既有裝置：配對成功後才撤銷舊裝置；配對失敗不影響舊 token
+- 替換不靠 label 猜測，必須指定 device id；同名裝置不會被誤撤銷
 
 ### Device token
 
@@ -418,8 +420,11 @@ daemon 建立 device + 簽發該裝置專屬 token
 - `dashboard:admin` 只給 localhost 或 CLI
 - v1 data plane 唯讀；pairing／device 管理不屬於 data plane
 
-### 撤銷
+### 替換與撤銷
 
+- 重新配對既有裝置：`memorykit dashboard pair --label "iPad" --replace <device-id>`，或在 dashboard 裝置列按「替換」。
+- 替換在配對成功的同一個 transaction 內撤銷舊 device，並寫入 `device.revoked` audit（`detail.reason = "replaced"`）。
+- 舊裝置若在配對前已被撤銷或不存在，仍可完成新配對；audit 會記錄 no-op。
 - CLI：`memorykit dashboard devices`／`revoke <id>`／`revoke-all`
 - 本機 dashboard「裝置」頁使用 `/api/devices`、`/api/pairing-code` 與撤銷端點；遠端 device 一律 403
 - HTTP 管理動作仍由 daemon process 執行，不形成第二個 writer
@@ -428,7 +433,7 @@ daemon 建立 device + 簽發該裝置專屬 token
 
 ### 稽核
 
-- schema v8：`dashboard_auth_audit`
+- schema v8：`dashboard_auth_audit`；schema v9：`dashboard_pairing_codes.replaces_device_id`
 - 記錄 `pairing.created`、`pairing.failed`、`pairing.succeeded`、`device.revoked`、`devices.revoked_all`
 - 欄位：time、action、outcome、device id、code id、IP、User-Agent、detail JSON
 - 不記錄配對碼明文、token 或使用者輸入
@@ -461,7 +466,8 @@ CREATE TABLE dashboard_pairing_codes (
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   used_at TEXT,
-  attempts INTEGER NOT NULL DEFAULT 0
+  attempts INTEGER NOT NULL DEFAULT 0,
+  replaces_device_id TEXT
 );
 ```
 
@@ -530,7 +536,7 @@ CREATE TABLE dashboard_pairing_codes (
 - `tasks` 支援 `state`、`scope`、`limit`，回應含 `total`
 - `recent` 保留最近完成任務的耗時與 queue wait；任務 tab 同時顯示進行中與最近完成
 - 已實作配對碼／device cookie：`/api/pair`、`/pair`、CLI `dashboard pair|devices|revoke|revoke-all`
-- 已實作本機 admin：`/api/devices`、`/api/pairing-code`、撤銷端點與 dashboard「裝置」頁
+- 已實作本機 admin：`/api/devices`、`/api/pairing-code`、替換／撤銷端點與 dashboard「裝置」頁
 - localhost 預設免 token；LAN 遠端必須配對
 - 認證錯誤目前回 `{ "error": "unauthorized" }`（401）或配對錯誤的 400／409；上表的結構化 `code` 是後續統一格式
 - port 被佔用時 daemon 仍會啟動，HTTP 關閉並寫 `http.failed` log；`status.http.enabled` 為 `false`

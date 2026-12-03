@@ -154,6 +154,16 @@ CREATE INDEX IF NOT EXISTS dashboard_auth_audit_at
   ON dashboard_auth_audit(at DESC);
 `;
 
+/**
+ * 版本 9：配對碼可指定要被替換的既有裝置。
+ *
+ * 配對成功後才會在同一個 transaction 撤銷舊裝置；
+ * 配對失敗不影響舊 token。
+ */
+export const DASHBOARD_PAIRING_REPLACE_SCHEMA = `
+ALTER TABLE dashboard_pairing_codes ADD COLUMN replaces_device_id TEXT;
+`;
+
 /** 版本 7：dashboard 配對碼與 per-device token。 */
 export const DASHBOARD_AUTH_SCHEMA = `
 CREATE TABLE IF NOT EXISTS dashboard_pairing_codes (
@@ -308,6 +318,11 @@ export const MIGRATIONS = [
     version: 8,
     name: "dashboard-auth-audit",
     up: (db) => db.exec(DASHBOARD_AUDIT_SCHEMA),
+  },
+  {
+    version: 9,
+    name: "dashboard-pairing-replace",
+    up: (db) => db.exec(DASHBOARD_PAIRING_REPLACE_SCHEMA),
   },
 ];
 

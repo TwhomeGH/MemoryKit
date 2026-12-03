@@ -742,8 +742,8 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
     pair: ({ code, label }) => store.pairDashboardDevice({ code, label }),
     getDevices: () => store.listDashboardDevices(),
     getAudit: (limit) => store.listDashboardAudit({ limit }),
-    createPairingCode: ({ ttlMinutes, label }) =>
-      store.createDashboardPairingCode({ ttlMinutes, label }),
+    createPairingCode: ({ ttlMinutes, label, replacesDeviceId }) =>
+      store.createDashboardPairingCode({ ttlMinutes, label, replacesDeviceId }),
     revokeDevice: (id) => store.revokeDashboardDevice(id),
     revokeAllDevices: () => store.revokeAllDashboardDevices(),
   };
@@ -784,9 +784,42 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
     assert.equal(devices.length, 1);
     assert.equal(devices[0].id, device.id);
 
-    const revoked = await fetch(`${base}/api/devices/${device.id}/revoke`, {
+    const replacementCreated = await fetch(`${base}/api/pairing-code`, {
       method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ replacesDeviceId: device.id }),
     });
+    assert.equal(replacementCreated.status, 201);
+    const replacementCode = await replacementCreated.json();
+    assert.equal(replacementCode.replacesDeviceId, device.id);
+
+    const replacementPaired = await fetch(`${base}/api/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: replacementCode.code }),
+    });
+    assert.equal(replacementPaired.status, 201);
+    const replacementBody = await replacementPaired.json();
+    assert.equal(replacementBody.replacedDeviceId, device.id);
+    assert.equal(replacementBody.device.label, device.label);
+    const replacementDevice = replacementBody.device;
+
+    const afterReplacement = (
+      await (await fetch(`${base}/api/devices`)).json()
+    ).devices;
+    assert.equal(afterReplacement.length, 2);
+    assert.ok(afterReplacement.find((entry) => entry.id === device.id).revokedAt);
+    assert.equal(
+      afterReplacement.find((entry) => entry.id === replacementDevice.id).revokedAt,
+      null,
+    );
+
+    const revoked = await fetch(
+      `${base}/api/devices/${replacementDevice.id}/revoke`,
+      {
+        method: "POST",
+      },
+    );
     assert.equal(revoked.status, 200);
     const after = await fetch(`${base}/api/devices`);
     assert.ok((await after.json()).devices[0].revokedAt);
@@ -798,6 +831,14 @@ test("dashboard 本機 admin 可列 devices、產生配對碼與撤銷", async (
     assert.ok(actions.includes("pairing.created"));
     assert.ok(actions.includes("pairing.succeeded"));
     assert.ok(actions.includes("device.revoked"));
+    assert.ok(
+      entries.some(
+        (entry) =>
+          entry.action === "device.revoked" &&
+          entry.deviceId === device.id &&
+          entry.detail.reason === "replaced",
+      ),
+    );
     assert.equal(JSON.stringify(entries).includes(pairing.code), false);
   } finally {
     await http.close();

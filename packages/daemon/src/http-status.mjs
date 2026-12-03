@@ -48,7 +48,11 @@ const MIME = {
  *     pair: (input: { code: string, label: string | null }, req: http.IncomingMessage) => unknown,
  *     getDevices?: () => unknown,
  *     getAudit?: (limit: number) => unknown,
- *     createPairingCode?: (input: { ttlMinutes: number, label: string | null }) => unknown,
+ *     createPairingCode?: (input: {
+ *       ttlMinutes: number,
+ *       label: string | null,
+ *       replacesDeviceId: string | null,
+ *     }) => unknown,
  *     revokeDevice?: (id: string) => unknown,
  *     revokeAllDevices?: () => unknown,
  *   } | null,
@@ -241,7 +245,14 @@ export async function startHttpStatus({
           req,
         );
         setDeviceCookie(req, res, result.token);
-        sendJson(res, { device: result.device }, 201);
+        sendJson(
+          res,
+          {
+            device: result.device,
+            replacedDeviceId: result.replacedDeviceId ?? null,
+          },
+          201,
+        );
       } catch (error) {
         sendJson(res, { error: error.message }, error.code === "CONFLICT" ? 409 : 400);
       }
@@ -272,6 +283,8 @@ export async function startHttpStatus({
         const result = auth.createPairingCode({
           ttlMinutes,
           label: typeof body.label === "string" ? body.label : null,
+          replacesDeviceId:
+            typeof body.replacesDeviceId === "string" ? body.replacesDeviceId : null,
         });
         sendJson(res, result, 201);
       } catch (error) {

@@ -307,6 +307,9 @@ CREATE TABLE IF NOT EXISTS dashboard_auth_audit (
 CREATE INDEX IF NOT EXISTS dashboard_auth_audit_at
   ON dashboard_auth_audit(at DESC);
 `;
+var DASHBOARD_PAIRING_REPLACE_SCHEMA = `
+ALTER TABLE dashboard_pairing_codes ADD COLUMN replaces_device_id TEXT;
+`;
 var DASHBOARD_AUTH_SCHEMA = `
 CREATE TABLE IF NOT EXISTS dashboard_pairing_codes (
   id TEXT PRIMARY KEY,
@@ -425,6 +428,11 @@ var MIGRATIONS = [
     version: 8,
     name: "dashboard-auth-audit",
     up: (db2) => db2.exec(DASHBOARD_AUDIT_SCHEMA)
+  },
+  {
+    version: 9,
+    name: "dashboard-pairing-replace",
+    up: (db2) => db2.exec(DASHBOARD_PAIRING_REPLACE_SCHEMA)
   }
 ];
 var SCHEMA_VERSION = MIGRATIONS.at(-1).version;
@@ -3801,13 +3809,26 @@ ${episode.summary}` : episode.summary;
   /**
    * 產生一次性 dashboard 配對碼。只回傳明文一次，DB 只存 salt＋hash。
    *
-   * @param {{ ttlMinutes?: number, label?: string | null }} [options]
+   * `replacesDeviceId` 會把配對碼綁定到既有裝置；配對成功後才撤銷舊裝置，
+   * 讓「重新配對」不會留下第二組有效 token。
+   *
+   * @param {{
+   *   ttlMinutes?: number,
+   *   label?: string | null,
+   *   replacesDeviceId?: string | null,
+   * }} [options]
    */
-  createDashboardPairingCode({ ttlMinutes = 10, label = null } = {}) {
+  createDashboardPairingCode({ ttlMinutes = 10, label = null, replacesDeviceId = null } = {}) {
     if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 60) {
       throw new ValidationError("ttlMinutes must be an integer between 1 and 60");
     }
-    const cleanLabel = label === null || label === void 0 ? null : String(label).trim().slice(0, 80);
+    const cleanReplacesId = replacesDeviceId === null || replacesDeviceId === void 0 ? null : String(replacesDeviceId).trim() || null;
+    const replacement = cleanReplacesId ? this.db.prepare("SELECT id, label FROM dashboard_devices WHERE id = ?").get(cleanReplacesId) : null;
+    if (cleanReplacesId && !replacement) {
+      throw new NotFoundError(`dashboard device not found: ${cleanReplacesId}`);
+    }
+    const requestedLabel = label === null || label === void 0 ? null : String(label).trim().slice(0, 80);
+    const cleanLabel = requestedLabel || replacement?.label || null;
     const code = String(randomInt(0, 1e6)).padStart(6, "0");
     const salt = randomBytes(16).toString("hex");
     const createdAt = now();
@@ -3817,17 +3838,32 @@ ${episode.summary}` : episode.summary;
       this.db.prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE used_at IS NULL").run(createdAt);
       this.db.prepare(
         `INSERT INTO dashboard_pairing_codes(
-            id, code_hash, salt, label, created_at, expires_at, used_at, attempts
-          ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0)`
-      ).run(id, sha256Hex(`${salt}:${code}`), salt, cleanLabel, createdAt, expiresAt);
+            id, code_hash, salt, label, created_at, expires_at, used_at, attempts,
+            replaces_device_id
+          ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?)`
+      ).run(
+        id,
+        sha256Hex(`${salt}:${code}`),
+        salt,
+        cleanLabel,
+        createdAt,
+        expiresAt,
+        cleanReplacesId
+      );
       this.recordDashboardAudit({
         action: "pairing.created",
         outcome: "success",
         codeId: id,
-        detail: { label: cleanLabel, expiresAt }
+        detail: { label: cleanLabel, expiresAt, replacesDeviceId: cleanReplacesId }
       });
     });
-    return { code, expiresAt, ttlMinutes, label: cleanLabel };
+    return {
+      code,
+      expiresAt,
+      ttlMinutes,
+      label: cleanLabel,
+      replacesDeviceId: cleanReplacesId
+    };
   }
   /**
    * 用配對碼建立裝置，回傳一次性 token。
@@ -3884,12 +3920,15 @@ ${episode.summary}` : episode.summary;
       });
       throw new ValidationError("invalid pairing code");
     }
+    const replacement = active.replaces_device_id ? this.db.prepare("SELECT id, label, revoked_at FROM dashboard_devices WHERE id = ?").get(active.replaces_device_id) : null;
     const deviceId = `dev_${randomUUID()}`;
     const secret = randomBytes(32).toString("base64url");
     const token = `${deviceId}.${secret}`;
     const createdAt = now();
-    const cleanLabel = label === null || label === void 0 || String(label).trim() === "" ? `Device ${deviceId.slice(4, 12)}` : String(label).trim().slice(0, 80);
+    const requestedLabel = label === null || label === void 0 || String(label).trim() === "" ? null : String(label).trim().slice(0, 80);
+    const cleanLabel = requestedLabel || replacement?.label || `Device ${deviceId.slice(4, 12)}`;
     const permissions = "dashboard:read";
+    const replacesDeviceId = active.replaces_device_id ?? null;
     this.transaction(() => {
       this.db.prepare("UPDATE dashboard_pairing_codes SET used_at = ? WHERE id = ?").run(createdAt, active.id);
       this.db.prepare(
@@ -3910,8 +3949,24 @@ ${episode.summary}` : episode.summary;
         codeId: active.id,
         ip,
         userAgent,
-        detail: { permissions }
+        detail: { permissions, replacesDeviceId }
       });
+      if (replacesDeviceId) {
+        const revoked = this.db.prepare(
+          "UPDATE dashboard_devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL"
+        ).run(createdAt, replacesDeviceId);
+        this.recordDashboardAudit({
+          action: "device.revoked",
+          outcome: "success",
+          deviceId: replacesDeviceId,
+          detail: {
+            reason: "replaced",
+            replacementDeviceId: deviceId,
+            alreadyRevoked: revoked.changes === 0,
+            missing: !replacement
+          }
+        });
+      }
     });
     return {
       device: {
@@ -3924,7 +3979,8 @@ ${episode.summary}` : episode.summary;
         userAgent,
         revokedAt: null
       },
-      token
+      token,
+      replacedDeviceId: replacesDeviceId
     };
   }
   /**
@@ -5698,6 +5754,7 @@ async function runDashboardCommand({
   target = null,
   label = null,
   ttlMinutes = 10,
+  replacesDeviceId = null,
   limit = 50
 }) {
   const client = await ensureDaemon({ dbPath: dbPath2 });
@@ -5705,7 +5762,8 @@ async function runDashboardCommand({
     if (action === "pair") {
       const response = await client.write("dashboard.pairing.create", {
         ttlMinutes,
-        label
+        label,
+        replacesDeviceId
       });
       return { action, ...response.result };
     }
@@ -5735,12 +5793,16 @@ async function runDashboardCommand({
 }
 function formatDashboardResult(result) {
   if (result.action === "pair") {
-    return [
+    const lines = [
       `Pairing code: ${result.code}`,
       `Expires: ${result.expiresAt}`,
-      "Open /pair on the dashboard device and enter this code.",
-      ""
-    ].join("\n");
+      "Open /pair on the dashboard device and enter this code."
+    ];
+    if (result.replacesDeviceId) {
+      lines.push(`After pairing, the old device is revoked: ${result.replacesDeviceId}`);
+    }
+    return `${lines.join("\n")}
+`;
   }
   if (result.action === "devices") {
     if (result.devices.length === 0) return "No dashboard devices.\n";
@@ -7008,6 +7070,7 @@ Options:
   --kind <kind>       Filter tail events by kind
   --reason <text>     Reason recorded by service stop/restart
   --label <text>      Device label for dashboard pair
+  --replace <id>      Replace an existing dashboard device after pairing
   --ttl-minutes <n>   Pairing code TTL for dashboard pair (default: 10)
   --limit <n>         Max dashboard audit entries (default: 50)
   --session <id>      Session id for consolidate
@@ -7391,6 +7454,7 @@ if (command === "dashboard") {
       target: options._?.[1] ?? null,
       label: options.label || null,
       ttlMinutes: integerOption(options["ttl-minutes"], "ttl-minutes", 10, 60),
+      replacesDeviceId: options.replace || null,
       limit: integerOption(options.limit, "limit", 50, 500)
     });
     process.stdout.write(

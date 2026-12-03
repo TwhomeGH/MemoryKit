@@ -104,11 +104,12 @@
 - [x] Dashboard port 預設 19322；`--port`／`MEMORYKIT_DASHBOARD_PORT` 可覆寫
 - [x] GitHub Pages deploy workflow（TypeDoc＋changelogkit `_site`）
 - [x] 配對碼＋per-device token（只存 hash、一次性、嘗試次數限制）
-- [x] device 列表／單筆撤銷／revoke-all（CLI；v1 無 HTTP admin API）
+- [x] device 列表／單筆撤銷／revoke-all（CLI＋本機 HTTP admin API）
 - [x] queue／spool／dead-letter／commit seq／latency 指標（in-memory 最近 1000 筆；status／CLI／dashboard）
 - [ ] 預設不顯示 payload／secret，只顯示 counts 與 titles
 - [x] 反向代理 TLS 部署說明（`Docs/dashboard-lan.md`）
-- [x] Dashboard devices 管理頁（本機 admin：列 device、產生配對碼、撤銷）
+- [x] Dashboard devices 管理頁（本機 admin：列 device、產生配對碼、替換、撤銷）
+- [x] 替換既有 device：配對成功同 transaction 撤銷舊 token（schema v9）
 - [x] Dashboard 認證稽核：配對／撤銷寫入 `dashboard_auth_audit`，CLI `dashboard audit`
 - [x] Dashboard devices 頁顯示最近 20 筆認證活動
 - [x] Dashboard Build 卡片＋`/api/version` 顯示 revision／channel／builtAt／MCP protocol

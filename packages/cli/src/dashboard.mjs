@@ -3,7 +3,14 @@ import { ensureDaemon } from "@memorykit/daemon";
 /**
  * 透過 daemon 管理 dashboard 配對碼與 devices，避免 CLI 成為第二個 writer。
  *
- * @param {{ dbPath: string, action?: string, target?: string | null, label?: string | null, ttlMinutes?: number }} input
+ * @param {{
+ *   dbPath: string,
+ *   action?: string,
+ *   target?: string | null,
+ *   label?: string | null,
+ *   ttlMinutes?: number,
+ *   replacesDeviceId?: string | null,
+ * }} input
  */
 export async function runDashboardCommand({
   dbPath,
@@ -11,6 +18,7 @@ export async function runDashboardCommand({
   target = null,
   label = null,
   ttlMinutes = 10,
+  replacesDeviceId = null,
   limit = 50,
 }) {
   const client = await ensureDaemon({ dbPath });
@@ -19,6 +27,7 @@ export async function runDashboardCommand({
       const response = await client.write("dashboard.pairing.create", {
         ttlMinutes,
         label,
+        replacesDeviceId,
       });
       return { action, ...response.result };
     }
@@ -50,12 +59,15 @@ export async function runDashboardCommand({
 /** @param {Record<string, any>} result */
 export function formatDashboardResult(result) {
   if (result.action === "pair") {
-    return [
+    const lines = [
       `Pairing code: ${result.code}`,
       `Expires: ${result.expiresAt}`,
       "Open /pair on the dashboard device and enter this code.",
-      "",
-    ].join("\n");
+    ];
+    if (result.replacesDeviceId) {
+      lines.push(`After pairing, the old device is revoked: ${result.replacesDeviceId}`);
+    }
+    return `${lines.join("\n")}\n`;
   }
   if (result.action === "devices") {
     if (result.devices.length === 0) return "No dashboard devices.\n";

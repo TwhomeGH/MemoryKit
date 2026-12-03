@@ -132,7 +132,7 @@ test("info 顯示 build、revision 與 protocol，且不建立 DB", () => {
     assert.equal(text.status, 0, text.stderr);
     assert.match(text.stdout, /revision:/);
     assert.match(text.stdout, /status API 1/);
-    assert.match(text.stdout, /schema 8/);
+    assert.match(text.stdout, /schema 9/);
   });
 });
 
@@ -1229,6 +1229,18 @@ test("dashboard pair 產生一次性配對碼，devices／revoke-all 可操作",
       assert.ok(entries.some((entry) => entry.action === "pairing.created"));
       assert.equal(JSON.stringify(entries).includes(result.code), false);
 
+      const missingReplacement = run([
+        "dashboard",
+        "pair",
+        "--db",
+        path,
+        "--replace",
+        "dev_missing",
+        "--json",
+      ]);
+      assert.notEqual(missingReplacement.status, 0);
+      assert.match(missingReplacement.stderr, /dashboard device not found/);
+
       const revoked = run(["dashboard", "revoke-all", "--db", path, "--json"]);
       assert.equal(revoked.status, 0, revoked.stderr);
       assert.equal(JSON.parse(revoked.stdout).revoked, 0);
@@ -1449,7 +1461,7 @@ test("report 產生去識別化的診斷包", () => {
     assert.ok(logSummary.total >= 1);
     assert.ok(logSummary.levels.some((entry) => entry.name === "info"));
     const info = JSON.parse(readFileSync(join(output, "info.json"), "utf8"));
-    assert.equal(info.protocol.schemaVersion, 8);
+    assert.equal(info.protocol.schemaVersion, 9);
     assert.ok(info.protocol.mcpProtocolVersion);
     const config = readFileSync(join(output, "config.redacted.json"), "utf8");
     assert.doesNotMatch(config, /sk-|ghp_|Bearer /);

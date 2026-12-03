@@ -140,8 +140,12 @@ export async function startDaemon({
   const logger = createLogger({ dbPath, instanceId });
   logger.info("daemon.start", "MemoryKit daemon started", { endpoint });
 
-  const createDashboardPairingCode = ({ ttlMinutes = 10, label = null } = {}) =>
-    store.createDashboardPairingCode({ ttlMinutes, label });
+  const createDashboardPairingCode = ({
+    ttlMinutes = 10,
+    label = null,
+    replacesDeviceId = null,
+  } = {}) =>
+    store.createDashboardPairingCode({ ttlMinutes, label, replacesDeviceId });
   const listDashboardDevices = () => store.listDashboardDevices();
   const listDashboardAudit = (limit) => store.listDashboardAudit({ limit });
   const revokeDashboardDevice = (id) => {
@@ -207,6 +211,7 @@ export async function startDaemon({
         return createDashboardPairingCode({
           ttlMinutes: payload.ttlMinutes,
           label: payload.label ?? null,
+          replacesDeviceId: payload.replacesDeviceId ?? null,
         });
       case "dashboard.device.revoke":
         return revokeDashboardDevice(String(payload.id ?? ""));
@@ -1043,13 +1048,18 @@ export async function startDaemon({
               ip: req.socket.remoteAddress ?? null,
               userAgent: req.headers["user-agent"] ?? null,
             }),
-          pair: ({ code, label }, req) =>
-            store.pairDashboardDevice({
+          pair: ({ code, label }, req) => {
+            const result = store.pairDashboardDevice({
               code,
               label,
               ip: req.socket.remoteAddress ?? null,
               userAgent: req.headers["user-agent"] ?? null,
-            }),
+            });
+            if (result.replacedDeviceId) {
+              void httpStatus?.closeDeviceSessions?.(result.replacedDeviceId);
+            }
+            return result;
+          },
           getDevices: listDashboardDevices,
           getAudit: listDashboardAudit,
           createPairingCode: createDashboardPairingCode,
